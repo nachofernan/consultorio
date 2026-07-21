@@ -1,0 +1,59 @@
+# Roadmap
+
+Las fases del proyecto, en orden. Se tachan a medida que avanzan. El detalle del negocio está en
+`README.md` §14; acá está el estado real de ejecución.
+
+**Regla de arranque:** el núcleo financiero (pacientes → sesiones → cargos → pagos → cuenta
+corriente) viene antes que la agenda y antes que cualquier pantalla linda. Si el estado de cuenta
+no es confiable, nada de lo demás vale la pena.
+
+---
+
+## Fase 0 — Base técnica ✅ (2026-07-21)
+
+- [x] Proyecto Laravel 12 creado (`consultorio/`).
+- [x] Livewire 4 instalado.
+- [x] Tailwind 4 (viene integrado en el esqueleto vía Vite).
+- [x] SQLite configurado, migraciones base corridas (`users`, `cache`, `jobs`).
+- [x] Localización AR (timezone, locale `es`, faker `es_AR`).
+- [x] Gobernanza del repo: `CLAUDE.md`, agentes (`mentor`/`senior`/`junior`), `docs/`.
+- [x] Git inicializado, primer commit.
+
+## Fase 1 — Núcleo financiero (MVP) ⏳
+
+El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
+
+- [ ] **Profesional (tenant)** — modelo, migración, seeder del profesional único. Global scope por
+      `profesional_id`.
+- [ ] **Pacientes** — modelo, migración, CRUD. Ficha con modalidad, frecuencia, forma de pago.
+- [ ] **Financiadores** — obras sociales, prepagas, IPROSS. Plazos y esquemas de pago.
+- [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
+      actual" y "último aumento".
+- [ ] **Sesiones** — registro con estado; congelamiento de valor al pasar a `realizada`.
+- [ ] **Cargos** — generación desde sesiones (service). Doble cargo de prepaga.
+- [ ] **Pagos y aplicaciones** — registro de pagos, aplicación a cargos (parciales y agrupados).
+- [ ] **Cuenta corriente** — cálculo de saldo por paciente; estrategia de cache.
+- [ ] **Circuito de obra social** — estados de gestión, fechas, vencimiento estimado.
+- [ ] **Tablero y reportes** — resumen del mes, deudores, pendiente por obra social, estado de
+      cuenta por paciente, pacientes desactualizados.
+- [ ] **Importador de Excel/CSV** — onboarding desde planilla.
+
+## Fase 2 — Agenda
+
+- [ ] Turnos recurrentes y materialización de sesiones.
+- [ ] Feriados / vacaciones.
+- [ ] Recuperaciones y reprogramaciones enganchadas al circuito de cobros.
+
+## Fase 3 — SaaS
+
+- [ ] Registro de profesionales.
+- [ ] Multi-tenancy efectiva (global scope + aislamiento).
+- [ ] Back-office admin (acá se decide Filament — ver D-004).
+- [ ] Planes y suscripción (MercadoPago).
+
+## Fase 4 — Extras
+
+- [ ] Recordatorios (WhatsApp/Telegram).
+- [ ] Facturación electrónica AFIP.
+- [ ] Conciliación bancaria automática.
+- [ ] Portal del paciente.
