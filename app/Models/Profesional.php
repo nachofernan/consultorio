@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Database\Factories\ProfesionalFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -13,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Profesional extends Model
 {
+    /** @use HasFactory<ProfesionalFactory> */
+    use HasFactory;
+
     /**
      * Laravel pluralizaria "Profesional" a "profesionals"; la tabla real es
      * "profesionales" (glosario en castellano, README §7).

@@ -25,9 +25,20 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   credenciales precargadas y estado de carga (spinner + inputs deshabilitados), logout, y guardas
   de ruta (`/` redirige según sesión, `/dashboard` protegido por `auth`).
 - **Dashboard shell** pelado ("Hola, {nombre}") como punto de llegada tras el login.
-- Decisiones D-007 (dinero: pesos enteros, sin centavos) y D-008 (auth mínima a mano).
+- **Paciente (modelo):** modelo `Paciente` y tabla `pacientes` con la ficha del circuito chico
+  *particular* (nombre, apellido, contacto, `tipo_cobertura`, `estado`, `forma_pago`,
+  `solicita_factura`, observaciones, `fecha_alta`). Sin `frecuencia` ni `financiador_id` todavía
+  (D-011).
+- **Aislamiento multi-tenant:** trait `BelongsToProfesional` + global scope `ProfesionalScope`
+  (acota por `profesional_id` del user logueado y lo autocompleta al crear). Es la pieza que
+  heredará todo el dominio (D-010).
+- **Tests con Pest** (D-009): primer test real del proyecto —`PacienteTest` cubre el aislamiento
+  multi-tenant (scope, autocompletado, override explícito, contexto de seeder). Factories de
+  `Profesional` y `Paciente`.
+- Decisiones D-007 (dinero: pesos enteros), D-008 (auth mínima), D-009 (Pest), D-010 (global scope
+  multi-tenant), D-011 (alcance de la ficha del Paciente).
 
 ### Sin construir todavía
 
-- Entidades del dominio de cobranza (paciente, financiador, valores, sesión, cargo, pago). El
-  siguiente paso del roadmap es el paciente, arrancando el circuito chico *particular*.
+- CRUD del paciente (componente Livewire + ficha) — es el siguiente paso, sobre el modelo ya firme.
+- Resto del dominio de cobranza (financiador, valores, sesión, cargo, pago).

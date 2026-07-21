@@ -101,6 +101,49 @@ estado.
   quedan como deuda para borrar).
 - **Estado:** vigente.
 
+## D-009 · 2026-07-21 · Framework de tests: Pest
+
+- **Contexto:** decisión abierta heredada del README §15. El esqueleto traía PHPUnit 11 funcionando
+  y `phpunit.xml`; el `composer.json` sólo tenía pre-autorizado el plugin `pestphp/pest-plugin`,
+  pero **Pest no estaba instalado**. El primer test real (aislamiento multi-tenant del `Paciente`)
+  obligaba a cerrar la elección.
+- **Decisión:** se adopta **Pest** (`pestphp/pest` ^3.8 + `pest-plugin-laravel`, dev). Sintaxis
+  `it()/expect()` más legible para los tests del núcleo financiero que vienen (pagos parciales,
+  saldos, doble cargo). Corre sobre PHPUnit por debajo, así que no se pierde nada. `tests/Pest.php`
+  liga `TestCase` + `RefreshDatabase` a `Feature` (base SQLite en memoria).
+- **Descartado:** PHPUnit puro (default, cero instalación, pero más verboso para los flujos de plata).
+- **Estado:** vigente. Cierra la decisión abierta "Framework de tests".
+
+## D-010 · 2026-07-21 · Aislamiento multi-tenant: trait `BelongsToProfesional` + global scope
+
+- **Contexto:** el axioma 4 exige preparar el aislamiento por `profesional_id` desde el día uno.
+  La bitácora dejó el global scope pendiente "para cuando nazca `pacientes`". Con el primer modelo
+  del dominio hay que fijar el mecanismo, porque lo va a heredar todo lo que venga.
+- **Decisión:** un trait `App\Models\Concerns\BelongsToProfesional` que aporta tres cosas: (1) un
+  global scope `ProfesionalScope` que acota toda consulta al `profesional_id` del user logueado;
+  (2) autocompletado del `profesional_id` al crear (ningún componente/controller tiene que
+  acordarse de setearlo); (3) la relación `belongsTo(Profesional)`. **Deny-by-default:** sin user
+  logueado el scope no filtra (contexto de seeder/consola, a propósito); con user de
+  `profesional_id` null (superadmin Fase 3) no matchea nada, en vez de filtrar todo.
+- **Descartado:** repetir `where('profesional_id', ...)` a mano en cada query (frágil, se olvida);
+  el atributo `#[ScopedBy]` suelto (no cubre el autocompletado ni la relación en una sola pieza).
+- **Estado:** vigente. Testeado en `tests/Feature/Models/PacienteTest.php`.
+
+## D-011 · 2026-07-21 · Alcance de la ficha del Paciente en el circuito chico
+
+- **Contexto:** el README §8.2 lista una ficha de paciente amplia, pero el circuito chico está
+  acotado a modalidad *particular* y varios campos dependen de decisiones abiertas o de tablas que
+  aún no existen.
+- **Decisión:** el `Paciente` arranca con `nombre`, `apellido`, `telefono`, `email`,
+  `tipo_cobertura` (default `particular`), `estado` (default `activo`), `forma_pago`,
+  `solicita_factura`, `observaciones` y `fecha_alta`. Se **difieren**: (a) `financiador_id` —la
+  tabla `financiadores` todavía no existe; se agrega como efecto en cascada cuando se construya; y
+  (b) `frecuencia` —es info de agenda (Fase 2) y una decisión abierta (enum vs flexible), el
+  circuito de plata no la necesita.
+- **Descartado:** modelar la ficha completa del README de una (arrastraría campos sin uso y una FK
+  a una tabla inexistente).
+- **Estado:** vigente. `frecuencia` y `financiador_id` siguen abiertos/pendientes.
+
 ---
 
 ## Decisiones abiertas (pendientes de cerrar)
@@ -115,7 +158,7 @@ Heredadas del README §15, se cierran acá cuando se resuelvan:
   override.)
 - **Cuenta corriente:** ¿saldo cacheado en `pacientes` o siempre calculado? (Recomendado: cacheado
   + recálculo en eventos.)
-- **Frecuencia:** ¿enum cerrado o esquema flexible?
+- **Frecuencia:** ¿enum cerrado o esquema flexible? (Diferida fuera del circuito chico por D-011.)
 - ~~**Representación del dinero:** ¿centavos en entero o decimal/`Money`?~~ **Cerrada por D-007:**
   pesos enteros, sin centavos.
-- **Framework de tests:** PHPUnit (default) vs Pest (habilitado en `composer.json`).
+- ~~**Framework de tests:** PHPUnit (default) vs Pest.~~ **Cerrada por D-009:** Pest.

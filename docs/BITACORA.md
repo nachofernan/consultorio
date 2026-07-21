@@ -5,6 +5,38 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-21 — Sesión 3: Paciente (modelo) + aislamiento multi-tenant + Pest
+
+**Qué se hizo:**
+
+- Se cerraron dos decisiones abiertas antes de escribir código: **framework de tests → Pest**
+  (D-009; se descubrió que Pest no estaba instalado, sólo el plugin pre-autorizado) y **alcance de
+  la ficha del Paciente** (D-011: se difieren `frecuencia` —agenda/decisión abierta— y
+  `financiador_id` —tabla inexistente aún—).
+- **Paso A del Paciente** (modelo/senior-flavored), implementado y commiteado como etapa lógica:
+  - Migración `pacientes` con la ficha del circuito chico *particular*.
+  - Modelo `Paciente` (fillable, casts, `$table` explícito).
+  - **Aislamiento multi-tenant (D-010):** trait `App\Models\Concerns\BelongsToProfesional` +
+    `App\Models\Scopes\ProfesionalScope`. Global scope por `profesional_id` del user logueado +
+    autocompletado al crear + relación `belongsTo`. Deny-by-default sin auth con `profesional_id`
+    null. Es la pieza reusable que heredará todo el dominio (resuelve el pendiente del axioma 4).
+  - Factories de `Profesional` y `Paciente`; `HasFactory` sumado a `Profesional`.
+  - **Pest instalado e inicializado** (`tests/Pest.php` con `RefreshDatabase` en Feature).
+    `PacienteTest`: 4 tests verdes cubriendo scope, autocompletado, override explícito y contexto
+    de seeder. Pint pasado.
+
+**Estado en que quedó:**
+
+- Modelo del Paciente firme y probado. Migración aplicada a la base de desarrollo. Suite: 4/4.
+- Falta el **CRUD** del paciente (componente Livewire + ficha) — es junior-flavored y va sobre este
+  modelo ya cerrado.
+
+**Qué sigue (próxima sesión):**
+
+- **Paso B: CRUD del Paciente** (listado + alta/edición con ficha) en Livewire.
+- Después, siguiendo el circuito chico: `valor_sesion` (precio) → `sesion` → y ahí entra el
+  núcleo financiero (`cargo`/`pago`/`aplicación`) con el `senior` y tests de plata.
+
 ## 2026-07-21 — Sesión 2: primer circuito (arranque) — tenant + auth + dashboard shell
 
 **Qué se hizo:**
