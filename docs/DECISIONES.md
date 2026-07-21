@@ -65,6 +65,42 @@ estado.
   (Sonnet, CRUD/UI, corta si toca la plata). Las reglas viven en `CLAUDE.md`.
 - **Estado:** vigente.
 
+## D-007 · 2026-07-21 · Representación del dinero: pesos enteros, sin centavos
+
+- **Contexto:** decisión abierta heredada del README §15 ("¿centavos en entero o decimal/`Money`?").
+  El axioma de arquitectura prohíbe `float` para plata. El motor de desarrollo es SQLite (D-002),
+  que **no tiene tipo `DECIMAL` real**: la afinidad `NUMERIC` puede almacenar decimales como `REAL`
+  (float) y perder precisión en silencio — justo lo que el axioma quiere evitar.
+- **Decisión:** la plata se guarda como **`INTEGER` de pesos enteros** (columnas `unsignedInteger`).
+  Sin centavos, sin decimales. Tope de negocio ~99.999.999 (8 cifras), que entra holgado. Se
+  formatea con separador de miles (`$ 15.000`) **solo en la vista**, nunca en la base ni en el
+  cálculo.
+- **Motivo del "sin centavos":** el dominio no tiene ninguna operación que genere fracciones. Los
+  aranceles son redondos, el resto de prepaga es una resta exacta (`valor_total − copago`), los
+  pagos parciales son montos elegidos a mano, y no hay IVA/prorrateo/interés que divida. Sin
+  división no aparecen centavos: modelarlos era complejidad para un caso inexistente.
+- **Descartado:** (a) centavos en entero — innecesario, agrega complejidad sin caso de uso; (b)
+  `DECIMAL(10,2)` — frágil sobre SQLite por la afinidad `NUMERIC`; (c) `float` — prohibido por
+  axioma.
+- **Reevaluar si:** se migra a MariaDB/MySQL (donde `DECIMAL` es fiable) **y** aparece un caso real
+  con fracciones (ej. dolarización, IVA discriminado). Migrar pesos-enteros → otra unidad es
+  multiplicar una columna: barato.
+- **Estado:** vigente. Cierra la decisión abierta "Representación del dinero".
+
+## D-008 · 2026-07-21 · Autenticación mínima a mano (sin Breeze/Jetstream)
+
+- **Contexto:** para el MVP unipersonal hace falta login. Se evaluaron Jetstream, Breeze y una
+  auth mínima propia.
+- **Decisión:** **auth mínima a mano** sobre el guard de sesión de Laravel: componente Livewire de
+  login + logout + seeder del usuario único. Sin registro público ni reset de contraseña (el
+  registro de profesionales es Fase 3 - SaaS). El usuario que loguea (`users`) se vincula a su
+  tenant vía `users.profesional_id`; en el MVP hay un `profesional` y un `user` (Catalina Arnal,
+  `cata@cata.com`).
+- **Descartado:** Jetstream (equipos, 2FA, tokens, foto de perfil — peso muerto que choca con el
+  multi-tenant por `profesional_id`); Breeze completo (trae registro/reset/verify que no se usan y
+  quedan como deuda para borrar).
+- **Estado:** vigente.
+
 ---
 
 ## Decisiones abiertas (pendientes de cerrar)
@@ -80,6 +116,6 @@ Heredadas del README §15, se cierran acá cuando se resuelvan:
 - **Cuenta corriente:** ¿saldo cacheado en `pacientes` o siempre calculado? (Recomendado: cacheado
   + recálculo en eventos.)
 - **Frecuencia:** ¿enum cerrado o esquema flexible?
-- **Representación del dinero:** ¿centavos en entero o decimal/`Money`? (Se cierra al construir el
-  primer `Cargo`.)
+- ~~**Representación del dinero:** ¿centavos en entero o decimal/`Money`?~~ **Cerrada por D-007:**
+  pesos enteros, sin centavos.
 - **Framework de tests:** PHPUnit (default) vs Pest (habilitado en `composer.json`).

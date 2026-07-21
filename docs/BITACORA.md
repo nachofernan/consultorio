@@ -5,6 +5,38 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-21 — Sesión 2: primer circuito (arranque) — tenant + auth + dashboard shell
+
+**Qué se hizo:**
+
+- Se cerraron tres decisiones charladas en modo mentor: **auth mínima a mano** (D-008), **dinero en
+  pesos enteros sin centavos** (D-007), y **alcance del primer circuito acotado a modalidad
+  particular**.
+- Se definió el diseño del circuito chico (crear paciente → precio → tipo de pago → sesiones →
+  pagada sí/no) y el punto clave: **"pagada" no es un booleano** en la sesión — debajo es
+  `cargo` + `pago` + `aplicación`, para no violar el axioma 2 (el saldo se deriva).
+- Se implementó, coordinando `senior` + `junior`, el primer slice de código:
+  - `senior`: modelo `Profesional` + tabla `profesionales`, `users.profesional_id` (FK) y
+    relaciones, seeder de Catalina Arnal. `migrate:fresh --seed` verificado.
+  - `junior`: login Livewire con credenciales precargadas, logout, guardas de ruta y dashboard
+    shell "Hola, {nombre}". Layout base + Tailwind.
+- Fixes en revisión: se sacó el tipo de retorno `?RedirectResponse` de `autenticar()` (en Livewire
+  `redirect()` devuelve un `Redirector`, no un `RedirectResponse` — causaba `TypeError` al hacer
+  submit). Se agregó estado de carga (spinner + disabled) al botón e inputs del login.
+
+**Estado en que quedó:**
+
+- Se puede entrar al sistema como Catalina (`cata@cata.com` / `password`) y caer al dashboard.
+  Rutas verificadas (invitado → `/login`, `/dashboard` protegido). Login probado en browser por el
+  usuario: OK.
+- Sin global scope todavía (nace con `pacientes`). Sin entidades del dominio de cobranza aún.
+
+**Qué sigue (próxima sesión):**
+
+- Siguiente paso del roadmap: **Paciente** (modelo, migración, CRUD mínimo con ficha) para empezar
+  el circuito chico *particular*. Después: `valor_sesion` (precio), `sesion`, y ahí entra el
+  `senior` con `cargo`/`pago` (núcleo financiero, con tests).
+
 ## 2026-07-21 — Sesión 1: montaje de la base
 
 **Qué se hizo:**

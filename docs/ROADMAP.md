@@ -23,8 +23,9 @@ no es confiable, nada de lo demás vale la pena.
 
 El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 
-- [ ] **Profesional (tenant)** — modelo, migración, seeder del profesional único. Global scope por
-      `profesional_id`.
+- [~] **Profesional (tenant)** — modelo, migración y seeder del profesional único ✅. `users.profesional_id`
+      + auth mínima (login/logout) + dashboard shell ✅. Global scope por `profesional_id`: pendiente,
+      nace con `pacientes`.
 - [ ] **Pacientes** — modelo, migración, CRUD. Ficha con modalidad, frecuencia, forma de pago.
 - [ ] **Financiadores** — obras sociales, prepagas, IPROSS. Plazos y esquemas de pago.
 - [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
