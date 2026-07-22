@@ -1,6 +1,8 @@
 <?php
 
 use App\Livewire\Auth\Login;
+use App\Livewire\Financiadores\Form as FinanciadorForm;
+use App\Livewire\Financiadores\Index as FinanciadoresIndex;
 use App\Livewire\Pacientes\Form as PacienteForm;
 use App\Livewire\Pacientes\Index as PacientesIndex;
 use App\Livewire\Pacientes\Show as PacienteShow;
@@ -23,6 +25,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/pacientes/crear', PacienteForm::class)->name('pacientes.crear');
     Route::get('/pacientes/{paciente}/editar', PacienteForm::class)->name('pacientes.editar');
     Route::get('/pacientes/{paciente}', PacienteShow::class)->name('pacientes.ficha');
+
+    Route::get('/financiadores', FinanciadoresIndex::class)->name('financiadores.index');
+    Route::get('/financiadores/crear', FinanciadorForm::class)->name('financiadores.crear');
+    Route::get('/financiadores/{financiador}/editar', FinanciadorForm::class)->name('financiadores.editar');
 
     Route::post('/logout', function () {
         Auth::logout();

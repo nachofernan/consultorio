@@ -25,6 +25,7 @@
                     <nav class="flex items-center gap-1">
                         <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? $linkActivo : $linkInactivo }}">Inicio</a>
                         <a href="{{ route('pacientes.index') }}" class="{{ request()->routeIs('pacientes.*') ? $linkActivo : $linkInactivo }}">Pacientes</a>
+                        <a href="{{ route('financiadores.index') }}" class="{{ request()->routeIs('financiadores.*') ? $linkActivo : $linkInactivo }}">Financiadores</a>
                     </nav>
                 </div>
 

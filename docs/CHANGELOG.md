@@ -95,12 +95,27 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   haya financiadores. Cubierto con tests de flujos del mes, deudores, saldo a favor que no descuenta
   deuda ajena y aislamiento por tenant.
 
+- **Financiadores — Capa 0** (D-016): modelo `Financiador` y tabla `financiadores` (multi-tenant vía
+  trait; `nombre`, `tipo` = obra_social/prepaga/ipross/otro, `observaciones`, baja lógica `activo`),
+  con CRUD Livewire espejo del de `Pacientes` (`Financiadores\Index` + `Form`, rutas
+  `financiadores.*`, link en la navegación) y factory. **Clasificación del paciente en dos ejes
+  independientes:** `cobertura_financiador_id` (qué tiene) y `pagador_financiador_id` (quién le paga;
+  null = particular), que pueden no coincidir (obra social que paga particular, IPROSS que paga una
+  prepaga). Se **elimina** la columna `tipo_cobertura`: ahora se deriva de la cobertura (accessor
+  `tipoCobertura`). La ficha (`Pacientes\Form`) suma los dos selects; el listado y la ficha muestran
+  la cobertura. Cambiar cobertura o pagador se **audita** (D-013). No toca `CuentaCorriente` ni el
+  tablero: ningún paciente genera plata institucional todavía (Cargo/circuito son Capa 1/2). Tests:
+  aislamiento del financiador, su CRUD, tipo derivado, ejes independientes y auditoría de
+  cobertura/pagador. Seeder con tres financiadores de ejemplo y los dos casos divergentes.
+- Decisión D-016 (Financiador Capa 0: dos ejes, tipo_cobertura derivado).
+
 ### Sin construir todavía
 
-- Entidades diferidas del dominio (D-014): `Financiador`, `ValorSesion` y `Cargo`, que llegan con
-  el primer paciente no-particular (obra social / prepaga / IPROSS). Estrategia de cache del saldo,
-  pendiente por obra social en el tablero, y los reportes que faltan (estado de cuenta imprimible
-  por paciente, pacientes desactualizados).
+- Núcleo financiero institucional — **Capa 1/2** (D-016): entidad `Cargo` con doble cargo de
+  prepaga, `Pago.origen`, saldo partido (deuda del paciente vs pendiente de institución) y circuito
+  de obra social (plazos, facturación, presentación, vencimiento). `ValorSesion` (versionado de
+  aranceles, D-014). Estrategia de cache del saldo, pendiente por obra social en el tablero, y los
+  reportes que faltan (estado de cuenta imprimible por paciente, pacientes desactualizados).
 - Edición y borrado de sesiones/pagos ya cargados: toca el cálculo de saldo (una sesión borrada con
   pagos asociados, un pago editado) y queda a propósito fuera de la ficha (junior lo marcó al
   construirla); si hace falta, es trabajo de `senior`.

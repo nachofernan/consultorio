@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Profesional;
 use App\Models\User;
@@ -35,7 +36,6 @@ it('autocompleta el profesional_id del user logueado al crear', function () {
     $paciente = Paciente::create([
         'nombre' => 'Juana',
         'apellido' => 'Perez',
-        'tipo_cobertura' => 'particular',
     ]);
 
     expect($paciente->profesional_id)->toBe($profesional->id);
@@ -62,4 +62,48 @@ it('no filtra cuando no hay user logueado (contexto de seeder/consola)', functio
 
     // Sin Auth, el scope no aplica: un seeder ve/crea datos de cualquier tenant.
     expect(Paciente::count())->toBe(2);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Cobertura, pagador y tipo_cobertura derivado (sprint de financiadores)
+|--------------------------------------------------------------------------
+|
+| La cobertura y el pagador son dos ejes independientes; el tipo_cobertura se
+| deriva de la cobertura, no se guarda, para que nunca la contradiga.
+|
+*/
+
+it('deriva tipo_cobertura particular cuando el paciente no tiene cobertura', function () {
+    $paciente = Paciente::factory()->create(['cobertura_financiador_id' => null]);
+
+    expect($paciente->tipo_cobertura)->toBe('particular');
+});
+
+it('deriva tipo_cobertura del tipo del financiador de cobertura', function () {
+    $profesional = Profesional::factory()->create();
+    $os = Financiador::factory()->for($profesional)->create(['tipo' => 'obra_social']);
+
+    $paciente = Paciente::factory()->for($profesional)->create([
+        'cobertura_financiador_id' => $os->id,
+    ]);
+
+    expect($paciente->tipo_cobertura)->toBe('obra_social');
+});
+
+it('permite cobertura y pagador distintos (ejes independientes)', function () {
+    $profesional = Profesional::factory()->create();
+    $ipross = Financiador::factory()->for($profesional)->create(['tipo' => 'ipross']);
+    $prepaga = Financiador::factory()->for($profesional)->create(['tipo' => 'prepaga']);
+
+    $paciente = Paciente::factory()->for($profesional)->create([
+        'cobertura_financiador_id' => $ipross->id,
+        'pagador_financiador_id' => $prepaga->id,
+    ]);
+
+    // Tiene IPROSS de cobertura pero le paga una prepaga: el tipo sigue el de la
+    // cobertura, no el del pagador.
+    expect($paciente->tipo_cobertura)->toBe('ipross')
+        ->and($paciente->coberturaFinanciador->id)->toBe($ipross->id)
+        ->and($paciente->pagadorFinanciador->id)->toBe($prepaga->id);
 });

@@ -29,7 +29,11 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 - [x] **Pacientes** — modelo + migración + global scope multi-tenant + CRUD Livewire (listado con
       búsqueda + baja lógica, ficha alta/edición) + tests (Pest). Ficha del circuito chico
       *particular* (sin `frecuencia` ni `financiador_id`, D-011). Layout `panel` con navegación.
-- [ ] **Financiadores** — obras sociales, prepagas, IPROSS. Plazos y esquemas de pago.
+- [~] **Financiadores** — *Capa 0 (D-016):* entidad `Financiador` (obra social / prepaga / IPROSS /
+      otro) + CRUD Livewire + clasificación del paciente en dos ejes independientes
+      (`cobertura_financiador_id` y `pagador_financiador_id`); `tipo_cobertura` pasa a derivarse de
+      la cobertura. No toca la plata. *Falta (Capa 1/2):* plazos y esquemas de pago, entidad `Cargo`
+      con doble cargo de prepaga, `Pago.origen`, saldo partido y circuito de obra social.
 - [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
       actual" y "último aumento".
 - [x] **Sesiones** — modelo + migración + estado + congelamiento de valor (`valor_snapshot`) al

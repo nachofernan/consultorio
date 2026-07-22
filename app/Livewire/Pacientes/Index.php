@@ -47,6 +47,7 @@ class Index extends Component
     public function render()
     {
         $pacientes = Paciente::query()
+            ->with('coberturaFinanciador')
             ->when($this->buscar !== '', function ($query) {
                 $query->where(function ($q) {
                     $q->where('nombre', 'like', "%{$this->buscar}%")

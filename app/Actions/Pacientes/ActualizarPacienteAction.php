@@ -16,12 +16,19 @@ class ActualizarPacienteAction
 {
     /**
      * Campos cuyo cambio se audita. Solo los de seguimiento del paciente (D-013):
-     * su ciclo de vida y su forma de pago. Los de contacto (nombre, telefono,
-     * email) quedan afuera a proposito: si se pisan, se pisan.
+     * su ciclo de vida, su forma de pago y su financiador de cobertura/pagador
+     * (asignar o cambiar quien lo cubre o le paga es una decision de seguimiento).
+     * Los de contacto (nombre, telefono, email) quedan afuera a proposito: si se
+     * pisan, se pisan.
      *
      * @var list<string>
      */
-    private const CAMPOS_AUDITADOS = ['estado', 'forma_pago'];
+    private const CAMPOS_AUDITADOS = [
+        'estado',
+        'forma_pago',
+        'cobertura_financiador_id',
+        'pagador_financiador_id',
+    ];
 
     /**
      * Aplica $datos sobre $paciente y registra en la auditoria cada campo de

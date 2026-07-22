@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Pacientes\ActualizarPacienteAction;
+use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Profesional;
 use App\Models\RegistroAuditoria;
@@ -98,4 +99,34 @@ it('el registro queda en el profesional del paciente (axioma 4)', function () {
     $this->action->ejecutar($paciente, ['estado' => 'pausado']);
 
     expect(RegistroAuditoria::sole()->profesional_id)->toBe($this->profesional->id);
+});
+
+it('audita la asignacion de cobertura', function () {
+    $paciente = Paciente::factory()->create([
+        'profesional_id' => $this->profesional->id,
+        'cobertura_financiador_id' => null,
+    ]);
+    $os = Financiador::factory()->for($this->profesional)->create(['tipo' => 'obra_social']);
+
+    $this->action->ejecutar($paciente, ['cobertura_financiador_id' => $os->id]);
+
+    $registro = RegistroAuditoria::where('campo', 'cobertura_financiador_id')->sole();
+
+    expect($registro->valor_anterior)->toBeNull()
+        ->and($registro->valor_nuevo)->toBe((string) $os->id);
+});
+
+it('audita el cambio de pagador', function () {
+    $prepaga = Financiador::factory()->for($this->profesional)->create(['tipo' => 'prepaga']);
+    $paciente = Paciente::factory()->create([
+        'profesional_id' => $this->profesional->id,
+        'pagador_financiador_id' => null,
+    ]);
+
+    $this->action->ejecutar($paciente, ['pagador_financiador_id' => $prepaga->id]);
+
+    $registro = RegistroAuditoria::where('campo', 'pagador_financiador_id')->sole();
+
+    expect($registro->valor_anterior)->toBeNull()
+        ->and($registro->valor_nuevo)->toBe((string) $prepaga->id);
 });

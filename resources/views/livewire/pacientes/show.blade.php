@@ -37,6 +37,28 @@
             <p class="mt-1 text-sm text-gray-500">
                 {{ $paciente->telefono ?: '—' }} · {{ $paciente->email ?: '—' }}
             </p>
+            @php
+                $tipoLabel = [
+                    'obra_social' => 'Obra social',
+                    'prepaga' => 'Prepaga',
+                    'ipross' => 'IPROSS',
+                    'otro' => 'Otro',
+                ];
+            @endphp
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 font-medium text-gray-700 ring-1 ring-inset ring-gray-500/20">
+                    Cobertura:
+                    @if ($paciente->coberturaFinanciador)
+                        {{ $paciente->coberturaFinanciador->nombre }} · {{ $tipoLabel[$paciente->coberturaFinanciador->tipo] ?? $paciente->coberturaFinanciador->tipo }}
+                    @else
+                        Particular
+                    @endif
+                </span>
+                <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 font-medium text-gray-700 ring-1 ring-inset ring-gray-500/20">
+                    Paga:
+                    {{ $paciente->pagadorFinanciador?->nombre ?? 'Particular' }}
+                </span>
+            </div>
         </div>
         <a
             href="{{ route('pacientes.editar', $paciente) }}"

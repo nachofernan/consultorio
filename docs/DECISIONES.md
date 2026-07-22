@@ -260,6 +260,49 @@ estado.
 
 ---
 
+## D-016 · 2026-07-22 · Financiador Capa 0: dos ejes (cobertura vs pagador), tipo_cobertura derivado
+
+- **Contexto:** D-014 difirió `Financiador` hasta el primer paciente no-particular. Ese momento
+  llegó (de 32 pacientes, 7 son particular; el resto son obra social / prepaga / IPROSS, con al
+  menos un caso de prepaga). Pero "financiadores" no es un CRUD: es el gatillo del bloque pesado
+  (Cargo, doble cargo de prepaga, `Pago.origen`, saldo partido). Para no tocar el axioma 1 antes de
+  tiempo se separó en capas y se construyó **solo la Capa 0**: el catálogo de financiadores y la
+  clasificación del paciente, sin que ningún paciente genere todavía plata institucional.
+- **Contexto del modelo:** la primera idea (un `financiador_id` en el paciente del que se deriva el
+  `tipo_cobertura`) colapsaba dos cosas distintas. En la realidad del consultorio **qué cobertura
+  tiene el paciente** y **quién le paga** son ejes independientes que pueden no coincidir: un
+  paciente puede tener obra social pero pagar particular, o tener IPROSS pero que le pague una
+  prepaga. "El financiador deriva del pago, no del paciente."
+- **Decisión:**
+  - **`Financiador`** (tabla `financiadores`, multi-tenant vía trait): `nombre`, `tipo`
+    (`obra_social | prepaga | ipross | otro`), `observaciones`, `activo` (baja lógica). **Sin**
+    plazos/esquemas de cobro ni circuito de gestión: esos son Capa 2, meterlos ahora sería columnas
+    que nadie lee. CRUD Livewire espejo del de `Pacientes`.
+  - **Paciente con dos FK independientes:** `cobertura_financiador_id` (qué tiene, aunque no le
+    pague) y `pagador_financiador_id` (quién le paga habitualmente; null = particular). El pagador
+    del paciente es el **habitual/por defecto**; la verdad de quién paga una sesión puntual será del
+    cargo (Capa 1).
+  - **`tipo_cobertura` deja de ser columna:** se **elimina** de `pacientes` y pasa a derivarse
+    (accessor `tipoCobertura` = `coberturaFinanciador?->tipo ?? 'particular'`). Una sola fuente de
+    verdad; el tipo nunca puede contradecir a la cobertura.
+  - **Auditoría (D-013):** asignar/cambiar cobertura o pagador es decisión de seguimiento →
+    `ActualizarPacienteAction` suma `cobertura_financiador_id` y `pagador_financiador_id` a sus
+    campos auditados.
+- **Descartado:** (a) derivar el tipo del único financiador del paciente (colapsa cobertura y
+  pagador, no soporta los casos divergentes reales); (b) un único vínculo paciente→financiador sin
+  rol (se queda corto justo en esos casos); (c) modelar plazos/circuito de obra social ahora (es
+  Capa 1/2, sin dolor que lo justifique aún).
+- **Consecuencia / pendiente:** la Capa 0 **no** toca `CuentaCorriente::saldo()` ni el tablero:
+  ningún paciente genera plata institucional todavía. La Capa 1 (entidad `Cargo`, doble cargo de
+  prepaga, `Pago.origen`, saldo partido en deuda-del-paciente vs pendiente-de-institución) y la
+  Capa 2 (circuito y vencimientos de obra social) quedan abiertas y se diseñan cuando se decida el
+  mix real, ya con los pacientes clasificados. El README §8 sigue siendo diseño-objetivo.
+- **Estado:** vigente. `Financiador` + clasificación del paciente construidos con tests (aislamiento
+  del financiador, su CRUD, tipo derivado, ejes independientes, auditoría de cobertura/pagador).
+  Cierra el paso "Financiadores" del roadmap en su versión Capa 0.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

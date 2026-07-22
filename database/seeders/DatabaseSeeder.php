@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Profesional;
 use App\Models\User;
@@ -33,12 +34,48 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
         ]);
 
+        // Catalogo de financiadores de ejemplo (Capa 0). El profesional_id va
+        // explicito (WithoutModelEvents apaga el autocompletado del trait).
+        $obraSocial = Financiador::create([
+            'profesional_id' => $profesional->id,
+            'nombre' => 'OSDE Discapacidad',
+            'tipo' => 'obra_social',
+        ]);
+        $prepaga = Financiador::create([
+            'profesional_id' => $profesional->id,
+            'nombre' => 'Swiss Medical',
+            'tipo' => 'prepaga',
+        ]);
+        $ipross = Financiador::create([
+            'profesional_id' => $profesional->id,
+            'nombre' => 'IPROSS',
+            'tipo' => 'ipross',
+        ]);
+
         // Unos pacientes particulares de ejemplo para no arrancar con la lista
-        // vacia. El profesional_id va explicito (WithoutModelEvents apaga el
-        // autocompletado del trait). Solo modalidad particular (circuito chico).
+        // vacia. Sin financiador => tipo_cobertura derivado 'particular'.
         Paciente::factory()
             ->count(6)
             ->for($profesional)
-            ->create(['tipo_cobertura' => 'particular']);
+            ->create();
+
+        // Los dos casos donde cobertura y pagador NO coinciden, a proposito, para
+        // poder probar el modelo de los dos ejes independientes sin cargarlos a mano:
+
+        // Tiene obra social como cobertura, pero paga particular (pagador null).
+        Paciente::factory()->for($profesional)->create([
+            'nombre' => 'Marta',
+            'apellido' => 'Gimenez',
+            'cobertura_financiador_id' => $obraSocial->id,
+            'pagador_financiador_id' => null,
+        ]);
+
+        // Tiene IPROSS como cobertura, pero le paga una prepaga.
+        Paciente::factory()->for($profesional)->create([
+            'nombre' => 'Diego',
+            'apellido' => 'Rossi',
+            'cobertura_financiador_id' => $ipross->id,
+            'pagador_financiador_id' => $prepaga->id,
+        ]);
     }
 }

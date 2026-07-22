@@ -43,11 +43,52 @@
         </div>
 
         <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            @php
+                $tipoLabel = [
+                    'obra_social' => 'Obra social',
+                    'prepaga' => 'Prepaga',
+                    'ipross' => 'IPROSS',
+                    'otro' => 'Otro',
+                ];
+            @endphp
+
             <div class="mb-4">
-                <span class="mb-1 block text-sm font-medium text-gray-700">Modalidad de cobro</span>
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-500/20">Particular</span>
-                    <span class="text-xs text-gray-400">Las otras modalidades se habilitan al cargar los financiadores.</span>
+                <span class="mb-1 block text-sm font-medium text-gray-700">Cobertura y cobro</span>
+                <p class="text-xs text-gray-400">
+                    La cobertura es lo que tiene el paciente; el pagador es quien le paga habitualmente. Pueden no coincidir (p. ej. tiene obra social pero paga particular).
+                </p>
+            </div>
+
+            @if ($financiadores->isEmpty())
+                <p class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                    Todavía no cargaste financiadores.
+                    <a href="{{ route('financiadores.crear') }}" class="font-medium underline">Cargá el primero</a> para poder asignar cobertura o pagador.
+                </p>
+            @endif
+
+            <div class="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="cobertura_financiador_id" class="mb-1 block text-sm font-medium text-gray-700">Cobertura <span class="text-gray-400">(opcional)</span></label>
+                    <select id="cobertura_financiador_id" wire:model="cobertura_financiador_id"
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        <option value="">Sin cobertura (particular)</option>
+                        @foreach ($financiadores as $financiador)
+                            <option value="{{ $financiador->id }}">{{ $financiador->nombre }} · {{ $tipoLabel[$financiador->tipo] ?? $financiador->tipo }}</option>
+                        @endforeach
+                    </select>
+                    @error('cobertura_financiador_id') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
+                    <label for="pagador_financiador_id" class="mb-1 block text-sm font-medium text-gray-700">Pagador habitual <span class="text-gray-400">(opcional)</span></label>
+                    <select id="pagador_financiador_id" wire:model="pagador_financiador_id"
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        <option value="">Particular (paga el paciente)</option>
+                        @foreach ($financiadores as $financiador)
+                            <option value="{{ $financiador->id }}">{{ $financiador->nombre }} · {{ $tipoLabel[$financiador->tipo] ?? $financiador->tipo }}</option>
+                        @endforeach
+                    </select>
+                    @error('pagador_financiador_id') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>
 

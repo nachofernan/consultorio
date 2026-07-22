@@ -28,7 +28,9 @@ class PacienteFactory extends Factory
             'apellido' => fake()->lastName(),
             'telefono' => fake()->optional()->phoneNumber(),
             'email' => fake()->optional()->safeEmail(),
-            'tipo_cobertura' => 'particular',
+            // Sin financiador por defecto => particular (tipo_cobertura derivado).
+            'cobertura_financiador_id' => null,
+            'pagador_financiador_id' => null,
             'estado' => 'activo',
             'forma_pago' => fake()->randomElement(['transferencia', 'efectivo']),
             'solicita_factura' => false,

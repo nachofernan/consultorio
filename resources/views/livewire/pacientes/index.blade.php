@@ -12,6 +12,12 @@
             'en_alta' => 'En alta',
             'inactivo' => 'Inactivo',
         ];
+        $tipoLabel = [
+            'obra_social' => 'Obra social',
+            'prepaga' => 'Prepaga',
+            'ipross' => 'IPROSS',
+            'otro' => 'Otro',
+        ];
     @endphp
 
     <div class="mb-6 flex items-center justify-between gap-4">
@@ -48,6 +54,7 @@
                 <tr>
                     <th class="px-4 py-3">Paciente</th>
                     <th class="px-4 py-3">Contacto</th>
+                    <th class="px-4 py-3">Cobertura</th>
                     <th class="px-4 py-3">Forma de pago</th>
                     <th class="px-4 py-3">Saldo</th>
                     <th class="px-4 py-3">Estado</th>
@@ -69,6 +76,14 @@
                                 <div class="text-xs text-gray-400">{{ $paciente->email }}</div>
                             @else
                                 <span class="text-gray-300">—</span>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3 text-gray-600">
+                            @if ($paciente->coberturaFinanciador)
+                                <div>{{ $paciente->coberturaFinanciador->nombre }}</div>
+                                <div class="text-xs text-gray-400">{{ $tipoLabel[$paciente->coberturaFinanciador->tipo] ?? $paciente->coberturaFinanciador->tipo }}</div>
+                            @else
+                                <span class="text-gray-400">Particular</span>
                             @endif
                         </td>
                         <td class="px-4 py-3 text-gray-600">
@@ -126,7 +141,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-12 text-center text-gray-500">
+                        <td colspan="7" class="px-4 py-12 text-center text-gray-500">
                             @if ($buscar !== '')
                                 No hay pacientes que coincidan con «{{ $buscar }}».
                             @else

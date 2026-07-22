@@ -3,6 +3,7 @@
 namespace App\Livewire\Pacientes;
 
 use App\Actions\Pacientes\ActualizarPacienteAction;
+use App\Models\Financiador;
 use App\Models\Paciente;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -13,8 +14,9 @@ use Livewire\Component;
  * es un alta. El profesional_id no se toca aca — lo autocompleta el trait
  * BelongsToProfesional al crear.
  *
- * En el circuito chico la modalidad es siempre 'particular' (D-011); no se
- * ofrece como campo editable hasta que existan los financiadores.
+ * La cobertura (que tiene) y el pagador habitual (quien le paga; vacio =
+ * particular) son dos ejes independientes que pueden no coincidir. El tipo de
+ * cobertura no se edita: se deriva de la cobertura elegida.
  */
 #[Layout('components.layouts.panel')]
 class Form extends Component
@@ -28,6 +30,10 @@ class Form extends Component
     public string $telefono = '';
 
     public string $email = '';
+
+    public string $cobertura_financiador_id = '';
+
+    public string $pagador_financiador_id = '';
 
     public string $estado = 'activo';
 
@@ -47,6 +53,8 @@ class Form extends Component
             $this->apellido = $paciente->apellido;
             $this->telefono = $paciente->telefono ?? '';
             $this->email = $paciente->email ?? '';
+            $this->cobertura_financiador_id = (string) ($paciente->cobertura_financiador_id ?? '');
+            $this->pagador_financiador_id = (string) ($paciente->pagador_financiador_id ?? '');
             $this->estado = $paciente->estado;
             $this->forma_pago = $paciente->forma_pago ?? '';
             $this->solicita_factura = $paciente->solicita_factura;
@@ -65,6 +73,8 @@ class Form extends Component
             'apellido' => ['required', 'string', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
+            'cobertura_financiador_id' => ['nullable', 'exists:financiadores,id'],
+            'pagador_financiador_id' => ['nullable', 'exists:financiadores,id'],
             'estado' => ['required', 'in:activo,pausado,en_alta,inactivo'],
             'forma_pago' => ['nullable', 'in:transferencia,efectivo'],
             'solicita_factura' => ['boolean'],
@@ -82,6 +92,8 @@ class Form extends Component
             'nombre' => 'nombre',
             'apellido' => 'apellido',
             'email' => 'email',
+            'cobertura_financiador_id' => 'cobertura',
+            'pagador_financiador_id' => 'pagador',
             'forma_pago' => 'forma de pago',
             'fecha_alta' => 'fecha de alta',
         ];
@@ -92,18 +104,19 @@ class Form extends Component
         $datos = $this->validate();
 
         // Los opcionales vacios se guardan como null, no como cadena vacia.
-        foreach (['telefono', 'email', 'forma_pago', 'observaciones', 'fecha_alta'] as $campo) {
+        foreach (['telefono', 'email', 'cobertura_financiador_id', 'pagador_financiador_id', 'observaciones', 'forma_pago', 'fecha_alta'] as $campo) {
             if ($datos[$campo] === '') {
                 $datos[$campo] = null;
             }
         }
 
         if ($this->paciente) {
-            // La Action aplica el cambio y audita los campos de seguimiento (D-013).
+            // La Action aplica el cambio y audita los campos de seguimiento (D-013):
+            // estado, forma de pago y cobertura/pagador.
             app(ActualizarPacienteAction::class)->ejecutar($this->paciente, $datos);
             session()->flash('ok', 'Paciente actualizado.');
         } else {
-            // tipo_cobertura queda en su default 'particular' (D-011).
+            // Sin cobertura => tipo_cobertura derivado 'particular'.
             Paciente::create($datos);
             session()->flash('ok', 'Paciente creado.');
         }
@@ -113,6 +126,13 @@ class Form extends Component
 
     public function render()
     {
-        return view('livewire.pacientes.form');
+        // Solo los financiadores activos del profesional (global scope) para los
+        // selects de cobertura y pagador.
+        $financiadores = Financiador::query()
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->get();
+
+        return view('livewire.pacientes.form', compact('financiadores'));
     }
 }

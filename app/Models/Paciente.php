@@ -4,18 +4,22 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToProfesional;
 use Database\Factories\PacienteFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Persona atendida por el profesional (README §7). Es el ancla del circuito de
- * cobros: de cada paciente cuelgan sus valores de sesion, sesiones, cargos y pagos,
- * y sobre el se calcula la cuenta corriente.
+ * cobros: de cada paciente cuelgan sus sesiones, pagos y (mas adelante) cargos, y
+ * sobre el se calcula la cuenta corriente.
  *
- * En el circuito chico solo se maneja tipo_cobertura = 'particular'. Los campos que
- * dependen de un financiador (financiador_id) todavia no existen: llegan cuando se
- * construya la tabla financiadores.
+ * El paciente se relaciona con sus financiadores en dos ejes independientes que
+ * pueden no coincidir (sprint de financiadores, Capa 0): la {@see coberturaFinanciador()}
+ * (que cobertura tiene, aunque no le pague) y el {@see pagadorFinanciador()} (quien
+ * le paga habitualmente; null = particular). El {@see tipoCobertura()} se deriva del
+ * financiador de cobertura, no se guarda: asi no hay dos fuentes que se contradigan.
  */
 class Paciente extends Model
 {
@@ -45,7 +49,8 @@ class Paciente extends Model
         'apellido',
         'telefono',
         'email',
-        'tipo_cobertura',
+        'cobertura_financiador_id',
+        'pagador_financiador_id',
         'estado',
         'forma_pago',
         'solicita_factura',
@@ -64,6 +69,44 @@ class Paciente extends Model
             'solicita_factura' => 'boolean',
             'fecha_alta' => 'date',
         ];
+    }
+
+    /**
+     * El financiador que el paciente tiene como cobertura (lo que tiene, aunque no
+     * le pague). Null = sin cobertura. Eje independiente del pagador.
+     *
+     * @return BelongsTo<Financiador, $this>
+     */
+    public function coberturaFinanciador(): BelongsTo
+    {
+        return $this->belongsTo(Financiador::class, 'cobertura_financiador_id');
+    }
+
+    /**
+     * El financiador que le paga habitualmente al paciente. Null = particular (paga
+     * el propio paciente). Es el pagador por defecto; la verdad de quien paga una
+     * sesion puntual sera del cargo (Capa 1).
+     *
+     * @return BelongsTo<Financiador, $this>
+     */
+    public function pagadorFinanciador(): BelongsTo
+    {
+        return $this->belongsTo(Financiador::class, 'pagador_financiador_id');
+    }
+
+    /**
+     * Tipo de cobertura del paciente (particular | obra_social | prepaga | ipross),
+     * derivado del tipo del financiador de cobertura. Sin cobertura = 'particular'.
+     * No se guarda en una columna: la cobertura es la unica fuente de verdad, asi el
+     * "tipo" nunca puede contradecirla.
+     *
+     * @return Attribute<string, never>
+     */
+    protected function tipoCobertura(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => $this->coberturaFinanciador?->tipo ?? 'particular',
+        );
     }
 
     /**
