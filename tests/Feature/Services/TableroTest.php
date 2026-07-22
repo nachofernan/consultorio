@@ -1,0 +1,192 @@
+<?php
+
+use App\Models\Paciente;
+use App\Models\Pago;
+use App\Models\Profesional;
+use App\Models\Sesion;
+use App\Models\User;
+use App\Services\Tablero;
+use Illuminate\Support\Carbon;
+
+/*
+|--------------------------------------------------------------------------
+| Tablero: la plata agregada de todos los pacientes (axiomas 1, 2 y 6)
+|--------------------------------------------------------------------------
+|
+| Flujos del mes (cobrado/facturado) + acumulados de cuenta corriente (me deben /
+| a favor) + lista de deudores. Todo se apoya en CuentaCorriente::saldo() para no
+| divergir de la ficha. Se prueban el caso happy y el feo (anticipo que da saldo a
+| favor y no descuenta deuda ajena, sesiones/pagos de otro mes que no cuentan).
+|
+| Sin auth el global scope no filtra (opera sobre todos los tenants a proposito),
+| asi que cada test crea solo sus filas; el aislamiento se prueba aparte con actingAs.
+|
+*/
+
+beforeEach(function () {
+    $this->tablero = app(Tablero::class);
+    $this->mes = Carbon::create(2026, 7, 15);
+});
+
+/**
+ * Crea un paciente con una sesion realizada (valor congelado) y, si se pasa monto,
+ * un pago; deja al paciente con el saldo que resulte. Fechas dentro del mes del test.
+ */
+function pacienteConMovimiento(int $valorSesion, ?int $pago = null): Paciente
+{
+    $paciente = Paciente::factory()->create();
+
+    Sesion::factory()->conEstado('realizada', $valorSesion)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 7, 10, 12),
+    ]);
+
+    if ($pago !== null) {
+        Pago::factory()->create([
+            'paciente_id' => $paciente->id,
+            'profesional_id' => $paciente->profesional_id,
+            'monto' => $pago,
+            'fecha' => '2026-07-12',
+        ]);
+    }
+
+    return $paciente;
+}
+
+it('cobrado del mes suma solo los pagos de ese mes', function () {
+    $paciente = Paciente::factory()->create();
+
+    Pago::factory()->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'monto' => 8000,
+        'fecha' => '2026-07-05',
+    ]);
+    Pago::factory()->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'monto' => 2000,
+        'fecha' => '2026-07-28',
+    ]);
+    // Fuera del mes: no cuenta.
+    Pago::factory()->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'monto' => 99000,
+        'fecha' => '2026-06-30',
+    ]);
+
+    expect($this->tablero->cobradoEnMes($this->mes))->toBe(10000);
+});
+
+it('facturado del mes suma solo las sesiones con saldo de ese mes', function () {
+    $paciente = Paciente::factory()->create();
+
+    Sesion::factory()->conEstado('realizada', 10000)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 7, 3, 9),
+    ]);
+    Sesion::factory()->conEstado('recuperada', 5000)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 7, 20, 9),
+    ]);
+    // Programada: no genera saldo, no se factura.
+    Sesion::factory()->conEstado('programada', null)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 7, 22, 9),
+    ]);
+    // Realizada pero de otro mes: no cuenta.
+    Sesion::factory()->conEstado('realizada', 99000)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 6, 28, 9),
+    ]);
+
+    expect($this->tablero->facturadoEnMes($this->mes))->toBe(15000);
+});
+
+it('me deben suma solo los saldos deudores', function () {
+    pacienteConMovimiento(10000, 4000); // debe 6000
+    pacienteConMovimiento(8000, 8000);  // al dia
+    pacienteConMovimiento(5000);        // debe 5000
+
+    $panorama = $this->tablero->panorama($this->mes);
+
+    expect($panorama['deudaTotal'])->toBe(11000);
+});
+
+it('a favor suma los saldos negativos', function () {
+    pacienteConMovimiento(10000, 4000); // debe 6000
+    // Anticipo puro: pago sin sesion que genere saldo -> saldo a favor.
+    $anticipador = Paciente::factory()->create();
+    Pago::factory()->create([
+        'paciente_id' => $anticipador->id,
+        'profesional_id' => $anticipador->profesional_id,
+        'monto' => 3000,
+        'fecha' => '2026-07-08',
+    ]);
+
+    $panorama = $this->tablero->panorama($this->mes);
+
+    expect($panorama['aFavorTotal'])->toBe(3000);
+});
+
+it('un saldo a favor no descuenta de la deuda total', function () {
+    pacienteConMovimiento(10000); // debe 10000
+    // Otro paciente con 3000 a favor: NO debe bajar la deuda del primero.
+    $anticipador = Paciente::factory()->create();
+    Pago::factory()->create([
+        'paciente_id' => $anticipador->id,
+        'profesional_id' => $anticipador->profesional_id,
+        'monto' => 3000,
+        'fecha' => '2026-07-08',
+    ]);
+
+    $panorama = $this->tablero->panorama($this->mes);
+
+    expect($panorama['deudaTotal'])->toBe(10000)
+        ->and($panorama['aFavorTotal'])->toBe(3000);
+});
+
+it('los deudores salen ordenados de mayor a menor', function () {
+    pacienteConMovimiento(5000);  // debe 5000
+    pacienteConMovimiento(20000); // debe 20000
+    pacienteConMovimiento(8000, 8000); // al dia: no aparece
+    pacienteConMovimiento(12000); // debe 12000
+
+    $deudores = $this->tablero->panorama($this->mes)['deudores'];
+
+    expect($deudores)->toHaveCount(3)
+        ->and($deudores->pluck('saldo')->all())->toBe([20000, 12000, 5000]);
+});
+
+it('el panorama no cuenta pacientes de otro profesional', function () {
+    // Profesional propio, con un deudor de 10000.
+    $profesional = Profesional::factory()->create();
+    $user = User::factory()->create(['profesional_id' => $profesional->id]);
+    $mio = Paciente::factory()->create(['profesional_id' => $profesional->id]);
+    Sesion::factory()->conEstado('realizada', 10000)->create([
+        'paciente_id' => $mio->id,
+        'profesional_id' => $mio->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 7, 10, 12),
+    ]);
+
+    // Paciente ajeno con una deuda enorme: no debe filtrarse.
+    $ajeno = Paciente::factory()->create();
+    Sesion::factory()->conEstado('realizada', 99000)->create([
+        'paciente_id' => $ajeno->id,
+        'profesional_id' => $ajeno->profesional_id,
+        'fecha_hora' => Carbon::create(2026, 7, 10, 12),
+    ]);
+
+    $this->actingAs($user);
+    $panorama = $this->tablero->panorama($this->mes);
+
+    // Ojo: el global scope filtra por el user logueado. Con actingAs, solo el propio.
+    expect($panorama['deudaTotal'])->toBe(10000)
+        ->and($panorama['deudores'])->toHaveCount(1);
+});

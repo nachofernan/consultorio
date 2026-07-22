@@ -47,8 +47,11 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       cache (decisión abierta) y el tablero agregado (ver "Tablero y reportes", que mira todos los
       pacientes a la vez en vez de uno).
 - [ ] **Circuito de obra social** — estados de gestión, fechas, vencimiento estimado.
-- [ ] **Tablero y reportes** — resumen del mes, deudores, pendiente por obra social, estado de
-      cuenta por paciente, pacientes desactualizados.
+- [~] **Tablero y reportes** — *parcial (D-015):* tablero de cobros (`App\Services\Tablero` +
+      `App\Livewire\Tablero`, reemplaza el dashboard) con cobrado/facturado del mes, me deben, a
+      favor y lista de deudores. Los totales se derivan de `CuentaCorriente::saldo()` (axioma 2).
+      Falta: pendiente por obra social (llega con financiadores), estado de cuenta imprimible por
+      paciente y "pacientes desactualizados".
 - [ ] **Importador de Excel/CSV** — onboarding desde planilla.
 
 ## Fase 2 — Agenda

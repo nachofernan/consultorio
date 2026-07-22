@@ -232,6 +232,34 @@ estado.
 
 ---
 
+## D-015 · 2026-07-22 · Tablero de cobros derivado del saldo, sin obra social ni cache
+
+- **Contexto:** con el circuito chico particular cerrado de punta a punta, faltaba la vista que
+  contesta la pregunta que define el producto —"¿quién me debe, cuánto cobré este mes, cuánto me
+  falta?"— mirando **todos** los pacientes a la vez, no uno (la ficha ya lo hace por paciente).
+- **Decisión:** un service `App\Services\Tablero` (axioma 3) con `panorama($mes)`, que devuelve
+  los dos flujos del mes (cobrado = Σ pagos del mes; facturado = Σ `valor_snapshot` de sesiones que
+  generan saldo del mes) y los dos acumulados de cuenta corriente (me deben = Σ saldos positivos;
+  a favor = Σ saldos negativos), más la lista de deudores ordenada. Un componente Livewire
+  `App\Livewire\Tablero` solo lo renderiza; **reemplaza** el dashboard placeholder (misma ruta
+  `dashboard`, sigue siendo el landing post-login).
+- **Los acumulados se derivan de `CuentaCorriente::saldo()`**, no de un cálculo agregado paralelo
+  (axioma 2): así el total del tablero no puede divergir del saldo que muestra la ficha —los dos
+  salen de la misma fórmula testeada. El saldo a favor (negativo) **no** descuenta de la deuda
+  ajena: son dos números distintos (lo que me deben vs. lo que cobré de más), se muestran separados.
+- **Descartado / diferido:**
+  - **Pendiente de obras sociales** queda afuera: no existe hasta que haya financiadores (D-014).
+    Meter un cero fijo mentiría; se muestra un aviso de que aparecerá con el primer no-particular.
+  - **Cache de saldo:** sigue sin cachearse (decisión abierta). Con ~32 pacientes el recálculo
+    on-the-fly sobra; el tablero hace un loop de `saldo()` por paciente. Si algún día se cachea,
+    `panorama()` es el punto que consume el cache, no otro cálculo.
+  - "Estado de cuenta por paciente" y "pacientes desactualizados" del roadmap quedan para después:
+    este bloque entrega el resumen del mes + deudores, no el reporte completo.
+- **Estado:** vigente. Service con tests (flujos del mes, deudores, saldo a favor que no descuenta,
+  aislamiento por tenant). Avanza —sin cerrar— el paso "Tablero y reportes" del roadmap.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

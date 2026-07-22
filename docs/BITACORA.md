@@ -5,6 +5,45 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-22 — Sesión 6: Tablero de cobros (D-015)
+
+**Qué se hizo:**
+
+- Con el circuito chico particular ya cerrado, se construyó el **tablero de cobros**: la vista que
+  contesta la pregunta que define el producto mirando **todos** los pacientes a la vez, no uno.
+- **Zona senior (toca plata, con tests):** `App\Services\Tablero` con `panorama($mes)` —cobrado y
+  facturado del mes, me deben (Σ saldos positivos), a favor (Σ saldos negativos) y deudores
+  ordenados—. Clave de diseño (D-015): los acumulados **se derivan de `CuentaCorriente::saldo()`**,
+  no de un cálculo agregado paralelo, para que el total del tablero no pueda divergir del saldo de
+  la ficha (axioma 2). `TableroTest`: 7 tests (flujos del mes que excluyen otro mes y sesiones que
+  no cobran, deuda que suma solo positivos, saldo a favor que **no** descuenta deuda ajena, orden
+  de deudores, aislamiento por tenant con `actingAs`).
+- **Zona junior (presentación):** componente `App\Livewire\Tablero` (solo pide el panorama y lo
+  muestra) + vista con las cuatro cards y la tabla de deudores con link a cada ficha. **Reemplaza
+  el dashboard placeholder**: misma ruta `dashboard`, sigue siendo el landing post-login; se borró
+  `resources/views/dashboard.blade.php` (era el placeholder "El tablero va a vivir acá").
+
+**Decisiones marcadas:**
+
+- **Pendiente de obras sociales** queda fuera del tablero hasta que haya financiadores (D-014): un
+  cero fijo mentiría. Se muestra un aviso de que aparecerá con el primer no-particular.
+- **Cache de saldo** sigue abierta: el tablero hace un loop de `saldo()` por paciente (con ~32
+  sobra). `panorama()` es el punto que consumirá el cache el día que se decida.
+
+**Estado en que quedó:**
+
+- Tablero funcionando. Suite completa: **36/36**, Pint limpio. Avanza —sin cerrar— el paso "Tablero
+  y reportes" del roadmap (falta pendiente OS, estado de cuenta imprimible y pacientes
+  desactualizados). Falta verificación visual del usuario en browser.
+
+**Qué sigue (próxima sesión):**
+
+- Lo charlado: arrancar **Financiadores** (primer paciente no-particular), que reabre D-014 y
+  destraba el doble cargo de prepaga, `Cargo`, y el pendiente de obra social del tablero. Es
+  decisión pesada → arranca en modo mentor.
+
+---
+
 ## 2026-07-22 — Sesión 5: Ficha del paciente (UI de sesiones y pagos)
 
 **Qué se hizo:**

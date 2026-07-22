@@ -85,12 +85,22 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     tabla de pagos, sin recalcular nada: la fórmula de saldo suma todos los pagos tengan o no
     sesión (D-014).
   - **Listado de pacientes:** nueva columna "Saldo" con el mismo criterio de color.
+- **Tablero de cobros** (D-015): service `App\Services\Tablero` + componente `App\Livewire\Tablero`
+  (reemplaza el dashboard placeholder, sigue siendo el landing post-login). Mira todos los
+  pacientes a la vez con cuatro cards —cobrado del mes (Σ pagos del mes), facturado del mes
+  (Σ `valor_snapshot` de sesiones que generan saldo del mes), me deben (Σ saldos positivos) y a
+  favor (Σ saldos negativos)— más la lista de deudores ordenada de mayor a menor con link a la
+  ficha. Los acumulados se derivan de `CuentaCorriente::saldo()`, no de un cálculo paralelo, así el
+  total no diverge de la ficha (axioma 2). El pendiente de obras sociales queda afuera hasta que
+  haya financiadores. Cubierto con tests de flujos del mes, deudores, saldo a favor que no descuenta
+  deuda ajena y aislamiento por tenant.
 
 ### Sin construir todavía
 
 - Entidades diferidas del dominio (D-014): `Financiador`, `ValorSesion` y `Cargo`, que llegan con
-  el primer paciente no-particular (obra social / prepaga / IPROSS). Estrategia de cache del saldo
-  y feature de tablero/reportes agregado (varios pacientes a la vez).
+  el primer paciente no-particular (obra social / prepaga / IPROSS). Estrategia de cache del saldo,
+  pendiente por obra social en el tablero, y los reportes que faltan (estado de cuenta imprimible
+  por paciente, pacientes desactualizados).
 - Edición y borrado de sesiones/pagos ya cargados: toca el cálculo de saldo (una sesión borrada con
   pagos asociados, un pago editado) y queda a propósito fuera de la ficha (junior lo marcó al
   construirla); si hace falta, es trabajo de `senior`.
