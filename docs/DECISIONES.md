@@ -193,6 +193,43 @@ estado.
 - **Estado:** vigente. Cierra el diseño; falta la implementación cuando se construya el dominio de
   `Paciente`.
 
+## D-014 · 2026-07-22 · Sesión y Pago sin Financiador, ValorSesion ni Cargo (circuito chico)
+
+- **Contexto:** el README §8 modela el núcleo financiero con seis entidades encadenadas
+  (Financiador → ValorSesion → Sesión → Cargo → Pago → AplicaciónPago). Al ir a construir el
+  siguiente bloque, con el proyecto en un solo profesional y pacientes solo `particular` (D-011),
+  ese esquema completo era sobreingeniería: `Financiador` no tiene todavía ningún financiador que
+  configurar, `ValorSesion` versiona aranceles que hoy no cambian por tablas, `Cargo` separa un
+  "debe" cuyo único responsable posible es el propio paciente, y `AplicacionPago` reparte un pago
+  entre varios cargos que aún no existen.
+- **Decisión:** se **saltean** `Financiador`, `ValorSesion` y `Cargo` como entidades separadas por
+  ahora. Se construyen solo `Sesion` y `Pago`:
+  - **`Sesion`** congela el valor vigente del paciente en `valor_snapshot` (nullable hasta pasar a
+    `realizada`/`recuperada`, axioma 5) en lugar de leerlo de un `ValorSesion`. La regla de qué
+    estados generan saldo (axioma 6) vive centralizada en el modelo (`Sesion::ESTADOS_CON_SALDO`,
+    `generaSaldo()`, scope `generanSaldo`).
+  - **`Pago`** tiene `sesion_id` **nullable** en vez de una tabla `aplicaciones_pago`. Un pago sin
+    sesión es un anticipo/saldo a favor; un pago que cubre varias sesiones son **varios registros
+    de `Pago`** (uno por sesión); un pago parcial son **dos registros con la misma `sesion_id`**.
+    No hay pivot de aplicación de pagos.
+  - **El saldo se deriva** (axioma 2) con un service chico `App\Services\CuentaCorriente::saldo()`:
+    `Σ valor_snapshot de sesiones que generan saldo − Σ monto de todos los pagos`. Sin tabla
+    `Cargo` porque el único deudor posible hoy es el paciente. No se cachea (decisión abierta).
+- **Descartado:** modelar las seis entidades del README §8 de una (arrastra tablas vacías, FKs a
+  entidades inexistentes y un pivot sin caso de uso — complejidad de dominio sin dolor real que la
+  justifique, contra el YAGNI técnico del `CLAUDE.md`).
+- **Reintroducir cuando:** aparezca el primer paciente **no-particular** (obra social / prepaga /
+  IPROSS). Ahí `Financiador` deja de estar vacío, la prepaga obliga al doble cargo (paciente +
+  institución) que sí necesita una entidad `Cargo`, y el circuito de obra social pide su gestión.
+  El versionado de aranceles (`ValorSesion`) se evalúa por separado cuando los aumentos por tabla
+  se vuelvan un dolor.
+- **Consecuencia:** el README §8 (modelo de datos completo) queda como diseño-objetivo, no como lo
+  implementado hoy. La plata sigue en `unsignedInteger` de pesos enteros (D-007): el brief de este
+  bloque decía "decimal (nunca float)", pero D-007 —binding y más específica— fijó enteros por la
+  afinidad frágil de `DECIMAL` en SQLite; se respetó D-007.
+- **Estado:** vigente. `Sesion` y `Pago` construidos con tests. Cierra el paso "Sesiones" y "Pagos"
+  del roadmap en su versión chica.
+
 ---
 
 ## Decisiones abiertas (pendientes de cerrar)

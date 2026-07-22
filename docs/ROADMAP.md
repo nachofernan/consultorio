@@ -32,10 +32,17 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 - [ ] **Financiadores** — obras sociales, prepagas, IPROSS. Plazos y esquemas de pago.
 - [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
       actual" y "último aumento".
-- [ ] **Sesiones** — registro con estado; congelamiento de valor al pasar a `realizada`.
-- [ ] **Cargos** — generación desde sesiones (service). Doble cargo de prepaga.
-- [ ] **Pagos y aplicaciones** — registro de pagos, aplicación a cargos (parciales y agrupados).
-- [ ] **Cuenta corriente** — cálculo de saldo por paciente; estrategia de cache.
+- [x] **Sesiones** — modelo + migración + estado + congelamiento de valor (`valor_snapshot`) al
+      pasar a `realizada`/`recuperada`. Regla "genera saldo" centralizada (axioma 6). *Simplificado
+      (D-014): sin `Financiador` ni `ValorSesion`; la sesión snapshotea el valor directo, no desde
+      una tabla de aranceles.*
+- [ ] **Cargos** — generación desde sesiones (service). Doble cargo de prepaga. *Diferido (D-014):
+      no hay entidad `Cargo` todavía; llega con el primer paciente no-particular.*
+- [x] **Pagos y aplicaciones** — modelo + migración de `Pago` con `sesion_id` nullable.
+      *Simplificado (D-014): sin tabla `aplicaciones_pago`; parciales y agrupados se modelan como
+      varios registros de `Pago`, no repartiendo uno.*
+- [ ] **Cuenta corriente** — hecho el **cálculo** de saldo por paciente (`App\Services\CuentaCorriente`,
+      D-014); falta la estrategia de cache y la feature de tablero/UI.
 - [ ] **Circuito de obra social** — estados de gestión, fechas, vencimiento estimado.
 - [ ] **Tablero y reportes** — resumen del mes, deudores, pendiente por obra social, estado de
       cuenta por paciente, pacientes desactualizados.

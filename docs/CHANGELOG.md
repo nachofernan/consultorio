@@ -53,7 +53,26 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   de contacto quedan afuera a propósito. El componente `Pacientes\Form` pasa a editar vía esta
   Action.
 
+- **Sesión y Pago del circuito chico** (D-014): modelos `Sesion` y `Pago` con sus migraciones,
+  ambos multi-tenant (trait `BelongsToProfesional`). Se **saltean** `Financiador`, `ValorSesion` y
+  `Cargo` como entidades separadas (sobreingeniería para un solo profesional con pacientes
+  `particular`):
+  - `Sesion` congela el valor del paciente en `valor_snapshot` (nullable hasta `realizada`/
+    `recuperada`, axioma 5). La regla de qué estados generan saldo (axioma 6) vive centralizada en
+    el modelo (`ESTADOS_CON_SALDO`, `generaSaldo()`, scope `generanSaldo`), no en la UI.
+  - `Pago` con `sesion_id` **nullable** en vez de tabla `aplicaciones_pago`: un pago sin sesión es
+    un anticipo; parciales y agrupados son varios registros de `Pago`.
+  - `App\Services\CuentaCorriente::saldo()` deriva el saldo del paciente (`Σ valor_snapshot de
+    sesiones que generan saldo − Σ pagos`), sin tabla `Cargo` ni cache (axioma 2). Plata en
+    `unsignedInteger` de pesos enteros (D-007).
+  - Relaciones inversas `Paciente::sesiones()/pagos()` y `Sesion::pagos()`. Factories de `Sesion`
+    y `Pago`. Tests Pest: regla "genera saldo" por estado (`SesionTest`) y cálculo de saldo con
+    casos felices y feos —anticipo, parcial que no salda, dos parciales que sí, saldo a favor—
+    (`CuentaCorrienteTest`).
+- Decisión D-014 (Sesión y Pago sin Financiador/ValorSesion/Cargo).
+
 ### Sin construir todavía
 
-- Resto del dominio de cobranza (financiador, valores, sesión, cargo, pago). Siguiente paso del
-  circuito chico: `valor_sesion` (precio del paciente).
+- Entidades diferidas del dominio (D-014): `Financiador`, `ValorSesion` y `Cargo`, que llegan con
+  el primer paciente no-particular (obra social / prepaga / IPROSS). Estrategia de cache del saldo
+  y feature de tablero/reportes (el cálculo de saldo ya existe como service).

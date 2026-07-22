@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToProfesional;
 use Database\Factories\PacienteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Persona atendida por el profesional (README §7). Es el ancla del circuito de
@@ -63,5 +64,26 @@ class Paciente extends Model
             'solicita_factura' => 'boolean',
             'fecha_alta' => 'date',
         ];
+    }
+
+    /**
+     * Las sesiones del paciente (atendidas o previstas). Solo las que generan saldo
+     * suman a su deuda; ver {@see Sesion::generaSaldo()}.
+     *
+     * @return HasMany<Sesion, $this>
+     */
+    public function sesiones(): HasMany
+    {
+        return $this->hasMany(Sesion::class);
+    }
+
+    /**
+     * Los pagos recibidos del paciente, con o sin sesion imputada.
+     *
+     * @return HasMany<Pago, $this>
+     */
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(Pago::class);
     }
 }
