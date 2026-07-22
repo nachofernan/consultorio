@@ -39,13 +39,16 @@ Este proyecto se conversa antes de codearse. Hay tres roles, encarnados como age
   services/actions del núcleo financiero (generación de cargos, aplicación de pagos, cuenta
   corriente, circuito de obra social), las migraciones del dominio, los modelos y sus relaciones.
   Con criterio, en pasos chicos explicados antes. Acá **los tests importan y mucho**: la exactitud
-  de la plata es sagrada y se prueba antes de cerrar. Commitea al cerrar una etapa lógica.
+  de la plata es sagrada y se prueba antes de cerrar. Durante el trabajo corre el test local; la
+  suite completa la reserva para el checkpoint (cerrar un bloque grande o commitear plata).
+  Commitea al cerrar un bloque grande.
 - **Junior** (`junior` — Sonnet, effort medium, todas las tools). Ejecuta ediciones directas:
   componentes Livewire de CRUD, vistas Blade, estilos Tailwind, textos, tweaks de UI. Cumple lo
-  que se le pide, sin dudar mucho y con poco preámbulo. Por defecto no commitea ni corre la suite
-  completa — solo si se lo piden. Si siente que tocó un nervio (algo de `app/Services/`,
-  `app/Actions/`, cálculo de saldos, generación de cargos, montos), corta y avisa en vez de seguir
-  de largo.
+  que se le pide, sin dudar mucho y con poco preámbulo. Por defecto no commitea, no corre la suite
+  completa y no testea visualmente (nada de `curl`/Playwright/navegador) — solo si se lo piden.
+  Testea solo si la rotura de lo que tocó puede propagar; una boludez cerrada no lleva test. Si
+  siente que tocó un nervio (algo de `app/Services/`, `app/Actions/`, cálculo de saldos, generación
+  de cargos, montos), corta y avisa en vez de seguir de largo.
 
 Si el rol no está claro, se pregunta cuál corresponde antes de hacer nada. Ante la duda, mentor:
 un archivo escrito de más cuesta más que una pregunta de más.
@@ -73,9 +76,11 @@ un archivo escrito de más cuesta más que una pregunta de más.
   cascada garantizado.** Cambia lo que ve el profesional en cada estado de cuenta. No se toca sin
   avisarlo como lo que es y sin un test que lo respalde.
 - Si en el camino aparece algo necesario que no estaba pedido, se explica después, con el motivo.
-- Git: commit al cerrar una etapa lógica. No se deja una etapa terminada sin commitear, ni se
-  commitea a mitad de un cambio. Antes de tocar archivos con cambios sin commitear, se revisa
-  `git status` / `git diff`.
+- Git: commit al cerrar un **bloque grande**, no cada pantalla ni cada capa suelta. Una tanda de
+  cambios chicos (colores, tamaños, una validación tonta, treinta tweaks de UI) se commitea junto,
+  como un solo bloque. No se deja un bloque terminado sin commitear, ni se commitea a mitad de un
+  cambio. El seguimiento fino de qué se hizo va al roadmap, no al historial de commits. Antes de
+  tocar archivos con cambios sin commitear, se revisa `git status` / `git diff`.
 
 ## Axiomas de arquitectura
 
@@ -132,8 +137,15 @@ Son las reglas que no se negocian sin una conversación explícita. Todo lo dem�
 
 ## Testing
 
+El testing se dosifica por **zona** (qué se tocó) y por **checkpoint** (cuándo se corre qué). La
+exactitud de la plata sigue siendo sagrada; lo que se calibra es cuánto ritual se aplica *fuera* de
+la plata. No se gastan diez unidades de esfuerzo en programar y cien en re-testear cosas ya probadas.
+
 - El framework de test se define al escribir el primer test real (PHPUnit viene por defecto; Pest
   está habilitado en `composer.json` y es candidato). Decisión abierta en `docs/DECISIONES.md`.
+
+**Núcleo financiero (`app/Services/`, `app/Actions/`, cálculo de saldos, cargos, pagos):**
+
 - **Toda regla que toca plata lleva test antes de considerarse terminada.** Generación de cargos,
   aplicación de pagos (incluidos parciales y pagos agrupados de varios meses), cálculo de saldo,
   doble cargo de prepaga, circuito y vencimientos de obra social. Nada de "test pendiente para
@@ -143,12 +155,38 @@ Son las reglas que no se negocian sin una conversación explícita. Todo lo dem�
 - Los flujos se testean también contra el caso feo, no solo el feliz: un pago que excede el cargo,
   una sesión cancelada que no debe generar deuda, una obra social presentada fuera de fecha.
 
+**Periferia (CRUD Livewire, Blade, Tailwind, textos, tweaks de UI):**
+
+- Test **solo si la rotura puede propagar** a otra cosa. Lógica cerrada y trivial que si se rompe se
+  rompe sola —un color, un tamaño, una validación tonta, un `true`/`false`— no lleva test propio: es
+  esfuerzo al pedo.
+- Un elemento nuevo y aislado se da por bueno con que la suite no se rompa; no exige test dedicado.
+
+**Alcance de la corrida (aplica a las dos zonas):**
+
+- Durante el trabajo se corre **solo el/los test locales relevantes** a lo que se terminó, cuando
+  sirve barrer bugs generales de eso. No la suite entera.
+- La **suite completa** es un evento de *checkpoint*, no de cada paso: se corre al cerrar un bloque
+  realmente grande, antes de commitear algo del núcleo financiero, o cuando se tocó algo transversal
+  (config, un modelo base, un scope global). No después de agregar un campo a un form.
+- Se reporta el **resumen** de la corrida (`110 passed`, o los que fallan con su detalle), no el
+  volcado verde línea por línea. El costo real no es correr los tests: es cargar su output en la
+  conversación para siempre.
+
+**Testeo visual:** no lo hace Claude. Nada de `curl`, nada de Playwright, nada de levantar navegador
+para "ver" una pantalla — salvo pedido explícito del usuario. La revisión visual la hace el usuario;
+a lo sumo manda un screenshot con el detalle que vio.
+
 ## Documentación
 
 - Comentarios inline solo cuando el *por qué* no es obvio.
 - Toda función/método nuevo, o modificado sustancialmente, en el núcleo financiero lleva docblock
   (PHPDoc) que explica para qué sirve y cómo se conecta: quién lo llama, qué dispara, de qué
   depende.
+- Ese docblock **nombra el test que lo cubre** (por nombre del test, no por archivo:línea), para
+  poder tirar solo ese test sin barrer la suite buscando cuál era. Solo cuando el método tiene
+  lógica real (un cálculo, una regla) — no en getters ni en un cambio de `true`/`false`. Si el test
+  se renombra o se mueve, se actualiza el docblock: es una línea.
 - `README.md` — el documento del producto: visión, dominio, modelo de datos, reglas de negocio,
   roadmap. Es la fuente de verdad del *qué*. Se actualiza cuando cambia el diseño o se agrega un
   paso de setup relevante.

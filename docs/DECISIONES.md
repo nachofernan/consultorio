@@ -144,6 +144,30 @@ estado.
   a una tabla inexistente).
 - **Estado:** vigente. `frecuencia` y `financiador_id` siguen abiertos/pendientes.
 
+## D-012 · 2026-07-21 · Dosificación de testing, commits y testeo visual
+
+- **Contexto:** la disciplina de testing del `CLAUDE.md` estaba escrita pensando en el núcleo
+  financiero (donde es correcta) pero se aplicaba pareja a todo: suite completa tras cada
+  micro-cambio, commit por cada capa o pantalla, y escalada de testeo visual (`curl` → Playwright)
+  hasta "ver" cualquier pantalla. El costo real no era el CPU sino el **output**: cada corrida
+  volcada a la conversación se arrastra en cada ida y vuelta y consume contexto sin agregar valor.
+- **Decisión:** el testing se dosifica por **zona** (núcleo financiero: rigor total, test antes de
+  cerrar / periferia: test solo si la rotura puede propagar) y por **checkpoint** (durante el
+  trabajo solo el test local relevante; la suite completa es evento de cierre de bloque grande o de
+  commit de plata, no de cada paso; se reporta el resumen, no el volcado). El **testeo visual sale
+  de la cancha de Claude**: nada de `curl`/Playwright/navegador salvo pedido explícito; la revisión
+  visual la hace el usuario, a lo sumo con un screenshot. **Commits** por bloque grande, no por
+  pantalla ni por capa; una tanda de cambios chicos se commitea junta; el seguimiento fino va al
+  roadmap. Los docblocks del núcleo financiero **nombran el test que los cubre** (solo métodos con
+  lógica real).
+- **Descartado:** suite completa y commit por cada cambio atómico (ritual uniforme, caro en
+  contexto y ciego a la zona); testeo visual automatizado por Claude (más valioso que lo revise el
+  usuario).
+- **Consecuencia:** se reescribió `CLAUDE.md` (secciones *Testing*, *Documentación*, *Cómo se
+  trabaja* y los roles Senior/Junior). No se tocó ningún axioma: la exactitud de la plata sigue
+  sagrada; lo que se calibra es cuánto ritual se aplica *fuera* de la plata.
+- **Estado:** vigente.
+
 ---
 
 ## Decisiones abiertas (pendientes de cerrar)
