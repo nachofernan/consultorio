@@ -91,6 +91,14 @@ Son las reglas que no se negocian sin una conversación explícita. Todo lo dem�
    saldo confiable, gana el saldo. Ningún redondeo, ninguna suma, ningún vencimiento se calcula "a
    ojo" en una vista.
 
+   El "auditable" también aplica al seguimiento del paciente: los cambios de **campos que son una
+   decisión de seguimiento** (estado de alta/pausa, frecuencia, forma de pago, financiador/cobertura
+   asignado) quedan registrados en `registros_auditoria` (tabla polimórfica: quién, a qué, qué campo,
+   valor anterior/nuevo, cuándo — append-only, sin `updated_at`). Se audita **por campo explícito**,
+   no el modelo completo: cada Action que cambia un campo auditable llama al registro a mano, sin
+   Observers ni Events genéricos. Campos de contacto (nombre, teléfono, email) no se auditan — si se
+   pisan, se pisan, no son una decisión de seguimiento. Ver D-013.
+
 2. **Cargos y pagos son la fuente de verdad; el saldo se deriva.** La cuenta corriente de un
    paciente es `Σ cargos_del_paciente − Σ pagos_aplicados`. Se puede **cachear** el saldo por
    performance, pero el cache es una proyección: la verdad son los cargos y las aplicaciones de

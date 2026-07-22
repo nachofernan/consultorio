@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Actions\Pacientes;
+
+use App\Models\Paciente;
+use App\Models\RegistroAuditoria;
+
+/**
+ * Actualiza un Paciente y deja asentado en la auditoria (D-013) el cambio de sus
+ * campos de seguimiento. Es la unica via por la que deberia editarse un paciente
+ * existente: concentra la logica de "aplicar el cambio + registrar el rastro" para
+ * que ningun componente Livewire ni controller tenga que acordarse de auditar
+ * (axioma 3).
+ */
+class ActualizarPacienteAction
+{
+    /**
+     * Campos cuyo cambio se audita. Solo los de seguimiento del paciente (D-013):
+     * su ciclo de vida y su forma de pago. Los de contacto (nombre, telefono,
+     * email) quedan afuera a proposito: si se pisan, se pisan.
+     *
+     * @var list<string>
+     */
+    private const CAMPOS_AUDITADOS = ['estado', 'forma_pago'];
+
+    /**
+     * Aplica $datos sobre $paciente y registra en la auditoria cada campo de
+     * seguimiento que haya cambiado. El valor "antes" se lee del modelo previo al
+     * update; RegistroAuditoria::registrar ignora los no-cambios, asi que un update
+     * que no toca estos campos no deja rastro.
+     *
+     * Cubierto por: tests de ActualizarPacienteActionTest ('audita el cambio de
+     * estado', 'audita el cambio de forma_pago', 'no audita un cambio de un campo
+     * no auditado', 'no audita cuando el valor no cambia', 'el registro queda en el
+     * profesional del paciente').
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    public function ejecutar(Paciente $paciente, array $datos): Paciente
+    {
+        $anteriores = [];
+        foreach (self::CAMPOS_AUDITADOS as $campo) {
+            $anteriores[$campo] = $paciente->{$campo};
+        }
+
+        $paciente->update($datos);
+
+        foreach (self::CAMPOS_AUDITADOS as $campo) {
+            RegistroAuditoria::registrar(
+                $paciente,
+                $campo,
+                $anteriores[$campo],
+                $paciente->{$campo},
+            );
+        }
+
+        return $paciente;
+    }
+}

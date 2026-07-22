@@ -168,6 +168,31 @@ estado.
   sagrada; lo que se calibra es cuánto ritual se aplica *fuera* de la plata.
 - **Estado:** vigente.
 
+## D-013 · 2026-07-21 · Registro de auditoría por campo, no por modelo completo
+
+- **Contexto:** el usuario pidió un mecanismo de seguimiento/historial (quién, a qué, qué cambió,
+  cuándo) para varios proyectos, no solo este. La primera idea era una tabla polimórfica genérica
+  que audite el modelo entero (diff completo antes/después). Al conversarlo, surgió el riesgo real:
+  auditar todo satura la base con ruido (un typo en el nombre, un cambio de teléfono) y no aporta
+  nada al dolor real, que es **reconstruir el seguimiento del paciente** (¿desde cuándo pasó a
+  mensual? ¿cuándo se dio de alta esta cobertura?), no tener un backup de cualquier campo.
+- **Decisión:** una tabla polimórfica genérica `registros_auditoria` (`profesional_id`,
+  `usuario_id`, `auditable_type`, `auditable_id`, `campo`, `valor_anterior`, `valor_nuevo`,
+  `created_at` — sin `updated_at`, es **append-only e inmutable**, mismo espíritu que este
+  archivo), pero que audita **por campo explícito, no por modelo completo**. Cada Action que
+  cambia un campo auditable llama explícitamente al registro (sin Observers ni Events genéricos —
+  sigue el axioma 3 y el YAGNI técnico). Arranca acotado a `Paciente`: `estado` (alta/pausa/baja),
+  `frecuencia` y `forma_pago` (o el financiador/cobertura asignado). Campos de contacto (`nombre`,
+  `telefono`, `email`) quedan afuera a propósito: si se pisan, se pisan, no son una decisión de
+  seguimiento. Facturación/presentación se suma cuando ese modelo exista.
+- **Descartado:** auditar el modelo completo vía Observer genérico (ruido, campos irrelevantes,
+  choca con axioma 3); no auditar nada (pierde la trazabilidad de seguimiento que motivó el pedido).
+- **Consecuencia:** al construir `Paciente` con sus campos de estado, la migración/modelo de
+  `RegistroAuditoria` y las Actions que registran los cambios se implementan como efecto en
+  cascada, con test (toca una decisión de seguimiento, no solo UI).
+- **Estado:** vigente. Cierra el diseño; falta la implementación cuando se construya el dominio de
+  `Paciente`.
+
 ---
 
 ## Decisiones abiertas (pendientes de cerrar)

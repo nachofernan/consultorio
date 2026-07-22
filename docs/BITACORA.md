@@ -5,6 +5,41 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-21 — Sesión 4: Registro de auditoría por campo (D-013)
+
+**Qué se hizo:**
+
+- Se implementaron los cimientos de la auditoría por campo cerrada en D-013, como efecto en
+  cascada del Paciente:
+  - Migración `registros_auditoria` y modelo `RegistroAuditoria` (`use BelongsToProfesional`,
+    `$timestamps = false`, append-only con solo `created_at` vía `useCurrent()`). Método estático
+    `registrar(Model $auditable, string $campo, ?string $anterior, ?string $nuevo)` que corta si no
+    hubo cambio, toma `usuario_id` de `auth()->id()` y relaciones `auditable()` (morphTo) /
+    `usuario()`.
+  - `App\Actions\Pacientes\ActualizarPacienteAction` (primer archivo de `app/Actions/`): aplica el
+    `update` y audita los campos de seguimiento `estado` y `forma_pago`. Los de contacto quedan
+    afuera (D-013).
+  - `Pacientes\Form::save()` pasa a editar vía la Action; el alta (`create`) no cambia (no hay
+    "antes" que auditar).
+  - `ActualizarPacienteActionTest`: 6 tests (audita estado, audita forma_pago, no audita campo no
+    auditado, no audita no-cambio, registra usuario, registro en el profesional correcto).
+
+**Decisión de implementación tomada sobre la marcha:**
+
+- El `profesional_id` del registro se toma de **la entidad auditada** (`$auditable->profesional_id`),
+  no del `Auth` autocompletado por el trait. Es más robusto (funciona también sin sesión — seeder,
+  consola) y ata el registro al tenant correcto. El trait solo autocompleta si el valor está en
+  null, así que el explícito manda.
+
+**Estado en que quedó:**
+
+- Auditoría por campo funcionando y probada. Suite: **15/15**. Base de dev intacta.
+
+**Qué sigue (próxima sesión):**
+
+- Siguiente eslabón del circuito chico: **`valor_sesion`** (precio del paciente, versionado) →
+  `sesion` → núcleo financiero (`cargo`/`pago`/`aplicación`).
+
 ## 2026-07-21 — Sesión 3: Paciente (modelo) + aislamiento multi-tenant + Pest
 
 **Qué se hizo:**

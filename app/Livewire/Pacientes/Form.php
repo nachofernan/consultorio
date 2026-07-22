@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pacientes;
 
+use App\Actions\Pacientes\ActualizarPacienteAction;
 use App\Models\Paciente;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -98,7 +99,8 @@ class Form extends Component
         }
 
         if ($this->paciente) {
-            $this->paciente->update($datos);
+            // La Action aplica el cambio y audita los campos de seguimiento (D-013).
+            app(ActualizarPacienteAction::class)->ejecutar($this->paciente, $datos);
             session()->flash('ok', 'Paciente actualizado.');
         } else {
             // tipo_cobertura queda en su default 'particular' (D-011).

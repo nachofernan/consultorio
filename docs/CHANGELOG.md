@@ -44,6 +44,14 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   `Paciente`; 6 pacientes de ejemplo en el seeder.
 - Decisiones D-007 (dinero: pesos enteros), D-008 (auth mínima), D-009 (Pest), D-010 (global scope
   multi-tenant), D-011 (alcance de la ficha del Paciente).
+- **Registro de auditoría por campo** (D-013): tabla polimórfica `registros_auditoria`
+  (`profesional_id`, `usuario_id`, `auditable_type/_id`, `campo`, `valor_anterior`, `valor_nuevo`,
+  solo `created_at` — append-only e inmutable) y modelo `RegistroAuditoria` con
+  `RegistroAuditoria::registrar()`, que audita **por campo explícito** (sin Observers, axioma 3) e
+  ignora los no-cambios. `ActualizarPacienteAction` (primera pieza de `app/Actions/`) aplica la
+  edición del paciente y deja el rastro de sus campos de seguimiento (`estado`, `forma_pago`); los
+  de contacto quedan afuera a propósito. El componente `Pacientes\Form` pasa a editar vía esta
+  Action.
 
 ### Sin construir todavía
 
