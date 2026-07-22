@@ -1,0 +1,301 @@
+<div>
+    @php
+        $estadoBadge = [
+            'activo' => 'bg-green-50 text-green-700 ring-green-600/20',
+            'pausado' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
+            'en_alta' => 'bg-blue-50 text-blue-700 ring-blue-600/20',
+            'inactivo' => 'bg-gray-100 text-gray-500 ring-gray-500/20',
+        ];
+        $estadoLabel = [
+            'activo' => 'Activo',
+            'pausado' => 'Pausado',
+            'en_alta' => 'En alta',
+            'inactivo' => 'Inactivo',
+        ];
+        $estadoSesionLabel = [
+            'programada' => 'Programada',
+            'realizada' => 'Realizada',
+            'recuperada' => 'Recuperada',
+            'cancelada' => 'Cancelada',
+            'reprogramada' => 'Reprogramada',
+            'ausente' => 'Ausente',
+        ];
+    @endphp
+
+    <div class="mb-6 flex items-center gap-3">
+        <a href="{{ route('pacientes.index') }}" class="text-sm text-gray-500 hover:text-gray-900">← Volver al listado</a>
+    </div>
+
+    <div class="mb-6 flex items-start justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-3">
+                <h1 class="text-2xl font-semibold text-gray-900">{{ $paciente->apellido }}, {{ $paciente->nombre }}</h1>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoBadge[$paciente->estado] ?? $estadoBadge['inactivo'] }}">
+                    {{ $estadoLabel[$paciente->estado] ?? $paciente->estado }}
+                </span>
+            </div>
+            <p class="mt-1 text-sm text-gray-500">
+                {{ $paciente->telefono ?: '—' }} · {{ $paciente->email ?: '—' }}
+            </p>
+        </div>
+        <a
+            href="{{ route('pacientes.editar', $paciente) }}"
+            class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+        >
+            Editar paciente
+        </a>
+    </div>
+
+    @if (session('ok'))
+        <div class="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+            {{ session('ok') }}
+        </div>
+    @endif
+
+    <div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Saldo</div>
+            @if ($saldo > 0)
+                <div class="mt-1 text-2xl font-semibold text-red-600">Debe ${{ number_format($saldo, 0, ',', '.') }}</div>
+            @elseif ($saldo < 0)
+                <div class="mt-1 text-2xl font-semibold text-green-600">A favor ${{ number_format(abs($saldo), 0, ',', '.') }}</div>
+            @else
+                <div class="mt-1 text-2xl font-semibold text-gray-500">Al día</div>
+            @endif
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Última sesión</div>
+            @if ($ultimaSesion)
+                <div class="mt-1 text-lg font-semibold text-gray-900">{{ $ultimaSesion->fecha_hora->format('d/m/Y') }}</div>
+            @else
+                <div class="mt-1 text-sm text-gray-400">Sin sesiones registradas</div>
+            @endif
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Frecuencia observada</div>
+            @if ($frecuenciaObservada !== null)
+                <div class="mt-1 text-lg font-semibold text-gray-900">cada {{ number_format($frecuenciaObservada, 1) }} días</div>
+            @else
+                <div class="mt-1 text-sm text-gray-400">Sin datos suficientes</div>
+            @endif
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Variación 6 meses</div>
+            @if ($aumentos6Meses !== null)
+                <div class="mt-1 text-lg font-semibold {{ $aumentos6Meses['monto'] > 0 ? 'text-amber-600' : 'text-gray-900' }}">
+                    {{ $aumentos6Meses['monto'] > 0 ? '+' : '' }}${{ number_format($aumentos6Meses['monto'], 0, ',', '.') }}
+                    <span class="text-sm font-normal text-gray-400">({{ number_format($aumentos6Meses['porcentaje'], 1) }}%)</span>
+                </div>
+            @else
+                <div class="mt-1 text-sm text-gray-400">Sin cambios registrados</div>
+            @endif
+        </div>
+    </div>
+
+    <div class="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <h2 class="mb-4 text-base font-semibold text-gray-900">Cargar sesión</h2>
+            <form wire:submit="guardarSesion" class="space-y-4">
+                <div>
+                    <label for="fecha_hora_sesion" class="mb-1 block text-sm font-medium text-gray-700">Fecha y hora</label>
+                    <input type="datetime-local" id="fecha_hora_sesion" wire:model="fecha_hora_sesion"
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                    @error('fecha_hora_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="estado_sesion" class="mb-1 block text-sm font-medium text-gray-700">Estado</label>
+                        <select id="estado_sesion" wire:model="estado_sesion"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <option value="programada">Programada</option>
+                            <option value="realizada">Realizada</option>
+                            <option value="recuperada">Recuperada</option>
+                            <option value="cancelada">Cancelada</option>
+                            <option value="reprogramada">Reprogramada</option>
+                            <option value="ausente">Ausente</option>
+                        </select>
+                        @error('estado_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label for="valor_snapshot" class="mb-1 block text-sm font-medium text-gray-700">Valor</label>
+                        <input type="number" id="valor_snapshot" wire:model="valor_snapshot"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('valor_snapshot') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div>
+                    <label for="observaciones_sesion" class="mb-1 block text-sm font-medium text-gray-700">Observaciones <span class="text-gray-400">(opcional)</span></label>
+                    <textarea id="observaciones_sesion" wire:model="observaciones_sesion" rows="2"
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
+                    @error('observaciones_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <button
+                    type="submit"
+                    wire:loading.attr="disabled"
+                    wire:target="guardarSesion"
+                    class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                    Guardar sesión
+                </button>
+            </form>
+        </div>
+
+        <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <h2 class="mb-4 text-base font-semibold text-gray-900">Registrar pago</h2>
+            <form wire:submit="guardarPago" class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="monto_pago" class="mb-1 block text-sm font-medium text-gray-700">Monto</label>
+                        <input type="number" id="monto_pago" wire:model="monto_pago"
+                            @if ($sesion_id_pago === '' && $ultimoMontoPagado !== null) placeholder="{{ $ultimoMontoPagado }}" @endif
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('monto_pago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label for="fecha_pago" class="mb-1 block text-sm font-medium text-gray-700">Fecha</label>
+                        <input type="date" id="fecha_pago" wire:model="fecha_pago"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('fecha_pago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="medio_pago" class="mb-1 block text-sm font-medium text-gray-700">Medio de pago</label>
+                        <select id="medio_pago" wire:model="medio_pago"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <option value="efectivo">Efectivo</option>
+                            <option value="transferencia">Transferencia</option>
+                        </select>
+                        @error('medio_pago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label for="sesion_id_pago" class="mb-1 block text-sm font-medium text-gray-700">Sesión</label>
+                        <select id="sesion_id_pago" wire:model="sesion_id_pago"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <option value="">Sin asociar (anticipo)</option>
+                            @foreach ($sesiones as $s)
+                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}</option>
+                            @endforeach
+                        </select>
+                        @error('sesion_id_pago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div>
+                    <label for="observaciones_pago" class="mb-1 block text-sm font-medium text-gray-700">Observaciones <span class="text-gray-400">(opcional)</span></label>
+                    <textarea id="observaciones_pago" wire:model="observaciones_pago" rows="2"
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
+                    @error('observaciones_pago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <button
+                    type="submit"
+                    wire:loading.attr="disabled"
+                    wire:target="guardarPago"
+                    class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                    Guardar pago
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="mb-8">
+        <h2 class="mb-3 text-base font-semibold text-gray-900">Sesiones</h2>
+        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                    <tr>
+                        <th class="px-4 py-3">Fecha</th>
+                        <th class="px-4 py-3">Estado</th>
+                        <th class="px-4 py-3">Valor</th>
+                        <th class="px-4 py-3">Observaciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @forelse ($sesiones as $s)
+                        <tr wire:key="sesion-{{ $s->id }}">
+                            <td class="px-4 py-3 text-gray-900">{{ $s->fecha_hora->format('d/m/Y H:i') }}</td>
+                            <td class="px-4 py-3 text-gray-600">{{ $estadoSesionLabel[$s->estado] ?? $s->estado }}</td>
+                            <td class="px-4 py-3 text-gray-600">
+                                {{ $s->valor_snapshot !== null ? '$'.number_format((int) $s->valor_snapshot, 0, ',', '.') : '—' }}
+                            </td>
+                            <td class="px-4 py-3 text-gray-500">{{ $s->observaciones ?: '—' }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="4" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div>
+        <h2 class="mb-3 text-base font-semibold text-gray-900">Pagos</h2>
+        <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                    <tr>
+                        <th class="px-4 py-3">Fecha</th>
+                        <th class="px-4 py-3">Monto</th>
+                        <th class="px-4 py-3">Medio</th>
+                        <th class="px-4 py-3">Sesión</th>
+                        <th class="px-4 py-3">Observaciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @forelse ($pagos as $p)
+                        <tr wire:key="pago-{{ $p->id }}">
+                            <td class="px-4 py-3 text-gray-900">{{ $p->fecha->format('d/m/Y') }}</td>
+                            <td class="px-4 py-3 text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
+                            <td class="px-4 py-3 text-gray-600">
+                                @if ($p->sesion)
+                                    {{ $p->sesion->fecha_hora->format('d/m/Y') }}
+                                @else
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-gray-500">Anticipo</span>
+                                        <select wire:model="sesionParaAnticipo.{{ $p->id }}"
+                                            class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                            <option value="">Asociar a sesión…</option>
+                                            @foreach ($sesiones as $s)
+                                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button
+                                            type="button"
+                                            wire:click="asociarAnticipo({{ $p->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="asociarAnticipo({{ $p->id }})"
+                                            class="rounded-lg border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-70"
+                                        >
+                                            Asociar
+                                        </button>
+                                    </div>
+                                    @error('sesionParaAnticipo.'.$p->id) <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 text-gray-500">{{ $p->observaciones ?: '—' }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-4 py-8 text-center text-gray-500">Sin pagos registrados.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

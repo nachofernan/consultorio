@@ -49,6 +49,7 @@
                     <th class="px-4 py-3">Paciente</th>
                     <th class="px-4 py-3">Contacto</th>
                     <th class="px-4 py-3">Forma de pago</th>
+                    <th class="px-4 py-3">Saldo</th>
                     <th class="px-4 py-3">Estado</th>
                     <th class="px-4 py-3 text-right">Acciones</th>
                 </tr>
@@ -74,12 +75,28 @@
                             {{ $paciente->forma_pago ? ucfirst($paciente->forma_pago) : '—' }}
                         </td>
                         <td class="px-4 py-3">
+                            @php $saldo = $saldos[$paciente->id]; @endphp
+                            @if ($saldo > 0)
+                                <span class="font-medium text-red-600">Debe ${{ number_format($saldo, 0, ',', '.') }}</span>
+                            @elseif ($saldo < 0)
+                                <span class="font-medium text-green-600">A favor ${{ number_format(abs($saldo), 0, ',', '.') }}</span>
+                            @else
+                                <span class="text-gray-500">Al día</span>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3">
                             <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoBadge[$paciente->estado] ?? $estadoBadge['inactivo'] }}">
                                 {{ $estadoLabel[$paciente->estado] ?? $paciente->estado }}
                             </span>
                         </td>
                         <td class="px-4 py-3">
                             <div class="flex items-center justify-end gap-3">
+                                <a
+                                    href="{{ route('pacientes.ficha', $paciente) }}"
+                                    class="font-medium text-gray-700 hover:text-gray-900"
+                                >
+                                    Ver ficha
+                                </a>
                                 <a
                                     href="{{ route('pacientes.editar', $paciente) }}"
                                     class="font-medium text-gray-700 hover:text-gray-900"
@@ -109,7 +126,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="px-4 py-12 text-center text-gray-500">
+                        <td colspan="6" class="px-4 py-12 text-center text-gray-500">
                             @if ($buscar !== '')
                                 No hay pacientes que coincidan con «{{ $buscar }}».
                             @else

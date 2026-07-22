@@ -5,6 +5,49 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-22 — Sesión 5: Ficha del paciente (UI de sesiones y pagos)
+
+**Qué se hizo:**
+
+- Antes de tocar UI, se charló (modo mentor) una propuesta de capa nueva —una tabla `Ingresos`
+  separando "plata que entró" de "plata aplicada a sesiones"— que el usuario trajo después de
+  cerrar D-014. Se identificó que reintroducía exactamente el pivot `aplicaciones_pago` ya
+  descartado, con otro nombre, para casos (multi-pagador/financiador, conciliación bancaria) que
+  siguen fuera de alcance. **No se construyó**: sobreingeniería para el estado actual del proyecto.
+  Tampoco se extendió `registros_auditoria` a movimientos de saldo: el axioma 2 ya cubre eso (la
+  fuente de verdad son las filas de `Sesion`/`Pago`, no un log paralelo).
+- Se construyó, con `junior` en varias tandas chicas, la **ficha del paciente** (`Pacientes\Show`):
+  ruta `pacientes.ficha`, cards de resumen (saldo, última sesión, frecuencia observada, variación
+  de valor en 6 meses) y altas rápidas de sesión y pago, más las tablas de detalle.
+  - Alta de sesión: prefillea el valor con el de la última sesión cargada.
+  - Alta de pago: preselecciona la sesión pendiente más antigua (si hay alguna) con su monto ya
+    calculado; si el paciente está al día, queda en modo anticipo con el último monto pagado como
+    placeholder. Medio de pago con prioridad último usado → `forma_pago` de la ficha → transferencia.
+  - Los anticipos se pueden asociar después a una sesión existente sin recalcular nada (la fórmula
+    de saldo ya suma todos los pagos, tengan o no sesión — D-014).
+  - El listado de pacientes (`Pacientes\Index`) suma una columna "Saldo" con el mismo criterio de
+    color que la ficha.
+- Todo el trabajo fue CRUD/presentación sobre modelos y el service ya existentes y testeados
+  (`Sesion`, `Pago`, `CuentaCorriente`): no se tocó núcleo financiero ni se agregaron tests nuevos
+  (periferia, D-012). Verificado visualmente por el usuario en browser: funciona.
+
+**Decisión de implementación marcada, no resuelta:**
+
+- Editar o borrar una sesión/pago ya cargado queda **fuera de esta ficha a propósito**: borrar una
+  sesión con pagos asociados, o editar un monto ya registrado, toca el cálculo de saldo (axioma 1)
+  y es trabajo de `senior` si se necesita más adelante.
+
+**Estado en que quedó:**
+
+- Circuito chico (particular) completo de punta a punta: paciente → sesión → pago → saldo, con UI
+  usable. Commit del bloque hecho sin tests nuevos (D-012: periferia, sin lógica nueva que romper).
+
+**Qué sigue (próxima sesión):**
+
+- Decisiones abiertas del README §15 que siguen pendientes: nombre comercial, no-show, lotes de
+  obra social, aplicación de pagos manual/FIFO, cache de saldo, frecuencia. Candidato natural
+  cuando aparezca: **Financiadores** (primer paciente no-particular), que reabre D-014.
+
 ## 2026-07-21 — Sesión 4: Registro de auditoría por campo (D-013)
 
 **Qué se hizo:**

@@ -3,6 +3,7 @@
 namespace App\Livewire\Pacientes;
 
 use App\Models\Paciente;
+use App\Services\CuentaCorriente;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -56,6 +57,15 @@ class Index extends Component
             ->orderBy('nombre')
             ->paginate(15);
 
-        return view('livewire.pacientes.index', compact('pacientes'));
+        // Saldo por paciente para la columna del listado. No es una tabla
+        // agregada: son ~32 pacientes por pagina, el mismo criterio que ya
+        // usa CuentaCorriente::saldo() de recalcular on-the-fly.
+        $cuentaCorriente = app(CuentaCorriente::class);
+        $saldos = [];
+        foreach ($pacientes as $paciente) {
+            $saldos[$paciente->id] = $cuentaCorriente->saldo($paciente);
+        }
+
+        return view('livewire.pacientes.index', compact('pacientes', 'saldos'));
     }
 }

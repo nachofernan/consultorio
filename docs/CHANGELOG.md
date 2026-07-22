@@ -71,8 +71,26 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     (`CuentaCorrienteTest`).
 - Decisión D-014 (Sesión y Pago sin Financiador/ValorSesion/Cargo).
 
+- **Ficha del paciente** (`Pacientes\Show`, UI): pantalla de detalle a la que se llega desde el
+  listado ("Ver ficha"). Muestra cards de resumen —saldo (`CuentaCorriente::saldo()`, en rojo si
+  debe/verde si a favor/gris al día), última sesión, frecuencia observada (promedio de días entre
+  sesiones consecutivas) y variación de valor en los últimos 6 meses— y dos altas rápidas:
+  - **Cargar sesión**: precarga el valor con el de la última sesión (y con el recién cargado, para
+    no reescribir el número al cargar varias seguidas).
+  - **Registrar pago**: preselecciona automáticamente la sesión pendiente más antigua (si el
+    paciente debe alguna) con su monto pendiente ya prefillado; si está al día, queda en "sin
+    asociar" (anticipo) con el último monto pagado como placeholder. El medio de pago prioriza el
+    último usado → la `forma_pago` de la ficha → transferencia.
+  - Los anticipos (pagos sin sesión) se pueden asociar después a una sesión existente desde la
+    tabla de pagos, sin recalcular nada: la fórmula de saldo suma todos los pagos tengan o no
+    sesión (D-014).
+  - **Listado de pacientes:** nueva columna "Saldo" con el mismo criterio de color.
+
 ### Sin construir todavía
 
 - Entidades diferidas del dominio (D-014): `Financiador`, `ValorSesion` y `Cargo`, que llegan con
   el primer paciente no-particular (obra social / prepaga / IPROSS). Estrategia de cache del saldo
-  y feature de tablero/reportes (el cálculo de saldo ya existe como service).
+  y feature de tablero/reportes agregado (varios pacientes a la vez).
+- Edición y borrado de sesiones/pagos ya cargados: toca el cálculo de saldo (una sesión borrada con
+  pagos asociados, un pago editado) y queda a propósito fuera de la ficha (junior lo marcó al
+  construirla); si hace falta, es trabajo de `senior`.
