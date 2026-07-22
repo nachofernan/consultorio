@@ -26,9 +26,9 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 - [x] **Profesional (tenant)** — modelo, migración y seeder del profesional único. `users.profesional_id`
       + auth mínima (login/logout) + dashboard shell. Global scope por `profesional_id` → resuelto con
       `pacientes` (trait `BelongsToProfesional`, D-010).
-- [~] **Pacientes** — modelo + migración + global scope multi-tenant + tests (Pest) ✅. Ficha del
-      circuito chico *particular* (sin `frecuencia` ni `financiador_id`, D-011). **CRUD (componente
-      Livewire + ficha): pendiente** — próximo paso.
+- [x] **Pacientes** — modelo + migración + global scope multi-tenant + CRUD Livewire (listado con
+      búsqueda + baja lógica, ficha alta/edición) + tests (Pest). Ficha del circuito chico
+      *particular* (sin `frecuencia` ni `financiador_id`, D-011). Layout `panel` con navegación.
 - [ ] **Financiadores** — obras sociales, prepagas, IPROSS. Plazos y esquemas de pago.
 - [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
       actual" y "último aumento".

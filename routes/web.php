@@ -1,6 +1,8 @@
 <?php
 
 use App\Livewire\Auth\Login;
+use App\Livewire\Pacientes\Form as PacienteForm;
+use App\Livewire\Pacientes\Index as PacientesIndex;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +18,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', function () {
         return view('dashboard');
     })->name('dashboard');
+
+    Route::get('/pacientes', PacientesIndex::class)->name('pacientes.index');
+    Route::get('/pacientes/crear', PacienteForm::class)->name('pacientes.crear');
+    Route::get('/pacientes/{paciente}/editar', PacienteForm::class)->name('pacientes.editar');
 
     Route::post('/logout', function () {
         Auth::logout();

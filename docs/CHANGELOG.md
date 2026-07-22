@@ -32,13 +32,20 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
 - **Aislamiento multi-tenant:** trait `BelongsToProfesional` + global scope `ProfesionalScope`
   (acota por `profesional_id` del user logueado y lo autocompleta al crear). Es la pieza que
   heredará todo el dominio (D-010).
-- **Tests con Pest** (D-009): primer test real del proyecto —`PacienteTest` cubre el aislamiento
-  multi-tenant (scope, autocompletado, override explícito, contexto de seeder). Factories de
-  `Profesional` y `Paciente`.
+- **CRUD del paciente** (Livewire 4): listado con búsqueda y baja lógica (`Pacientes\Index`) y
+  ficha de alta/edición (`Pacientes\Form`). La modalidad queda fija en *Particular* (D-011); un
+  paciente no se borra, se archiva (`estado` → `inactivo`). Rutas `pacientes.*`.
+- **Layout `panel`**: shell autenticado con barra de navegación (Inicio / Pacientes / cerrar
+  sesión). El dashboard pasa a usarlo y suma un acceso a Pacientes.
+- **Tests con Pest** (D-009): primer test real del proyecto. `PacienteTest` cubre el aislamiento
+  multi-tenant del modelo (scope, autocompletado, override explícito, contexto de seeder);
+  `PacienteCrudTest` lo verifica a través de los componentes (listado acotado, alta con
+  `profesional_id` correcto, edición ajena → 404, baja lógica). Factories de `Profesional` y
+  `Paciente`; 6 pacientes de ejemplo en el seeder.
 - Decisiones D-007 (dinero: pesos enteros), D-008 (auth mínima), D-009 (Pest), D-010 (global scope
   multi-tenant), D-011 (alcance de la ficha del Paciente).
 
 ### Sin construir todavía
 
-- CRUD del paciente (componente Livewire + ficha) — es el siguiente paso, sobre el modelo ya firme.
-- Resto del dominio de cobranza (financiador, valores, sesión, cargo, pago).
+- Resto del dominio de cobranza (financiador, valores, sesión, cargo, pago). Siguiente paso del
+  circuito chico: `valor_sesion` (precio del paciente).

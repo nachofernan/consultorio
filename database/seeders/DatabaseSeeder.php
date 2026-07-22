@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Paciente;
 use App\Models\Profesional;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -31,5 +32,13 @@ class DatabaseSeeder extends Seeder
             'email' => 'cata@cata.com',
             'password' => 'password',
         ]);
+
+        // Unos pacientes particulares de ejemplo para no arrancar con la lista
+        // vacia. El profesional_id va explicito (WithoutModelEvents apaga el
+        // autocompletado del trait). Solo modalidad particular (circuito chico).
+        Paciente::factory()
+            ->count(6)
+            ->for($profesional)
+            ->create(['tipo_cobertura' => 'particular']);
     }
 }

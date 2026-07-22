@@ -24,18 +24,27 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
   - **Pest instalado e inicializado** (`tests/Pest.php` con `RefreshDatabase` en Feature).
     `PacienteTest`: 4 tests verdes cubriendo scope, autocompletado, override explícito y contexto
     de seeder. Pint pasado.
+- **Paso B del Paciente** (CRUD/junior-flavored, no toca plata):
+  - `Pacientes\Index` (listado con búsqueda `wire:model.live`, badges de estado, baja lógica) y
+    `Pacientes\Form` (alta/edición con la ficha). La modalidad queda fija en *Particular* (D-11);
+    no hay delete destructivo, se archiva (`estado` → `inactivo`).
+  - Layout `panel` (shell autenticado con navegación Inicio/Pacientes/logout); el dashboard pasa a
+    usarlo y suma un acceso a Pacientes. Rutas `pacientes.*`.
+  - `PacienteCrudTest`: 5 tests del aislamiento vía componentes (listado acotado, alta con
+    profesional correcto, validación, edición ajena → 404, baja lógica). 6 pacientes de ejemplo en
+    el seeder.
 
 **Estado en que quedó:**
 
-- Modelo del Paciente firme y probado. Migración aplicada a la base de desarrollo. Suite: 4/4.
-- Falta el **CRUD** del paciente (componente Livewire + ficha) — es junior-flavored y va sobre este
-  modelo ya cerrado.
+- Paciente completo: modelo + multi-tenant + CRUD, todo probado. Suite: **9/9**. Base de dev
+  reseteada con `migrate:fresh --seed` (Catalina + 6 pacientes). Falta correr `npm run dev`/build
+  para ver los estilos nuevos en el browser.
 
 **Qué sigue (próxima sesión):**
 
-- **Paso B: CRUD del Paciente** (listado + alta/edición con ficha) en Livewire.
-- Después, siguiendo el circuito chico: `valor_sesion` (precio) → `sesion` → y ahí entra el
-  núcleo financiero (`cargo`/`pago`/`aplicación`) con el `senior` y tests de plata.
+- Siguiente eslabón del circuito chico: **`valor_sesion`** (precio del paciente, versionado) →
+  `sesion` → y ahí entra el núcleo financiero (`cargo`/`pago`/`aplicación`) con el `senior` y tests
+  de plata.
 
 ## 2026-07-21 — Sesión 2: primer circuito (arranque) — tenant + auth + dashboard shell
 
