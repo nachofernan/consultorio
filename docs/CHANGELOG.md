@@ -156,6 +156,23 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   congela el arancel, `realizada` con valor overridea, `programada` queda null aunque haya arancel,
   la serie de D-017 intacta, y test directo de `congelarValor()` (explícito, fallback al arancel, y
   null sin arancel).
+- **Transición / corrección / borrado de una sesión existente — Bloque C de D-018:** Action
+  `Actions\Sesiones\ActualizarSesionAction` (vía única para mutar una sesión ya cargada, espejo de
+  `ActualizarPacienteAction`) con tres operaciones que **tocan la plata**: `cambiarEstado()` congela
+  el valor al entrar a un estado con saldo **solo si `valor_snapshot` está en null** (un cancel→
+  realizar respeta el número ya congelado; un estado sin saldo deja el snapshot inerte y los pagos
+  quedan como anticipo/a favor, D-014); `corregirValor()` corrige a mano el `valor_snapshot` (una
+  corrección auditada, **no** un recálculo — la distinción del axioma 5); `borrar()` con **guarda**:
+  bloquea el borrado si la sesión tiene pagos asociados (`RuntimeException`, no orfana plata) y
+  elimina si no. **Auditoría de `Sesion` (extiende D-013):** `cambiarEstado` audita `estado` y
+  `corregirValor` audita `valor_snapshot` vía `RegistroAuditoria::registrar` (polimórfico, sin
+  migración). Mover fecha/hora/duración no se audita (logística de agenda). **Solapamiento
+  reutilizable:** el chequeo de superposición de turnos se movió de `Agenda\Index` (método
+  protegido) a `Sesion::ocurrenciasSuperpuestas(Collection, int, ?int $exceptoSesionId = null)`,
+  estático y con exclusión de una sesión (para el mover-turno del Bloque D); la agenda lo consume
+  sin cambiar su comportamiento. Tests de plata por transición (congela y sube saldo, libera al
+  cancelar, a favor con pago, respeta el snapshot, corrige + audita, audita estado, borra con/sin
+  pagos) y de solapamiento (incluido excluyéndose a sí misma). Suite completa verde.
 
 ### Sin construir todavía
 
@@ -164,6 +181,9 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   de obra social (plazos, facturación, presentación, vencimiento). `ValorSesion` (versionado de
   aranceles, D-014). Estrategia de cache del saldo, pendiente por obra social en el tablero, y los
   reportes que faltan (estado de cuenta imprimible por paciente, pacientes desactualizados).
-- Edición y borrado de sesiones/pagos ya cargados: toca el cálculo de saldo (una sesión borrada con
-  pagos asociados, un pago editado) y queda a propósito fuera de la ficha (junior lo marcó al
-  construirla); si hace falta, es trabajo de `senior`.
+- **UI de edición de sesión — Bloque D de D-018:** cablear el motor del Bloque C a la vista —sección
+  "Sesiones" en la ficha (fila por sesión con valor/pagado/pendiente/estado + editar estado /
+  corregir valor / borrar) y panel de mover-turno en la agenda (que consume
+  `Sesion::ocurrenciasSuperpuestas` con `$exceptoSesionId`)—. Es trabajo de `junior`.
+- Edición y borrado de **pagos** ya cargados: toca el cálculo de saldo (un pago editado o eliminado)
+  y queda pendiente; si hace falta, es trabajo de `senior`.

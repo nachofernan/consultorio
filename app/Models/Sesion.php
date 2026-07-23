@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /**
  * Un turno atendido o previsto (README §7). Es el hecho que genera plata: al pasar a
@@ -111,6 +112,47 @@ class Sesion extends Model
         $this->valor_snapshot = $explicito ?? $this->paciente->valorVigente();
 
         return $this;
+    }
+
+    /**
+     * De las $ocurrencias que se quieren ocupar, cuales pisan un turno ya existente del
+     * profesional. Dos turnos se superponen si uno arranca antes de que el otro termine y
+     * viceversa (inicio_a < fin_b && inicio_b < fin_a). No cuentan los turnos 'cancelada'
+     * ni 'reprogramada': liberaron el horario. Se traen los candidatos de la ventana
+     * [primer inicio - 1 dia, ultimo fin] y se comparan en PHP con el fin derivado
+     * ({@see finEstimado()}), sin SQL dependiente del motor.
+     *
+     * Punto UNICO de chequeo de solapamiento (D-018 Bloque C): lo consume el alta de la
+     * agenda (App\Livewire\Agenda\Index::guardar) y —cuando exista— el mover-turno
+     * (Bloque D), que pasa $exceptoSesionId para que la sesion que se mueve no choque
+     * contra si misma al caer en un hueco que solo ocupaba ella.
+     *
+     * Cubierto por: tests de SesionTest ('detecta el solapamiento de dos turnos', 'no
+     * marca solapamiento cuando los turnos no se pisan', 'un turno excluido de si mismo no
+     * colisiona al moverse a su propio hueco', 'los turnos cancelada y reprogramada no
+     * ocupan horario').
+     *
+     * @param  Collection<int, CarbonInterface>  $ocurrencias
+     * @return Collection<int, CarbonInterface> las ocurrencias que colisionan
+     */
+    public static function ocurrenciasSuperpuestas(Collection $ocurrencias, int $duracionMinutos, ?int $exceptoSesionId = null): Collection
+    {
+        $primerInicio = $ocurrencias->first();
+        $ultimoFin = $ocurrencias->last()->copy()->addMinutes($duracionMinutos);
+
+        $existentes = static::query()
+            ->whereNotIn('estado', ['cancelada', 'reprogramada'])
+            ->when($exceptoSesionId !== null, fn (Builder $q) => $q->whereKeyNot($exceptoSesionId))
+            ->whereBetween('fecha_hora', [$primerInicio->copy()->subDay(), $ultimoFin])
+            ->get();
+
+        return $ocurrencias->filter(function (CarbonInterface $inicio) use ($duracionMinutos, $existentes) {
+            $fin = $inicio->copy()->addMinutes($duracionMinutos);
+
+            return $existentes->contains(
+                fn (Sesion $s) => $s->fecha_hora->lt($fin) && $s->finEstimado()->gt($inicio)
+            );
+        })->values();
     }
 
     /**

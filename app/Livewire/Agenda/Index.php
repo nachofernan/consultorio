@@ -138,7 +138,7 @@ class Index extends Component
 
         $ocurrencias = $agendar->ocurrencias($inicio, $datos['frecuencia'], $cantidad);
 
-        $colisiones = $this->ocurrenciasSuperpuestas($ocurrencias, (int) $datos['duracion']);
+        $colisiones = Sesion::ocurrenciasSuperpuestas($ocurrencias, (int) $datos['duracion']);
         if ($colisiones->isNotEmpty()) {
             $this->addError('hora', $this->mensajeDeColision($colisiones));
 
@@ -155,36 +155,6 @@ class Index extends Component
 
         $this->mostrarAlta = false;
         session()->flash('ok', $cantidad === 1 ? 'Turno agendado.' : "Se agendaron {$cantidad} turnos.");
-    }
-
-    /**
-     * De las ocurrencias que se van a crear, cuales pisan un turno ya existente del
-     * profesional. Dos turnos se superponen si uno arranca antes de que el otro termine
-     * y viceversa (inicio_a < fin_b && inicio_b < fin_a). No cuentan los turnos
-     * 'cancelada' ni 'reprogramada': liberaron el horario. Se traen los candidatos de la
-     * ventana [primer inicio - 1 dia, ultimo fin] y se comparan en PHP con el fin
-     * derivado ({@see Sesion::finEstimado()}), sin SQL dependiente del motor.
-     *
-     * @param  Collection<int, CarbonInterface>  $ocurrencias
-     * @return Collection<int, CarbonInterface> las ocurrencias que colisionan
-     */
-    protected function ocurrenciasSuperpuestas(Collection $ocurrencias, int $duracion): Collection
-    {
-        $primerInicio = $ocurrencias->first();
-        $ultimoFin = $ocurrencias->last()->copy()->addMinutes($duracion);
-
-        $existentes = Sesion::query()
-            ->whereNotIn('estado', ['cancelada', 'reprogramada'])
-            ->whereBetween('fecha_hora', [$primerInicio->copy()->subDay(), $ultimoFin])
-            ->get();
-
-        return $ocurrencias->filter(function (CarbonInterface $inicio) use ($duracion, $existentes) {
-            $fin = $inicio->copy()->addMinutes($duracion);
-
-            return $existentes->contains(
-                fn (Sesion $s) => $s->fecha_hora->lt($fin) && $s->finEstimado()->gt($inicio)
-            );
-        })->values();
     }
 
     /**

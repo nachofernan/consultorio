@@ -2,6 +2,7 @@
 
 use App\Models\Paciente;
 use App\Models\Sesion;
+use Carbon\Carbon;
 
 /*
 |--------------------------------------------------------------------------
@@ -71,3 +72,68 @@ it('congelarValor deja null si el paciente no tiene arancel y no viene valor', f
 
     expect($sesion->valor_snapshot)->toBeNull();
 });
+
+/*
+|--------------------------------------------------------------------------
+| Chequeo de solapamiento reutilizable (D-018 Bloque C)
+|--------------------------------------------------------------------------
+|
+| Sesion::ocurrenciasSuperpuestas centraliza la validacion de "no dos turnos
+| pisando horario" que vivia en el componente de agenda, y acepta excluir una
+| sesion (para el mover-turno del Bloque D: una sesion no choca contra si misma
+| al caer en un hueco que solo ocupaba ella). 'cancelada'/'reprogramada' no
+| ocupan horario, como antes.
+|
+*/
+
+it('detecta el solapamiento de dos turnos', function () {
+    $paciente = Paciente::factory()->create();
+    Sesion::factory()->for($paciente)->create([
+        'fecha_hora' => Carbon::parse('2026-08-04 15:00'),
+        'duracion_minutos' => 50,
+    ]);
+
+    $colisiones = Sesion::ocurrenciasSuperpuestas(collect([Carbon::parse('2026-08-04 15:30')]), 50);
+
+    expect($colisiones)->toHaveCount(1);
+});
+
+it('no marca solapamiento cuando los turnos no se pisan', function () {
+    $paciente = Paciente::factory()->create();
+    Sesion::factory()->for($paciente)->create([
+        'fecha_hora' => Carbon::parse('2026-08-04 15:00'),
+        'duracion_minutos' => 50,
+    ]);
+
+    // Arranca justo cuando el otro termina (15:50): no se solapan.
+    $colisiones = Sesion::ocurrenciasSuperpuestas(collect([Carbon::parse('2026-08-04 16:00')]), 50);
+
+    expect($colisiones)->toBeEmpty();
+});
+
+it('un turno excluido de si mismo no colisiona al moverse a su propio hueco', function () {
+    $paciente = Paciente::factory()->create();
+    $sesion = Sesion::factory()->for($paciente)->create([
+        'fecha_hora' => Carbon::parse('2026-08-04 15:00'),
+        'duracion_minutos' => 50,
+    ]);
+
+    $nuevoInicio = collect([Carbon::parse('2026-08-04 15:10')]);
+
+    // Sin excluir, mover el turno dentro de su propio rango choca contra si mismo.
+    expect(Sesion::ocurrenciasSuperpuestas($nuevoInicio, 50))->toHaveCount(1);
+    // Excluyendose, el hueco esta libre: no colisiona.
+    expect(Sesion::ocurrenciasSuperpuestas($nuevoInicio, 50, $sesion->id))->toBeEmpty();
+});
+
+it('los turnos cancelada y reprogramada no ocupan horario', function (string $estado) {
+    $paciente = Paciente::factory()->create();
+    Sesion::factory()->conEstado($estado)->for($paciente)->create([
+        'fecha_hora' => Carbon::parse('2026-08-04 15:00'),
+        'duracion_minutos' => 50,
+    ]);
+
+    $colisiones = Sesion::ocurrenciasSuperpuestas(collect([Carbon::parse('2026-08-04 15:00')]), 50);
+
+    expect($colisiones)->toBeEmpty();
+})->with(['cancelada', 'reprogramada']);
