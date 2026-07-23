@@ -44,15 +44,20 @@ class AgendarSesionesEnSerie
      *
      * Congelamiento (axioma 5): si $estado genera saldo, cada sesion congela su valor via
      * {@see Sesion::congelarValor()} usando $valor si viene o el arancel vigente del
-     * paciente si no; con un estado que no genera saldo (el default 'programada') el valor
-     * queda null. La relacion paciente se fija a mano en la sesion recien hecha para que el
+     * paciente si no. Si el estado NO genera saldo (el default 'programada'), el valor
+     * queda null salvo que venga un $valor explicito: ahi se guarda igual, como override
+     * del previsto de esos turnos (D-019). Un turno sin valor propio no queda sin precio
+     * —lo deriva del arancel via {@see Sesion::valorPrevisto()}—, y guardar el arancel
+     * copiado en cada fila seria peor: un aumento posterior no llegaria a los turnos ya
+     * agendados. La relacion paciente se fija a mano en la sesion recien hecha para que el
      * congelamiento no dispare una query por ocurrencia.
      *
      * Cubierto por: tests de AgendarSesionesEnSerieTest ('crea la cantidad de sesiones
      * pedida', 'las espacia segun la frecuencia', 'todas nacen programada sin generar
      * saldo', 'les pone la duracion indicada', 'quedan en el profesional del paciente',
      * 'una realizada sin valor congela el arancel vigente', 'una realizada con valor usa
-     * ese valor', 'una programada queda sin valor aunque el paciente tenga arancel').
+     * ese valor', 'una programada queda sin valor aunque el paciente tenga arancel', 'una
+     * programada con valor explicito lo guarda sin generar saldo').
      *
      * @param  'semanal'|'quincenal'|'mensual'  $frecuencia
      * @return Collection<int, Sesion>
@@ -83,7 +88,11 @@ class AgendarSesionesEnSerie
                 // por ocurrencia): ya lo tenemos en la mano, se lo pasamos.
                 $sesion->setRelation('paciente', $paciente);
 
-                if ($generaSaldo) {
+                // Se guarda un numero propio en dos casos: porque el estado genera saldo
+                // (congelamiento del axioma 5) o porque vino un $valor explicito (override
+                // del previsto de este turno puntual, D-019). Sin ninguno de los dos queda
+                // null y el previsto se deriva del arancel; ver Sesion::valorPrevisto().
+                if ($generaSaldo || $valor !== null) {
                     $sesion->congelarValor($valor);
                 }
 

@@ -101,8 +101,14 @@ class Sesion extends Model
      * exista— la transicion de una sesion ya creada a realizada/recuperada (Bloque C).
      * No decide SI se congela (eso lo define el estado via ESTADOS_CON_SALDO); solo con
      * QUE numero. No persiste: el que llama guarda cuando corresponde. Si el paciente no
-     * tiene arancel y no viene $explicito, deja null a proposito (el alta cae al ingreso
-     * manual, validado en el borde).
+     * tiene arancel y no viene $explicito, deja null a proposito (el turno queda sin valor
+     * propio y {@see valorPrevisto()} devuelve null, que la UI muestra como "falta arancel").
+     *
+     * Desde D-019 el alta tambien lo llama con un $explicito para un estado que NO genera
+     * saldo: ahi el numero no es un congelamiento sino el override del previsto de ese
+     * turno puntual. Se guarda en la misma columna a proposito —es el mismo dato, lo que
+     * cambia es su dureza, y la dureza la da el estado— y no suma al saldo porque
+     * {@see generaSaldo()} lo excluye.
      *
      * Cubierto por: 'congelarValor usa el valor explicito cuando viene' y 'congelarValor
      * cae al valorVigente del paciente cuando no viene valor' (tests/Feature/Models/SesionTest.php).
@@ -112,6 +118,33 @@ class Sesion extends Model
         $this->valor_snapshot = $explicito ?? $this->paciente->valorVigente();
 
         return $this;
+    }
+
+    /**
+     * El monto que se le muestra al profesional para esta sesion, genere saldo o no
+     * (D-019): el valor propio de la sesion si lo tiene —congelado al realizarse, o
+     * fijado a mano como override de un turno futuro—, y si no el arancel vigente del
+     * paciente.
+     *
+     * Toda sesion tiene precio previsto aunque todavia no sea deuda. Que la columna este
+     * en null NO significa "sin precio": significa "vale lo que vale este paciente". Por
+     * eso el previsto se deriva en vez de copiarse en cada fila al agendar — asi un
+     * aumento del arancel se refleja solo en los turnos ya agendados que nadie toco a
+     * mano, sin corregirlos uno por uno.
+     *
+     * Es presentacion, no plata: lo consumen la agenda y la ficha. El saldo NO sale de
+     * aca (sale de valor_snapshot filtrado por estado, {@see CuentaCorriente::saldo()}):
+     * mostrar el previsto de un turno programado no lo convierte en deuda. Devuelve null
+     * solo si el paciente no tiene arancel cargado; la UI muestra ahi el aviso de que
+     * falta definirlo, en vez de un precio fantasma.
+     *
+     * Cubierto por: tests de SesionTest ('valorPrevisto usa el valor propio de la sesion
+     * cuando lo tiene', 'valorPrevisto cae al arancel del paciente cuando la sesion no
+     * tiene valor', 'valorPrevisto es null si no hay ni valor propio ni arancel').
+     */
+    public function valorPrevisto(): ?int
+    {
+        return $this->valor_snapshot ?? $this->paciente->valorVigente();
     }
 
     /**

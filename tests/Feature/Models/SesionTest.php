@@ -75,6 +75,47 @@ it('congelarValor deja null si el paciente no tiene arancel y no viene valor', f
 
 /*
 |--------------------------------------------------------------------------
+| Precio previsto de toda sesion (D-019): Sesion::valorPrevisto()
+|--------------------------------------------------------------------------
+|
+| Toda sesion tiene un monto previsto, genere saldo o no: el suyo propio si lo
+| tiene, y si no el arancel vigente del paciente. valor_snapshot en null no es
+| "sin precio", es "vale lo que vale este paciente" — por eso el previsto se
+| deriva en vez de copiarse al agendar. Es presentacion: no mueve el saldo.
+|
+*/
+
+it('valorPrevisto usa el valor propio de la sesion cuando lo tiene', function () {
+    $paciente = Paciente::factory()->create(['arancel' => 25000]);
+    $sesion = Sesion::factory()->for($paciente)->make(['valor_snapshot' => 40000]);
+
+    expect($sesion->valorPrevisto())->toBe(40000);
+});
+
+it('valorPrevisto cae al arancel del paciente cuando la sesion no tiene valor', function () {
+    $paciente = Paciente::factory()->create(['arancel' => 25000]);
+    $sesion = Sesion::factory()->for($paciente)->make(['estado' => 'programada', 'valor_snapshot' => null]);
+
+    expect($sesion->valorPrevisto())->toBe(25000);
+});
+
+it('valorPrevisto es null si no hay ni valor propio ni arancel', function () {
+    $paciente = Paciente::factory()->create(['arancel' => null]);
+    $sesion = Sesion::factory()->for($paciente)->make(['estado' => 'programada', 'valor_snapshot' => null]);
+
+    expect($sesion->valorPrevisto())->toBeNull();
+});
+
+it('mostrar el previsto de un turno programado no lo suma al saldo', function () {
+    $paciente = Paciente::factory()->create(['arancel' => 25000]);
+    $sesion = Sesion::factory()->for($paciente)->create(['estado' => 'programada', 'valor_snapshot' => null]);
+
+    expect($sesion->valorPrevisto())->toBe(25000);
+    expect(app(App\Services\CuentaCorriente::class)->saldo($paciente))->toBe(0);
+});
+
+/*
+|--------------------------------------------------------------------------
 | Chequeo de solapamiento reutilizable (D-018 Bloque C)
 |--------------------------------------------------------------------------
 |

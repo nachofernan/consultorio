@@ -116,6 +116,18 @@ it('una programada queda sin valor aunque el paciente tenga arancel', function (
     expect($sesion->generaSaldo())->toBeFalse();
 });
 
+it('una programada con valor explicito lo guarda sin generar saldo', function () {
+    $paciente = Paciente::factory()->create(['arancel' => 27000]);
+
+    // El override del previsto de un turno futuro (D-019): se guarda en la misma columna
+    // que el congelamiento, pero el estado lo mantiene fuera del saldo.
+    $sesion = ($this->agendar)($paciente, Carbon::parse('2026-08-04 15:00'), 50, 'semanal', 1, 'programada', 15000)->first();
+
+    expect($sesion->fresh()->valor_snapshot)->toBe(15000);
+    expect($sesion->generaSaldo())->toBeFalse();
+    expect(app(App\Services\CuentaCorriente::class)->saldo($paciente))->toBe(0);
+});
+
 it('guarda las observaciones cuando vienen', function () {
     $sesion = ($this->agendar)($this->paciente, Carbon::parse('2026-08-04 15:00'), 50, 'semanal', 1, 'realizada', 30000, 'Trajo estudios')->first();
 

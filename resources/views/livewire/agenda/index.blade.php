@@ -73,6 +73,15 @@
                                 {{ $sesion->fecha_hora->format('H:i') }}–{{ $sesion->finEstimado()->format('H:i') }}
                             </div>
                             <div class="truncate">{{ $sesion->paciente->nombre }} {{ $sesion->paciente->apellido }}</div>
+                            {{-- Todo turno muestra su precio (D-019): el propio si lo tiene,
+                                 o el previsto derivado del arancel del paciente. --}}
+                            <div class="opacity-70">
+                                @if ($sesion->valorPrevisto() !== null)
+                                    ${{ number_format($sesion->valorPrevisto(), 0, ',', '.') }}
+                                @else
+                                    Sin arancel
+                                @endif
+                            </div>
                         </button>
                     @empty
                         <p class="px-1 py-2 text-center text-xs text-gray-300">—</p>
@@ -119,10 +128,23 @@
                         </div>
                     </div>
 
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
-                        <input type="number" min="5" max="600" wire:model="duracion" class="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                        @error('duracion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    @php $arancelElegido = $pacientes->firstWhere('id', (int) $paciente_id)?->arancel; @endphp
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
+                            <input type="number" min="5" max="600" wire:model="duracion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            @error('duracion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Valor</label>
+                            {{-- Vacio = vale el arancel del paciente y lo sigue si cambia (D-019).
+                                 Se completa solo cuando estos turnos valen otra cosa. --}}
+                            <input type="number" min="0" wire:model="valor"
+                                placeholder="{{ $arancelElegido !== null ? number_format($arancelElegido, 0, ',', '.') : 'Sin arancel' }}"
+                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            @error('valor') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                            <p class="mt-1 text-xs text-gray-400">Vacío = arancel del paciente.</p>
+                        </div>
                     </div>
 
                     <div class="rounded-lg bg-gray-50 p-3">
@@ -195,10 +217,20 @@
                         </div>
                     </div>
 
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
-                        <input type="number" min="5" max="600" wire:model="duracion_edicion" class="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                        @error('duracion_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
+                            <input type="number" min="5" max="600" wire:model="duracion_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            @error('duracion_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Valor</label>
+                            <input type="number" min="0" wire:model="valor_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            @error('valor_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                            <p class="mt-1 text-xs text-gray-400">
+                                {{ $sesionEditando?->valor_snapshot !== null ? 'Fijado en este turno.' : 'Previsto según el arancel.' }}
+                            </p>
+                        </div>
                     </div>
 
                     <div class="flex items-center justify-end gap-3 border-t border-gray-100 pt-4">

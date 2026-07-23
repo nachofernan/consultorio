@@ -153,7 +153,7 @@
                             class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             <option value="">Sin asociar (anticipo)</option>
                             @foreach ($sesiones as $s)
-                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}</option>
+                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valorPrevisto(), 0, ',', '.') }}</option>
                             @endforeach
                         </select>
                         @error('sesion_id_pago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
@@ -303,19 +303,35 @@
                                     </div>
                                     @error('valorEditado') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                                 @else
+                                    {{-- El valor se muestra siempre (D-019). Solido = numero propio
+                                         de la sesion (congelado al realizarse o fijado a mano);
+                                         gris = previsto derivado del arancel vigente del paciente,
+                                         todavia no congelado. --}}
                                     <div class="flex items-center gap-2">
-                                        <span>{{ $s->valor_snapshot !== null ? '$'.number_format((int) $s->valor_snapshot, 0, ',', '.') : '—' }}</span>
-                                        @if ($s->generaSaldo())
-                                            <button type="button" wire:click="editarValorSesion({{ $s->id }})" class="text-xs text-gray-400 hover:text-gray-900">Editar</button>
+                                        @if ($s->valor_snapshot !== null)
+                                            <span>${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}</span>
+                                        @elseif ($s->valorPrevisto() !== null)
+                                            <span class="text-gray-400" title="Previsto según el arancel del paciente">${{ number_format($s->valorPrevisto(), 0, ',', '.') }}</span>
+                                        @else
+                                            <a href="{{ route('pacientes.editar', $paciente) }}" class="text-xs font-medium text-amber-600 hover:text-amber-800">Sin arancel — definilo</a>
                                         @endif
+                                        <button type="button" wire:click="editarValorSesion({{ $s->id }})" class="text-xs text-gray-400 hover:text-gray-900">Editar</button>
                                     </div>
                                 @endif
                             </td>
 
-                            <td class="px-4 py-3 text-gray-600">${{ number_format($pagadoPorSesion[$s->id] ?? 0, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3 text-gray-600">
+                                {{ $s->generaSaldo() ? '$'.number_format($pagadoPorSesion[$s->id] ?? 0, 0, ',', '.') : '—' }}
+                            </td>
 
+                            {{-- Un turno que todavia no cobra no debe nada, tenga o no un numero
+                                 cargado: el pendiente sigue el estado, no la presencia del valor. --}}
                             <td class="px-4 py-3 {{ ($pendientePorSesion[$s->id] ?? 0) > 0 ? 'font-medium text-red-600' : 'text-gray-600' }}">
-                                ${{ number_format($pendientePorSesion[$s->id] ?? 0, 0, ',', '.') }}
+                                @if ($s->generaSaldo())
+                                    ${{ number_format($pendientePorSesion[$s->id] ?? 0, 0, ',', '.') }}
+                                @else
+                                    <span class="text-gray-400">—</span>
+                                @endif
                             </td>
 
                             <td class="px-4 py-3 text-gray-500">{{ $s->observaciones ?: '—' }}</td>
@@ -372,7 +388,7 @@
                                             class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                                             <option value="">Asociar a sesión…</option>
                                             @foreach ($sesiones as $s)
-                                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}</option>
+                                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valorPrevisto(), 0, ',', '.') }}</option>
                                             @endforeach
                                         </select>
                                         <button

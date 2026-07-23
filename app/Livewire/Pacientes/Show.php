@@ -124,10 +124,14 @@ class Show extends Component
      * reusarlo tambien al preseleccionar la sesion por defecto (mount() y
      * guardarPago()). Presentacion pura sobre datos ya guardados; no es
      * CuentaCorriente ni decide el saldo del paciente.
+     *
+     * Una sesion que no genera saldo no debe nada aunque tenga un numero cargado
+     * (D-019: un turno futuro puede llevar el override de su previsto). El pendiente
+     * sigue la misma regla que el saldo —el estado, axioma 6—, no la presencia del valor.
      */
     protected function pendienteDeSesion(Sesion $sesion): int
     {
-        if ($sesion->valor_snapshot === null) {
+        if (! $sesion->generaSaldo() || $sesion->valor_snapshot === null) {
             return 0;
         }
 
@@ -327,14 +331,17 @@ class Show extends Component
     }
 
     /**
-     * Abre la edicion inline del valor de una fila de la tabla de sesiones.
+     * Abre la edicion inline del valor de una fila de la tabla de sesiones. Se prefillea
+     * con el previsto ({@see Sesion::valorPrevisto()}), no con valor_snapshot: en un turno
+     * que todavia no congelo, el numero que el usuario ve en pantalla es el arancel
+     * derivado, y es desde ese numero desde donde quiere corregir (D-019).
      */
     public function editarValorSesion(int $sesionId): void
     {
         $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
 
         $this->sesionEditandoValor = $sesionId;
-        $this->valorEditado = $sesion->valor_snapshot !== null ? (string) $sesion->valor_snapshot : '';
+        $this->valorEditado = $sesion->valorPrevisto() !== null ? (string) $sesion->valorPrevisto() : '';
         $this->resetErrorBag('valorEditado');
     }
 

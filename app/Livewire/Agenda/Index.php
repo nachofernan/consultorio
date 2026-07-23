@@ -37,6 +37,13 @@ class Index extends Component
 
     public int $duracion = 50;
 
+    /**
+     * Override del precio de estos turnos (D-019). Vacio = el turno no guarda valor propio
+     * y su previsto se deriva del arancel vigente del paciente, asi un aumento posterior
+     * llega solo a los turnos ya agendados.
+     */
+    public string $valor = '';
+
     public bool $repetir = false;
 
     public string $frecuencia = 'semanal';
@@ -55,6 +62,8 @@ class Index extends Component
     public int $duracion_edicion = 50;
 
     public string $estado_edicion = '';
+
+    public string $valor_edicion = '';
 
     public function mount(): void
     {
@@ -84,7 +93,7 @@ class Index extends Component
      */
     public function abrirAlta(?string $fecha = null): void
     {
-        $this->reset(['paciente_id', 'repetir', 'frecuencia']);
+        $this->reset(['paciente_id', 'repetir', 'frecuencia', 'valor']);
         $this->cantidad = 4;
         $this->fecha = $fecha ?? now()->format('Y-m-d');
         $this->hora = '09:00';
@@ -124,6 +133,7 @@ class Index extends Component
             'fecha' => ['required', 'date'],
             'hora' => ['required', 'date_format:H:i'],
             'duracion' => ['required', 'integer', 'min:5', 'max:600'],
+            'valor' => ['nullable', 'integer', 'min:0'],
             'frecuencia' => ['required', 'in:'.implode(',', AgendarSesionesEnSerie::FRECUENCIAS)],
             'cantidad' => ['required', 'integer', 'min:1', 'max:52'],
         ];
@@ -135,6 +145,10 @@ class Index extends Component
      * creacion en el Action y recuerda la duracion en el paciente. Si "repetir" esta
      * apagado, la serie es de un solo turno (cantidad 1): el alta simple es el caso
      * degenerado del lote, no una rama aparte.
+     *
+     * El valor viaja opcional (D-019): vacio significa "vale lo que vale este paciente" y
+     * el turno nace sin valor propio, derivando su previsto del arancel. Se manda un
+     * numero solo cuando estos turnos valen algo distinto del arancel vigente.
      */
     public function guardar(AgendarSesionesEnSerie $agendar): void
     {
@@ -143,6 +157,7 @@ class Index extends Component
             'fecha' => 'fecha',
             'hora' => 'hora',
             'duracion' => 'duración',
+            'valor' => 'valor',
             'frecuencia' => 'frecuencia',
             'cantidad' => 'cantidad',
         ]);
@@ -160,7 +175,14 @@ class Index extends Component
             return;
         }
 
-        $agendar->ejecutar($paciente, $inicio, (int) $datos['duracion'], $datos['frecuencia'], $cantidad);
+        $agendar->ejecutar(
+            $paciente,
+            $inicio,
+            (int) $datos['duracion'],
+            $datos['frecuencia'],
+            $cantidad,
+            valor: $datos['valor'] !== '' && $datos['valor'] !== null ? (int) $datos['valor'] : null,
+        );
 
         // Recordar la duracion habitual del paciente para la proxima alta (D-017). No se
         // audita: la duracion es logistica, no una decision de cobranza.
@@ -197,6 +219,9 @@ class Index extends Component
         $this->hora_edicion = $sesion->fecha_hora->format('H:i');
         $this->duracion_edicion = $sesion->duracion_minutos;
         $this->estado_edicion = $sesion->estado;
+        // Se prefillea con el previsto, no con valor_snapshot: es el numero que el usuario
+        // ve en pantalla y desde el que quiere corregir (D-019).
+        $this->valor_edicion = $sesion->valorPrevisto() !== null ? (string) $sesion->valorPrevisto() : '';
         $this->resetValidation();
         $this->mostrarEdicion = true;
     }
@@ -217,6 +242,7 @@ class Index extends Component
             'fecha_edicion' => ['required', 'date'],
             'hora_edicion' => ['required', 'date_format:H:i'],
             'duracion_edicion' => ['required', 'integer', 'min:5', 'max:600'],
+            'valor_edicion' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -226,13 +252,19 @@ class Index extends Component
      * eso es un update() plano, sin pasar por ActualizarSesionAction y sin auditoria.
      * Valida solapamiento con {@see Sesion::ocurrenciasSuperpuestas()} excluyendose a si
      * misma para no chocar contra su propio horario actual.
+     *
+     * El valor SI pasa por {@see ActualizarSesionAction::corregirValor()} (auditado): es
+     * precio, no logistica. Solo se toca si el numero tipeado difiere del previsto que se
+     * mostraba —si coincide, el turno se deja sin valor propio para que siga derivando del
+     * arancel y un aumento posterior lo alcance (D-019).
      */
-    public function guardarEdicion(): void
+    public function guardarEdicion(ActualizarSesionAction $accion): void
     {
         $datos = $this->validate($this->rulesEdicion(), [], [
             'fecha_edicion' => 'fecha',
             'hora_edicion' => 'hora',
             'duracion_edicion' => 'duración',
+            'valor_edicion' => 'valor',
         ]);
 
         $sesion = Sesion::findOrFail($this->sesionEditandoId);
@@ -254,6 +286,14 @@ class Index extends Component
             'fecha_hora' => $nuevoInicio,
             'duracion_minutos' => (int) $datos['duracion_edicion'],
         ]);
+
+        $valorTipeado = $datos['valor_edicion'] !== '' && $datos['valor_edicion'] !== null
+            ? (int) $datos['valor_edicion']
+            : null;
+
+        if ($valorTipeado !== null && $valorTipeado !== $sesion->valorPrevisto()) {
+            $accion->corregirValor($sesion, $valorTipeado);
+        }
 
         $this->mostrarEdicion = false;
         session()->flash('ok', 'Turno actualizado.');
@@ -311,6 +351,11 @@ class Index extends Component
             'sesionesPorDia' => $sesiones,
             'pacientes' => Paciente::query()->where('estado', '!=', 'inactivo')->orderBy('nombre')->orderBy('apellido')->get(),
             'frecuencias' => AgendarSesionesEnSerie::FRECUENCIAS,
+            // El panel de edicion la usa para mostrar de quien es el turno y si su valor
+            // esta fijado o derivado. La vista ya la referenciaba sin que nadie la pasara.
+            'sesionEditando' => $this->sesionEditandoId !== null
+                ? Sesion::with('paciente')->find($this->sesionEditandoId)
+                : null,
         ]);
     }
 }

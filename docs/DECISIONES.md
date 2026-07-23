@@ -394,6 +394,54 @@ estado.
 
 ---
 
+## D-019 · 2026-07-23 · Toda sesión tiene precio previsto (una sola columna, dureza por estado)
+
+- **Contexto:** en el uso real, un turno agendado no mostraba precio. D-017 había decidido "sin
+  precio de turno" y D-018 dejó el congelamiento sólo al pasar a `realizada`/`recuperada`, así que
+  `valor_snapshot` quedaba en null y la agenda no podía contestar "¿cuánto sale esta sesión?" —que
+  es lo primero que pregunta un paciente antes de la primera consulta—. El problema de fondo: una
+  sola columna cumplía dos papeles a la vez (*el precio de esta sesión* y *el cargo que generó*), y
+  como sólo se llenaba al cobrar, el precio no existía antes.
+- **Decisión:** **el precio se muestra siempre; se endurece al realizarse.** Sigue habiendo una
+  sola columna `valor_snapshot`, y la dureza la da el **estado**, que ya es la fuente de verdad de
+  esa regla (`ESTADOS_CON_SALDO`, axioma 6):
+  - **Null es el caso normal de un turno que no cobra**, y no significa "sin precio": significa
+    "vale lo que vale este paciente". El previsto se **deriva** del arancel vigente vía
+    `Sesion::valorPrevisto()` (`valor_snapshot ?? paciente->valorVigente()`). Se deriva en vez de
+    copiarse al agendar justamente para que un aumento del arancel alcance solo a los turnos ya
+    agendados, sin corregirlos uno por uno.
+  - **Un número guardado en un turno que no cobra es un override** del previsto de ese turno
+    puntual (una sesión de cortesía, un valor distinto pactado). Se guarda en la misma columna a
+    propósito —es el mismo dato, lo que cambia es su dureza— y no suma al saldo porque el estado
+    lo excluye. Al pasar a `realizada`, `cambiarEstado()` lo respeta como ya hacía.
+  - **`CuentaCorriente::saldo()` no se toca**: ya filtraba por estado, no por presencia de valor.
+    El pendiente por sesión de la ficha se alineó a la misma regla (un turno que no cobra no debe
+    nada aunque tenga número cargado).
+  - **Paciente sin arancel:** `valorPrevisto()` devuelve null y la UI muestra "Sin arancel —
+    definilo" con link a la ficha, en vez de un precio fantasma o un $0.
+- **Descartado:** (a) **dos columnas** (`valor_previsto` blando + `valor_snapshot` duro) —era la
+  propuesta inicial; se cayó al ver que el previsto estaría en null en el ~95% de los casos (el
+  caso normal es derivar del arancel), dejando una columna muerta después de realizarse y un
+  backfill al pedo. Lo que se pierde es la garantía por construcción de que nadie sume la columna
+  sin filtrar por estado; se acepta porque `scopeGeneranSaldo()` existe exactamente para eso;
+  (b) **copiar el arancel en `valor_snapshot` al agendar** —genera un bug de plata silencioso:
+  aumentás el arancel, y como `cambiarEstado()` respeta el valor ya congelado, los turnos de la
+  serie se cobran al precio viejo y cobrás de menos sin enterarte—; (c) **derivar sin permitir
+  override** —no habría forma de pactar un valor distinto para un turno puntual—.
+- **Consecuencia / cascada:** sin migración ni backfill. `Sesion::valorPrevisto()` nuevo; el alta
+  (`AgendarSesionesEnSerie`) guarda el valor explícito aunque el estado no genere saldo; la agenda
+  suma campo "Valor" en alta y edición (la edición pasa por `corregirValor()`, auditado: precio no
+  es logística) y muestra el previsto en cada turno del calendario; la ficha muestra el valor
+  siempre —sólido si es propio, gris si es derivado— y "—" en pagado/pendiente de lo que no cobra.
+  De paso se cableó `sesionEditando` en el render de la agenda: la vista ya lo referenciaba sin que
+  nadie lo pasara, así que el link "ver ficha" del panel de edición nunca aparecía.
+- **Estado:** vigente. Construido con tests (`valorPrevisto` en sus tres casos, el previsto de un
+  turno programado no suma al saldo, el override en un alta `programada`). Suite completa: 83 passed.
+  Revierte parcialmente el punto "sin precio de turno" de D-017: no se agrega precio *propio*
+  obligatorio, pero sí se permite el override y se muestra el previsto siempre.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:
