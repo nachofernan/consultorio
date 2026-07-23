@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Concerns\BelongsToProfesional;
 use App\Services\CuentaCorriente;
 use Carbon\CarbonInterface;
@@ -87,6 +88,29 @@ class Sesion extends Model
     public function finEstimado(): CarbonInterface
     {
         return $this->fecha_hora->copy()->addMinutes($this->duracion_minutos);
+    }
+
+    /**
+     * Congela en valor_snapshot el valor que esta sesion va a sumar a la deuda del
+     * paciente (axioma 5): usa $explicito si viene (el usuario tipeo un monto a mano y
+     * overridea el arancel), o el {@see Paciente::valorVigente()} del paciente si no.
+     *
+     * Punto UNICO de congelamiento (D-018): lo llaman el alta con un estado que genera
+     * saldo ({@see AgendarSesionesEnSerie::ejecutar()}) y —cuando
+     * exista— la transicion de una sesion ya creada a realizada/recuperada (Bloque C).
+     * No decide SI se congela (eso lo define el estado via ESTADOS_CON_SALDO); solo con
+     * QUE numero. No persiste: el que llama guarda cuando corresponde. Si el paciente no
+     * tiene arancel y no viene $explicito, deja null a proposito (el alta cae al ingreso
+     * manual, validado en el borde).
+     *
+     * Cubierto por: 'congelarValor usa el valor explicito cuando viene' y 'congelarValor
+     * cae al valorVigente del paciente cuando no viene valor' (tests/Feature/Models/SesionTest.php).
+     */
+    public function congelarValor(?int $explicito = null): static
+    {
+        $this->valor_snapshot = $explicito ?? $this->paciente->valorVigente();
+
+        return $this;
     }
 
     /**

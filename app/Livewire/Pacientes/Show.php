@@ -2,10 +2,13 @@
 
 namespace App\Livewire\Pacientes;
 
+use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Paciente;
 use App\Models\Pago;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -135,10 +138,15 @@ class Show extends Component
     }
 
     /**
-     * Carga una sesion del paciente. No decide si genera saldo: eso lo define el
-     * estado via Sesion::ESTADOS_CON_SALDO (axioma 6), ya centralizado en el modelo.
+     * Carga una sesion del paciente a traves del camino unico de creacion (D-018):
+     * delega en {@see AgendarSesionesEnSerie} como una serie de largo 1 con el estado
+     * elegido. No decide si genera saldo ni con que valor lo congela: eso lo resuelve el
+     * Action segun el estado (Sesion::ESTADOS_CON_SALDO, axioma 6) usando el valor tipeado
+     * si viene o el arancel del paciente si no. La ficha no colecta duracion: usa la
+     * duracion_sesion_min del paciente (el campo visible lo agrega el Bloque D). La
+     * validacion del borde sigue exigiendo valor cuando el estado genera saldo.
      */
-    public function guardarSesion(): void
+    public function guardarSesion(AgendarSesionesEnSerie $agendar): void
     {
         $datos = $this->validate($this->rulesSesion(), [], [
             'fecha_hora_sesion' => 'fecha y hora',
@@ -147,12 +155,16 @@ class Show extends Component
             'observaciones_sesion' => 'observaciones',
         ]);
 
-        $sesion = $this->paciente->sesiones()->create([
-            'fecha_hora' => $datos['fecha_hora_sesion'],
-            'estado' => $datos['estado_sesion'],
-            'valor_snapshot' => $datos['valor_snapshot'] !== '' ? $datos['valor_snapshot'] : null,
-            'observaciones' => $datos['observaciones_sesion'] !== '' ? $datos['observaciones_sesion'] : null,
-        ]);
+        $sesion = $agendar->ejecutar(
+            paciente: $this->paciente,
+            inicio: Carbon::parse($datos['fecha_hora_sesion']),
+            duracionMinutos: $this->paciente->duracion_sesion_min,
+            frecuencia: 'semanal',
+            cantidad: 1,
+            estado: $datos['estado_sesion'],
+            valor: $datos['valor_snapshot'] !== '' ? (int) $datos['valor_snapshot'] : null,
+            observaciones: $datos['observaciones_sesion'] !== '' ? $datos['observaciones_sesion'] : null,
+        )->first();
 
         $this->reset(['fecha_hora_sesion', 'estado_sesion', 'valor_snapshot', 'observaciones_sesion']);
         $this->fecha_hora_sesion = now()->format('Y-m-d\TH:i');
@@ -278,7 +290,7 @@ class Show extends Component
      * generan saldo. Es una lectura de presentacion (no una regla de negocio):
      * no decide nada de plata, solo resume un patron para mostrarlo en pantalla.
      */
-    protected function frecuenciaObservada(\Illuminate\Support\Collection $sesionesConSaldo): ?float
+    protected function frecuenciaObservada(Collection $sesionesConSaldo): ?float
     {
         if ($sesionesConSaldo->count() < 2) {
             return null;
@@ -302,7 +314,7 @@ class Show extends Component
      *
      * @return array{monto: int, porcentaje: float}|null
      */
-    protected function aumentos6Meses(\Illuminate\Support\Collection $sesionesConSaldo): ?array
+    protected function aumentos6Meses(Collection $sesionesConSaldo): ?array
     {
         $ventana = $sesionesConSaldo
             ->filter(fn (Sesion $s) => $s->fecha_hora->greaterThanOrEqualTo(now()->subMonths(6)))

@@ -139,6 +139,24 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   auditoría del arancel (cambio auditado + no-cambio que no audita). **No toca** la fórmula de saldo,
   las transiciones de estado ni el prefill de la ficha: eso es Bloque B/C/D.
 
+- **Camino único de creación de sesión + congelamiento desde el arancel — Bloque B de D-018:** el
+  Action `AgendarSesionesEnSerie` deja de crear siempre `programada` sin valor y pasa a ser el
+  **único camino de alta** para las dos entradas (agenda y ficha). `ejecutar()` acepta ahora
+  `estado`, un `valor` opcional y `observaciones`: si el estado genera saldo (`realizada`/
+  `recuperada`, axioma 6) **congela** el valor —el `valor` explícito si viene (override del arancel
+  tipeado a mano), o el `Paciente::valorVigente()` (arancel, Bloque A) si no—; `programada` sigue con
+  `valor_snapshot` null. El congelamiento vive en un **punto único reutilizable**,
+  `Sesion::congelarValor(?int $explicito = null)` (fija `valor_snapshot = $explicito ??
+  $paciente->valorVigente()`, sin persistir), que el Bloque C reusará al transicionar una sesión ya
+  existente a realizada. La ficha (`Pacientes\Show::guardarSesion()`) ahora crea **a través del
+  Action** (serie de largo 1, con la `duracion_sesion_min` del paciente como duración) en vez de
+  `create()` directo; converge con la agenda sin forzar un form idéntico. La agenda no cambia: su
+  llamada queda cubierta por el default `estado = 'programada'`. **Toca la plata:** cambia qué número
+  aterriza en `valor_snapshot` en el alta con estado que genera saldo. Tests: `realizada` sin valor
+  congela el arancel, `realizada` con valor overridea, `programada` queda null aunque haya arancel,
+  la serie de D-017 intacta, y test directo de `congelarValor()` (explícito, fallback al arancel, y
+  null sin arancel).
+
 ### Sin construir todavía
 
 - Núcleo financiero institucional — **Capa 1/2** (D-016): entidad `Cargo` con doble cargo de

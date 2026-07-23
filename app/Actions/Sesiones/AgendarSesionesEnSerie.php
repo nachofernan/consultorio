@@ -8,15 +8,22 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
- * Alta en lote de la agenda liviana (D-017): dado un paciente, un primer turno y una
- * frecuencia, crea N sesiones 'programada' espaciadas en el tiempo. Es la forma "heroica"
- * de agendar una serie recurrente sin una entidad de plantilla viva: se materializan
- * sesiones concretas de una y cada una se edita/cancela por separado despues.
+ * Camino UNICO de creacion de sesiones (D-018): dado un paciente, un primer turno y una
+ * frecuencia, crea N sesiones espaciadas en el tiempo. Nacido como el alta en lote de la
+ * agenda liviana (D-017, serie 'programada'), se generalizo para ser tambien el alta de la
+ * ficha (una 'realizada'/'recuperada' con su valor congelado): la ficha es la serie de
+ * largo 1. Se materializan sesiones concretas de una y cada una se edita/cancela por
+ * separado despues.
  *
- * No toca la plata. Las sesiones nacen 'programada', que no genera saldo (axioma 6), y
- * sin valor_snapshot: el valor recien se congela cuando el turno pasa a realizada/recuperada
- * (axioma 5). El bisemanal (2x semana) queda afuera a proposito: se resuelve cargando dos
- * series semanales (ej. martes y jueves), no complicando la frecuencia.
+ * Toca la plata segun el estado (axioma 6): un estado que genera saldo
+ * ({@see Sesion::ESTADOS_CON_SALDO}) congela el valor via {@see Sesion::congelarValor()}
+ * (el $valor explicito si viene, o el arancel del paciente si no); 'programada' y el resto
+ * quedan con valor_snapshot null, como en D-017. El bisemanal (2x semana) queda afuera a
+ * proposito: se resuelve cargando dos series semanales (ej. martes y jueves), no
+ * complicando la frecuencia.
+ *
+ * El nombre "AgendarSesionesEnSerie" quedo corto (ahora crea single + estados con plata),
+ * pero renombrarlo arrastraria agenda, ficha, imports y tests sin ganancia real: se dejo.
  */
 class AgendarSesionesEnSerie
 {
@@ -30,14 +37,22 @@ class AgendarSesionesEnSerie
     public const FRECUENCIAS = ['semanal', 'quincenal', 'mensual'];
 
     /**
-     * Crea $cantidad sesiones 'programada' para $paciente, arrancando en $inicio y
-     * avanzando segun $frecuencia. Devuelve las sesiones creadas en orden cronologico.
-     * profesional_id se toma del paciente (su tenant), no del Auth: asi la serie queda
-     * siempre en el consultorio dueno del paciente y el Action es testeable sin login.
+     * Crea $cantidad sesiones para $paciente en $estado, arrancando en $inicio y avanzando
+     * segun $frecuencia. Devuelve las sesiones creadas en orden cronologico. profesional_id
+     * se toma del paciente (su tenant), no del Auth: asi la serie queda siempre en el
+     * consultorio dueno del paciente y el Action es testeable sin login.
+     *
+     * Congelamiento (axioma 5): si $estado genera saldo, cada sesion congela su valor via
+     * {@see Sesion::congelarValor()} usando $valor si viene o el arancel vigente del
+     * paciente si no; con un estado que no genera saldo (el default 'programada') el valor
+     * queda null. La relacion paciente se fija a mano en la sesion recien hecha para que el
+     * congelamiento no dispare una query por ocurrencia.
      *
      * Cubierto por: tests de AgendarSesionesEnSerieTest ('crea la cantidad de sesiones
      * pedida', 'las espacia segun la frecuencia', 'todas nacen programada sin generar
-     * saldo', 'les pone la duracion indicada', 'quedan en el profesional del paciente').
+     * saldo', 'les pone la duracion indicada', 'quedan en el profesional del paciente',
+     * 'una realizada sin valor congela el arancel vigente', 'una realizada con valor usa
+     * ese valor', 'una programada queda sin valor aunque el paciente tenga arancel').
      *
      * @param  'semanal'|'quincenal'|'mensual'  $frecuencia
      * @return Collection<int, Sesion>
@@ -48,15 +63,34 @@ class AgendarSesionesEnSerie
         int $duracionMinutos,
         string $frecuencia,
         int $cantidad,
+        string $estado = 'programada',
+        ?int $valor = null,
+        ?string $observaciones = null,
     ): Collection {
+        $generaSaldo = in_array($estado, Sesion::ESTADOS_CON_SALDO, true);
+
         return $this->ocurrencias($inicio, $frecuencia, $cantidad)
-            ->map(fn (CarbonInterface $fecha) => $paciente->sesiones()->create([
-                'profesional_id' => $paciente->profesional_id,
-                'fecha_hora' => $fecha,
-                'duracion_minutos' => $duracionMinutos,
-                'estado' => 'programada',
-                'valor_snapshot' => null,
-            ]));
+            ->map(function (CarbonInterface $fecha) use ($paciente, $duracionMinutos, $estado, $valor, $observaciones, $generaSaldo) {
+                $sesion = $paciente->sesiones()->make([
+                    'profesional_id' => $paciente->profesional_id,
+                    'fecha_hora' => $fecha,
+                    'duracion_minutos' => $duracionMinutos,
+                    'estado' => $estado,
+                    'observaciones' => $observaciones,
+                ]);
+
+                // Sin esto, congelarValor() leeria paciente por lazy load (una query
+                // por ocurrencia): ya lo tenemos en la mano, se lo pasamos.
+                $sesion->setRelation('paciente', $paciente);
+
+                if ($generaSaldo) {
+                    $sesion->congelarValor($valor);
+                }
+
+                $sesion->save();
+
+                return $sesion;
+            });
     }
 
     /**
