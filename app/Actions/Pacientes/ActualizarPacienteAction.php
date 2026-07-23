@@ -16,10 +16,12 @@ class ActualizarPacienteAction
 {
     /**
      * Campos cuyo cambio se audita. Solo los de seguimiento del paciente (D-013):
-     * su ciclo de vida, su forma de pago y su financiador de cobertura/pagador
-     * (asignar o cambiar quien lo cubre o le paga es una decision de seguimiento).
-     * Los de contacto (nombre, telefono, email) quedan afuera a proposito: si se
-     * pisan, se pisan.
+     * su ciclo de vida, su forma de pago, su financiador de cobertura/pagador
+     * (asignar o cambiar quien lo cubre o le paga es una decision de seguimiento) y
+     * su arancel (cambiar el "valor vigente" es una decision de seguimiento, D-018:
+     * define lo que se congelara de aca en mas, aunque no recalcula el pasado). Los
+     * de contacto (nombre, telefono, email) quedan afuera a proposito: si se pisan,
+     * se pisan.
      *
      * @var list<string>
      */
@@ -28,6 +30,7 @@ class ActualizarPacienteAction
         'forma_pago',
         'cobertura_financiador_id',
         'pagador_financiador_id',
+        'arancel',
     ];
 
     /**
@@ -37,8 +40,9 @@ class ActualizarPacienteAction
      * que no toca estos campos no deja rastro.
      *
      * Cubierto por: tests de ActualizarPacienteActionTest ('audita el cambio de
-     * estado', 'audita el cambio de forma_pago', 'no audita un cambio de un campo
-     * no auditado', 'no audita cuando el valor no cambia', 'el registro queda en el
+     * estado', 'audita el cambio de forma_pago', 'audita el cambio de arancel', 'no
+     * audita un cambio de un campo no auditado', 'no audita cuando el valor no
+     * cambia', 'no audita el arancel cuando no cambia', 'el registro queda en el
      * profesional del paciente').
      *
      * @param  array<string, mixed>  $datos

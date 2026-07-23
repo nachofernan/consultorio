@@ -34,6 +34,9 @@ class PacienteFactory extends Factory
             'estado' => 'activo',
             'forma_pago' => fake()->randomElement(['transferencia', 'efectivo']),
             'duracion_sesion_min' => 50,
+            // Arancel redondo en pesos enteros (D-007): multiplos de 1000 para que
+            // tests y seeder tengan pacientes con un "valor vigente" plausible.
+            'arancel' => fake()->numberBetween(10, 40) * 1000,
             'solicita_factura' => false,
             'observaciones' => null,
             'fecha_alta' => fake()->dateTimeBetween('-2 years')->format('Y-m-d'),

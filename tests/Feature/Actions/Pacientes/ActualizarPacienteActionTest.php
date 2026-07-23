@@ -116,6 +116,35 @@ it('audita la asignacion de cobertura', function () {
         ->and($registro->valor_nuevo)->toBe((string) $os->id);
 });
 
+it('audita el cambio de arancel', function () {
+    // El arancel es el "valor vigente" (D-018): cambiarlo es una decision de
+    // seguimiento y tiene que quedar registrada, como forma_pago.
+    $paciente = Paciente::factory()->create([
+        'profesional_id' => $this->profesional->id,
+        'arancel' => 15000,
+    ]);
+
+    $this->action->ejecutar($paciente, ['arancel' => 20000]);
+
+    $registro = RegistroAuditoria::where('campo', 'arancel')->sole();
+
+    expect($registro->valor_anterior)->toBe('15000')
+        ->and($registro->valor_nuevo)->toBe('20000');
+});
+
+it('no audita el arancel cuando no cambia', function () {
+    $paciente = Paciente::factory()->create([
+        'profesional_id' => $this->profesional->id,
+        'arancel' => 15000,
+    ]);
+
+    // Se toca otro campo y el arancel se manda con el mismo valor: no debe dejar
+    // rastro de arancel (aunque si de estado).
+    $this->action->ejecutar($paciente, ['estado' => 'pausado', 'arancel' => 15000]);
+
+    expect(RegistroAuditoria::where('campo', 'arancel')->count())->toBe(0);
+});
+
 it('audita el cambio de pagador', function () {
     $prepaga = Financiador::factory()->for($this->profesional)->create(['tipo' => 'prepaga']);
     $paciente = Paciente::factory()->create([

@@ -54,6 +54,7 @@ class Paciente extends Model
         'estado',
         'forma_pago',
         'duracion_sesion_min',
+        'arancel',
         'solicita_factura',
         'observaciones',
         'fecha_alta',
@@ -69,6 +70,7 @@ class Paciente extends Model
         return [
             'solicita_factura' => 'boolean',
             'duracion_sesion_min' => 'integer',
+            'arancel' => 'integer',
             'fecha_alta' => 'date',
         ];
     }
@@ -109,6 +111,19 @@ class Paciente extends Model
         return Attribute::make(
             get: fn (): string => $this->coberturaFinanciador?->tipo ?? 'particular',
         );
+    }
+
+    /**
+     * El "valor vigente" del paciente (axioma 5): lo que se congelara en
+     * valor_snapshot cuando una sesion pase a realizada/recuperada, y lo que la
+     * agenda proyecta en un turno programada. Es el punto UNICO desde el que el
+     * congelamiento lee el valor (D-018); hoy es solo el arancel —se descarto el
+     * fallback a la ultima sesion para no tener dos fuentes de verdad del mismo
+     * numero—. Null = sin arancel cargado: el alta de sesion cae al ingreso manual.
+     */
+    public function valorVigente(): ?int
+    {
+        return $this->arancel;
     }
 
     /**

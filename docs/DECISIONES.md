@@ -338,6 +338,62 @@ estado.
 
 ---
 
+## D-018 · 2026-07-22 · Arancel explícito en el paciente + camino único de sesión + auditoría de sesión
+
+- **Contexto:** al ir sobre el núcleo de sesiones (ver/operar la plata sesión por sesión, editar la
+  agenda, unificar el alta), los tres temas convergían en una pieza faltante: el paciente **no
+  tenía dónde vivir su "valor vigente"**. El axioma 5 habla de congelar "el valor vigente del
+  paciente", pero ese valor era implícito —se infería del `valor_snapshot` de la última sesión—.
+  Ese atajo (heredado de D-014, cuando las sesiones sólo nacían `realizada` en la ficha con el
+  número tipeado a mano) se quedó corto al aparecer la agenda (D-017): los turnos nacen `programada`
+  con `valor_snapshot = null`, un paciente sin sesiones no tiene valor que proyectar, y la
+  transición `programada → realizada` (que hay que construir) necesita un arancel de dónde congelar
+  que no existía.
+- **Decisión (tres puntos cerrados en charla):**
+  - **Arancel en el paciente.** Se agrega `pacientes.arancel` (`unsignedInteger` nullable, pesos
+    enteros — D-007). Es la **fuente única del "valor vigente"** del axioma 5: la agenda lo proyecta
+    en el turno `programada`, y al pasar a `realizada`/`recuperada` se congela en `valor_snapshot`.
+    Nullable: si un paciente no lo tiene cargado, el alta cae al ingreso manual como hasta hoy.
+    Backfill de los existentes desde su última sesión con valor. Cambiar el arancel es una
+    **decisión de seguimiento** → se audita (D-013), igual que `forma_pago`.
+    **Distinción clave con el axioma 5:** cambiar el arancel del paciente **no** recalcula las
+    sesiones ya realizadas (el pasado no se reescribe); sólo cambia lo que se congelará de acá en
+    más. Corregir a mano el `valor_snapshot` de una sesión puntual es otra operación distinta (una
+    corrección auditada, ver abajo), no un recálculo automático.
+  - **Camino único de creación de sesión.** Las dos altas (agenda y ficha) crean vía el **mismo
+    Action** (generalizando `AgendarSesionesEnSerie` para aceptar `estado` y valor). Los formularios
+    siguen con su propósito —agenda planifica una serie `programada`, la ficha registra una
+    `realizada`— pero comparten campos y comportamiento: mismo congelamiento (valor del arancel si
+    no viene explícito) y mismo chequeo de solapamiento. El alta simple sigue siendo la serie de
+    largo 1. Resuelve la divergencia entre las dos altas sin forzar un formulario idéntico para dos
+    actos distintos.
+  - **Auditoría de la sesión.** Se extiende D-013 a `Sesion`: cambiar el `estado` o corregir el
+    `valor_snapshot` de una sesión queda registrado (quién, campo, antes/después, cuándo). El
+    axioma 1 exige que el saldo sea explicable; esto deja el rastro de por qué cambió. `RegistroAuditoria`
+    ya es polimórfico (D-013), así que soporta `Sesion` sin cambio de esquema. Mover fecha/hora/
+    duración de un turno **no** se audita (es logística de agenda, no una decisión de cobranza,
+    mismo criterio que `duracion_sesion_min` en D-017).
+- **Descartado:** (a) seguir derivando el valor de la última sesión —frágil para pacientes sin
+  historia y para proyectar en la agenda—; (b) el híbrido arancel-con-fallback-a-última-sesión —dos
+  fuentes de verdad para el mismo número—; (c) un formulario de alta idéntico embebido en los dos
+  lados —fuerza el mismo form a planificar a futuro y registrar el pasado—; (d) no auditar las
+  ediciones de sesión —perdería la trazabilidad de por qué cambió un saldo—.
+- **Consecuencia / cascada (build pendiente, zona senior con tests + junior en la UI):**
+  - **A — Arancel:** migración `pacientes.arancel` + backfill, modelo (fillable/cast/accessor de
+    valor vigente), `ActualizarPacienteAction` suma `arancel` a los campos auditados, campo en el
+    form de paciente.
+  - **B — Camino único:** generalizar el Action para congelar desde el arancel al crear
+    `realizada`/`recuperada`; `programada` sigue con valor null.
+  - **C — Editar sesión (cascada de saldo):** Action de edición/transición de estado (congela al
+    entrar a realizada, libera al cancelar —los pagos quedan como anticipo, D-014—, corrige valor
+    auditado, borra con guarda si tiene pagos), con tests de plata por cada transición.
+  - **D — UI:** ficha con sección **"Sesiones"** (rename) y fila por sesión (valor/pagado/pendiente/
+    estado + editar/estado/borrar), `duración` en el alta de la ficha; panel de edición de turno en
+    la agenda.
+- **Estado:** vigente. Diseño cerrado; build pendiente en el orden A → B → C → D.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

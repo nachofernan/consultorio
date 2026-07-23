@@ -127,6 +127,18 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     duración, que todo nazca `programada` sin generar saldo, y aislamiento por tenant.
 - Decisión D-017 (agenda liviana: duración + alta por lote, sin plantilla viva).
 
+- **Arancel del paciente — Bloque A de D-018:** `pacientes.arancel` (`unsignedInteger` nullable,
+  pesos enteros D-007), la **fuente única del "valor vigente"** del axioma 5 (hasta ahora implícito
+  en la última sesión). Nullable a propósito: sin arancel, el alta de sesión sigue cayendo al
+  ingreso manual. La migración hace **backfill** de los pacientes existentes desde el `valor_snapshot`
+  de su última sesión valorada (los sin sesión valorada quedan en null). El modelo suma `arancel`
+  (fillable + cast entero) y expone `Paciente::valorVigente()`, el punto único que el Bloque B
+  consumirá para congelar. Cambiar el arancel es una **decisión de seguimiento** →
+  `ActualizarPacienteAction` lo suma a sus campos auditados (D-013). La ficha (`Pacientes\Form`) suma
+  el campo con validación `nullable|integer|min:0`; la factory genera un arancel redondo. Tests de
+  auditoría del arancel (cambio auditado + no-cambio que no audita). **No toca** la fórmula de saldo,
+  las transiciones de estado ni el prefill de la ficha: eso es Bloque B/C/D.
+
 ### Sin construir todavía
 
 - Núcleo financiero institucional — **Capa 1/2** (D-016): entidad `Cargo` con doble cargo de

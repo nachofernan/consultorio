@@ -39,6 +39,8 @@ class Form extends Component
 
     public string $forma_pago = '';
 
+    public string $arancel = '';
+
     public bool $solicita_factura = false;
 
     public string $observaciones = '';
@@ -57,6 +59,7 @@ class Form extends Component
             $this->pagador_financiador_id = (string) ($paciente->pagador_financiador_id ?? '');
             $this->estado = $paciente->estado;
             $this->forma_pago = $paciente->forma_pago ?? '';
+            $this->arancel = (string) ($paciente->arancel ?? '');
             $this->solicita_factura = $paciente->solicita_factura;
             $this->observaciones = $paciente->observaciones ?? '';
             $this->fecha_alta = $paciente->fecha_alta?->format('Y-m-d') ?? '';
@@ -77,6 +80,10 @@ class Form extends Component
             'pagador_financiador_id' => ['nullable', 'exists:financiadores,id'],
             'estado' => ['required', 'in:activo,pausado,en_alta,inactivo'],
             'forma_pago' => ['nullable', 'in:transferencia,efectivo'],
+            // Es plata pero es un input directo, no un calculo: entero de pesos, no
+            // negativo (D-007). Nullable: sin arancel el alta de sesion cae al ingreso
+            // manual (D-018).
+            'arancel' => ['nullable', 'integer', 'min:0'],
             'solicita_factura' => ['boolean'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
             'fecha_alta' => ['nullable', 'date'],
@@ -95,6 +102,7 @@ class Form extends Component
             'cobertura_financiador_id' => 'cobertura',
             'pagador_financiador_id' => 'pagador',
             'forma_pago' => 'forma de pago',
+            'arancel' => 'arancel',
             'fecha_alta' => 'fecha de alta',
         ];
     }
@@ -104,7 +112,7 @@ class Form extends Component
         $datos = $this->validate();
 
         // Los opcionales vacios se guardan como null, no como cadena vacia.
-        foreach (['telefono', 'email', 'cobertura_financiador_id', 'pagador_financiador_id', 'observaciones', 'forma_pago', 'fecha_alta'] as $campo) {
+        foreach (['telefono', 'email', 'cobertura_financiador_id', 'pagador_financiador_id', 'observaciones', 'forma_pago', 'arancel', 'fecha_alta'] as $campo) {
             if ($datos[$campo] === '') {
                 $datos[$campo] = null;
             }
