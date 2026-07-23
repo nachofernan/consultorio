@@ -40,6 +40,12 @@
         </div>
     @endif
 
+    @if (session('error'))
+        <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {{ session('error') }}
+        </div>
+    @endif
+
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
         @foreach ($dias as $dia)
             @php $clave = $dia->format('Y-m-d'); @endphp
@@ -57,16 +63,17 @@
                 </div>
                 <div class="space-y-1.5 p-2">
                     @forelse ($sesionesPorDia[$clave] ?? [] as $sesion)
-                        <a
-                            href="{{ route('pacientes.ficha', $sesion->paciente_id) }}"
+                        <button
+                            type="button"
+                            wire:click="abrirEdicion({{ $sesion->id }})"
                             wire:key="sesion-{{ $sesion->id }}"
-                            class="block rounded-lg px-2 py-1.5 text-xs ring-1 ring-inset transition hover:opacity-80 {{ $estadoBadge[$sesion->estado] ?? $estadoBadge['programada'] }}"
+                            class="block w-full rounded-lg px-2 py-1.5 text-left text-xs ring-1 ring-inset transition hover:opacity-80 {{ $estadoBadge[$sesion->estado] ?? $estadoBadge['programada'] }}"
                         >
                             <div class="font-medium">
                                 {{ $sesion->fecha_hora->format('H:i') }}–{{ $sesion->finEstimado()->format('H:i') }}
                             </div>
                             <div class="truncate">{{ $sesion->paciente->nombre }} {{ $sesion->paciente->apellido }}</div>
-                        </a>
+                        </button>
                     @empty
                         <p class="px-1 py-2 text-center text-xs text-gray-300">—</p>
                     @endforelse
@@ -151,6 +158,89 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- Panel de edicion de turno --}}
+    @if ($mostrarEdicion)
+        @php
+            $sesionEditando = \App\Models\Sesion::find($sesionEditandoId);
+        @endphp
+        <div class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-gray-900/40 p-4 pt-16">
+            <div class="w-full max-w-md rounded-xl border border-gray-200 bg-white shadow-lg" wire:key="edicion-turno">
+                <div class="flex items-center justify-between border-b border-gray-100 px-5 py-3">
+                    <div>
+                        <h2 class="text-sm font-semibold text-gray-900">Editar turno</h2>
+                        @if ($sesionEditando)
+                            <a href="{{ route('pacientes.ficha', $sesionEditando->paciente_id) }}" class="text-xs text-gray-500 hover:text-gray-900">
+                                {{ $sesionEditando->paciente->nombre }} {{ $sesionEditando->paciente->apellido }} — ver ficha →
+                            </a>
+                        @endif
+                    </div>
+                    <button type="button" wire:click="cerrarEdicion" class="text-gray-400 hover:text-gray-900">✕</button>
+                </div>
+
+                <form wire:submit="guardarEdicion" class="space-y-4 px-5 py-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Fecha</label>
+                            <input type="date" wire:model="fecha_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            @error('fecha_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Hora</label>
+                            <input type="time" wire:model="hora_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            @error('hora_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
+                        <input type="number" min="5" max="600" wire:model="duracion_edicion" class="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('duracion_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 border-t border-gray-100 pt-4">
+                        <button type="button" wire:click="cerrarEdicion" class="text-sm text-gray-500 hover:text-gray-900">Cancelar</button>
+                        <button type="submit" class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800">
+                            Guardar
+                        </button>
+                    </div>
+                </form>
+
+                <div class="border-t border-gray-100 px-5 py-4">
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Cambiar estado</label>
+                    <div class="flex items-center gap-2">
+                        <select wire:model="estado_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <option value="programada">Programada</option>
+                            <option value="realizada">Realizada</option>
+                            <option value="recuperada">Recuperada</option>
+                            <option value="cancelada">Cancelada</option>
+                            <option value="reprogramada">Reprogramada</option>
+                            <option value="ausente">Ausente</option>
+                        </select>
+                        <button
+                            type="button"
+                            wire:click="cambiarEstadoEdicion"
+                            @if ($sesionEditando && $sesionEditando->generaSaldo()) wire:confirm="Este turno ya generó saldo. ¿Confirmás el cambio de estado?" @endif
+                            class="whitespace-nowrap rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                        >
+                            Aplicar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between border-t border-gray-100 px-5 py-4">
+                    <button
+                        type="button"
+                        wire:click="borrarEdicion"
+                        wire:confirm="¿Seguro que querés borrar este turno?"
+                        class="text-sm font-medium text-red-600 hover:text-red-800"
+                    >
+                        Borrar turno
+                    </button>
+                </div>
             </div>
         </div>
     @endif

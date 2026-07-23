@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pacientes;
 
+use App\Actions\Sesiones\ActualizarSesionAction;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Paciente;
 use App\Models\Pago;
@@ -11,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use RuntimeException;
 
 /**
  * Ficha de un paciente: estado de cuenta y alta rapida de sesiones/pagos. Este
@@ -31,7 +33,17 @@ class Show extends Component
 
     public string $valor_snapshot = '';
 
+    public string $duracion_sesion = '';
+
     public string $observaciones_sesion = '';
+
+    // --- Edicion inline del valor de una sesion ya cargada ---
+    public ?int $sesionEditandoValor = null;
+
+    public string $valorEditado = '';
+
+    // --- Select de "cambiar estado" por fila de la tabla de sesiones ---
+    public array $estadoSeleccionado = [];
 
     // --- Alta de pago ---
     public string $monto_pago = '';
@@ -52,10 +64,12 @@ class Show extends Component
         $this->paciente = $paciente;
         $this->fecha_hora_sesion = now()->format('Y-m-d\TH:i');
         $this->fecha_pago = now()->format('Y-m-d');
+        $this->duracion_sesion = (string) $paciente->duracion_sesion_min;
 
-        $ultimaSesion = $paciente->sesiones()->orderByDesc('fecha_hora')->first();
-        if ($ultimaSesion !== null && $ultimaSesion->valor_snapshot !== null) {
-            $this->valor_snapshot = (string) $ultimaSesion->valor_snapshot;
+        // Prefillea con el arancel vigente del paciente (D-018 Bloque A), no con la
+        // ultima sesion: es la fuente unica del "valor vigente" del axioma 5.
+        if ($paciente->valorVigente() !== null) {
+            $this->valor_snapshot = (string) $paciente->valorVigente();
         }
 
         $ultimoPago = $paciente->pagos()->orderByDesc('fecha')->first();
@@ -133,6 +147,7 @@ class Show extends Component
             'fecha_hora_sesion' => ['required', 'date'],
             'estado_sesion' => ['required', 'in:programada,realizada,recuperada,cancelada,reprogramada,ausente'],
             'valor_snapshot' => [$requiereValor ? 'required' : 'nullable', 'integer', 'min:0'],
+            'duracion_sesion' => ['required', 'integer', 'min:5', 'max:600'],
             'observaciones_sesion' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -142,8 +157,8 @@ class Show extends Component
      * delega en {@see AgendarSesionesEnSerie} como una serie de largo 1 con el estado
      * elegido. No decide si genera saldo ni con que valor lo congela: eso lo resuelve el
      * Action segun el estado (Sesion::ESTADOS_CON_SALDO, axioma 6) usando el valor tipeado
-     * si viene o el arancel del paciente si no. La ficha no colecta duracion: usa la
-     * duracion_sesion_min del paciente (el campo visible lo agrega el Bloque D). La
+     * si viene o el arancel del paciente si no. La duracion la tipea el usuario en el
+     * formulario (Bloque D), con default la duracion_sesion_min del paciente. La
      * validacion del borde sigue exigiendo valor cuando el estado genera saldo.
      */
     public function guardarSesion(AgendarSesionesEnSerie $agendar): void
@@ -152,13 +167,14 @@ class Show extends Component
             'fecha_hora_sesion' => 'fecha y hora',
             'estado_sesion' => 'estado',
             'valor_snapshot' => 'valor',
+            'duracion_sesion' => 'duración',
             'observaciones_sesion' => 'observaciones',
         ]);
 
         $sesion = $agendar->ejecutar(
             paciente: $this->paciente,
             inicio: Carbon::parse($datos['fecha_hora_sesion']),
-            duracionMinutos: $this->paciente->duracion_sesion_min,
+            duracionMinutos: (int) $datos['duracion_sesion'],
             frecuencia: 'semanal',
             cantidad: 1,
             estado: $datos['estado_sesion'],
@@ -166,9 +182,12 @@ class Show extends Component
             observaciones: $datos['observaciones_sesion'] !== '' ? $datos['observaciones_sesion'] : null,
         )->first();
 
+        $duracionPrevia = $datos['duracion_sesion'];
+
         $this->reset(['fecha_hora_sesion', 'estado_sesion', 'valor_snapshot', 'observaciones_sesion']);
         $this->fecha_hora_sesion = now()->format('Y-m-d\TH:i');
         $this->estado_sesion = 'realizada';
+        $this->duracion_sesion = $duracionPrevia;
         // Recien cargada la sesion pasa a ser "la ultima": prefillear con su
         // valor para no reescribir el numero al cargar varias seguidas.
         if ($sesion->valor_snapshot !== null) {
@@ -286,6 +305,87 @@ class Show extends Component
     }
 
     /**
+     * Cambia el estado de una sesion (D-018 Bloque D): delega de lleno en
+     * {@see ActualizarSesionAction::cambiarEstado()}, que decide si corresponde congelar
+     * el arancel (solo si la sesion todavia no tenia valor) y deja la auditoria. Este
+     * componente no recalcula nada: el saldo mostrado sale de CuentaCorriente en render().
+     * El nuevo estado viaja en $estadoSeleccionado[$sesionId] (el select de la fila).
+     */
+    public function cambiarEstadoSesion(int $sesionId, ActualizarSesionAction $accion): void
+    {
+        $nuevoEstado = $this->estadoSeleccionado[$sesionId] ?? null;
+
+        if ($nuevoEstado === null || $nuevoEstado === '') {
+            return;
+        }
+
+        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
+
+        $accion->cambiarEstado($sesion, $nuevoEstado);
+
+        session()->flash('ok', 'Estado de la sesión actualizado.');
+    }
+
+    /**
+     * Abre la edicion inline del valor de una fila de la tabla de sesiones.
+     */
+    public function editarValorSesion(int $sesionId): void
+    {
+        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
+
+        $this->sesionEditandoValor = $sesionId;
+        $this->valorEditado = $sesion->valor_snapshot !== null ? (string) $sesion->valor_snapshot : '';
+        $this->resetErrorBag('valorEditado');
+    }
+
+    public function cancelarEdicionValorSesion(): void
+    {
+        $this->sesionEditandoValor = null;
+        $this->valorEditado = '';
+        $this->resetErrorBag('valorEditado');
+    }
+
+    /**
+     * Corrige el valor_snapshot de una sesion ya cargada (D-018 Bloque D): delega de
+     * lleno en {@see ActualizarSesionAction::corregirValor()}, que mueve el saldo y deja
+     * la auditoria del par anterior/nuevo. Este componente solo colecta el numero tipeado
+     * y cierra el modo edicion.
+     */
+    public function guardarValorSesion(int $sesionId, ActualizarSesionAction $accion): void
+    {
+        $this->validate([
+            'valorEditado' => ['required', 'integer', 'min:0'],
+        ], [], [
+            'valorEditado' => 'valor',
+        ]);
+
+        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
+
+        $accion->corregirValor($sesion, (int) $this->valorEditado);
+
+        $this->cancelarEdicionValorSesion();
+
+        session()->flash('ok', 'Valor corregido.');
+    }
+
+    /**
+     * Borra una sesion (D-018 Bloque D). {@see ActualizarSesionAction::borrar()} bloquea
+     * el borrado tirando RuntimeException si la sesion tiene pagos asociados: se atrapa
+     * aca y se muestra como error, sin reventar la pantalla.
+     */
+    public function borrarSesion(int $sesionId, ActualizarSesionAction $accion): void
+    {
+        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
+
+        try {
+            $accion->borrar($sesion);
+            session()->flash('ok', 'Sesión borrada.');
+        } catch (RuntimeException $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
+    /**
      * Frecuencia observada: promedio de dias entre sesiones consecutivas que
      * generan saldo. Es una lectura de presentacion (no una regla de negocio):
      * no decide nada de plata, solo resume un patron para mostrarlo en pantalla.
@@ -364,6 +464,24 @@ class Show extends Component
             }
         }
 
+        // Default del select "cambiar estado" de cada fila: el estado actual de la
+        // sesion, para no mostrar el select vacio ni pisar una eleccion en curso del
+        // usuario (mismo criterio que sesionParaAnticipo arriba).
+        foreach ($sesiones as $s) {
+            if (! array_key_exists($s->id, $this->estadoSeleccionado)) {
+                $this->estadoSeleccionado[$s->id] = $s->estado;
+            }
+        }
+
+        // Pagado/pendiente por sesion para la fila de la tabla (D-018 Bloque D):
+        // presentacion pura sobre pagos ya guardados, via pendienteDeSesion() existente.
+        $pagadoPorSesion = [];
+        $pendientePorSesion = [];
+        foreach ($sesiones as $s) {
+            $pagadoPorSesion[$s->id] = (int) $s->pagos()->sum('monto');
+            $pendientePorSesion[$s->id] = $this->pendienteDeSesion($s);
+        }
+
         $ultimoMontoPagado = $this->paciente->pagos()->orderByDesc('fecha')->first()?->monto;
 
         return view('livewire.pacientes.show', [
@@ -374,6 +492,8 @@ class Show extends Component
             'aumentos6Meses' => $aumentos6Meses,
             'sesiones' => $sesiones,
             'pagos' => $pagos,
+            'pagadoPorSesion' => $pagadoPorSesion,
+            'pendientePorSesion' => $pendientePorSesion,
             'ultimoMontoPagado' => $ultimoMontoPagado,
         ]);
     }

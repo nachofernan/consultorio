@@ -12,12 +12,6 @@
             'en_alta' => 'En alta',
             'inactivo' => 'Inactivo',
         ];
-        $tipoLabel = [
-            'obra_social' => 'Obra social',
-            'prepaga' => 'Prepaga',
-            'ipross' => 'IPROSS',
-            'otro' => 'Otro',
-        ];
     @endphp
 
     <div class="mb-6 flex items-center justify-between gap-4">
@@ -52,25 +46,23 @@
         <table class="min-w-full divide-y divide-gray-200 text-sm">
             <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                 <tr>
-                    <th class="px-4 py-3">Paciente</th>
-                    <th class="px-4 py-3">Contacto</th>
-                    <th class="px-4 py-3">Cobertura</th>
-                    <th class="px-4 py-3">Forma de pago</th>
-                    <th class="px-4 py-3">Saldo</th>
-                    <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3 text-right">Acciones</th>
+                    <th class="px-6 py-4">Paciente</th>
+                    <th class="px-6 py-4">Contacto</th>
+                    <th class="px-6 py-4">Saldo</th>
+                    <th class="px-6 py-4">Estado</th>
+                    <th class="px-6 py-4 text-right">Acciones</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse ($pacientes as $paciente)
                     <tr wire:key="paciente-{{ $paciente->id }}" class="hover:bg-gray-50">
-                        <td class="px-4 py-3">
+                        <td class="px-6 py-4">
                             <div class="font-medium text-gray-900">{{ $paciente->apellido }}, {{ $paciente->nombre }}</div>
                             @if ($paciente->solicita_factura)
                                 <div class="text-xs text-gray-400">Solicita factura</div>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-gray-600">
+                        <td class="px-6 py-4 text-gray-600">
                             @if ($paciente->telefono || $paciente->email)
                                 <div>{{ $paciente->telefono }}</div>
                                 <div class="text-xs text-gray-400">{{ $paciente->email }}</div>
@@ -78,18 +70,7 @@
                                 <span class="text-gray-300">—</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-gray-600">
-                            @if ($paciente->coberturaFinanciador)
-                                <div>{{ $paciente->coberturaFinanciador->nombre }}</div>
-                                <div class="text-xs text-gray-400">{{ $tipoLabel[$paciente->coberturaFinanciador->tipo] ?? $paciente->coberturaFinanciador->tipo }}</div>
-                            @else
-                                <span class="text-gray-400">Particular</span>
-                            @endif
-                        </td>
-                        <td class="px-4 py-3 text-gray-600">
-                            {{ $paciente->forma_pago ? ucfirst($paciente->forma_pago) : '—' }}
-                        </td>
-                        <td class="px-4 py-3">
+                        <td class="px-6 py-4">
                             @php $saldo = $saldos[$paciente->id]; @endphp
                             @if ($saldo > 0)
                                 <span class="font-medium text-red-600">Debe ${{ number_format($saldo, 0, ',', '.') }}</span>
@@ -99,12 +80,12 @@
                                 <span class="text-gray-500">Al día</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="px-6 py-4">
                             <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoBadge[$paciente->estado] ?? $estadoBadge['inactivo'] }}">
                                 {{ $estadoLabel[$paciente->estado] ?? $paciente->estado }}
                             </span>
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="px-6 py-4">
                             <div class="flex items-center justify-end gap-3">
                                 <a
                                     href="{{ route('pacientes.ficha', $paciente) }}"
@@ -141,7 +122,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-12 text-center text-gray-500">
+                        <td colspan="5" class="px-6 py-12 text-center text-gray-500">
                             @if ($buscar !== '')
                                 No hay pacientes que coincidan con «{{ $buscar }}».
                             @else

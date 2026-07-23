@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Agenda;
 
+use App\Actions\Sesiones\ActualizarSesionAction;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Paciente;
 use App\Models\Sesion;
@@ -10,6 +11,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use RuntimeException;
 
 /**
  * Agenda liviana (D-017): vista semanal de turnos y alta de sesiones, single o en serie.
@@ -40,6 +42,19 @@ class Index extends Component
     public string $frecuencia = 'semanal';
 
     public int $cantidad = 4;
+
+    // --- Edicion de un turno existente ---
+    public bool $mostrarEdicion = false;
+
+    public ?int $sesionEditandoId = null;
+
+    public string $fecha_edicion = '';
+
+    public string $hora_edicion = '';
+
+    public int $duracion_edicion = 50;
+
+    public string $estado_edicion = '';
 
     public function mount(): void
     {
@@ -167,6 +182,114 @@ class Index extends Component
         return $colisiones->count() === 1
             ? "Ese horario ya tiene un turno ({$fechas})."
             : "Estos turnos de la serie se superponen con otros: {$fechas}.";
+    }
+
+    /**
+     * Abre el panel de edicion de un turno ya agendado (D-018 Bloque D): precarga los
+     * campos con lo que la sesion tiene hoy. No decide nada de plata, solo colecta.
+     */
+    public function abrirEdicion(int $sesionId): void
+    {
+        $sesion = Sesion::findOrFail($sesionId);
+
+        $this->sesionEditandoId = $sesion->id;
+        $this->fecha_edicion = $sesion->fecha_hora->format('Y-m-d');
+        $this->hora_edicion = $sesion->fecha_hora->format('H:i');
+        $this->duracion_edicion = $sesion->duracion_minutos;
+        $this->estado_edicion = $sesion->estado;
+        $this->resetValidation();
+        $this->mostrarEdicion = true;
+    }
+
+    public function cerrarEdicion(): void
+    {
+        $this->mostrarEdicion = false;
+        $this->sesionEditandoId = null;
+        $this->resetValidation();
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    protected function rulesEdicion(): array
+    {
+        return [
+            'fecha_edicion' => ['required', 'date'],
+            'hora_edicion' => ['required', 'date_format:H:i'],
+            'duracion_edicion' => ['required', 'integer', 'min:5', 'max:600'],
+        ];
+    }
+
+    /**
+     * Mueve fecha/hora y duracion de un turno (D-018 Bloque D). Es logistica de agenda,
+     * no una decision de cobranza (mismo criterio que duracion_sesion_min en D-017): por
+     * eso es un update() plano, sin pasar por ActualizarSesionAction y sin auditoria.
+     * Valida solapamiento con {@see Sesion::ocurrenciasSuperpuestas()} excluyendose a si
+     * misma para no chocar contra su propio horario actual.
+     */
+    public function guardarEdicion(): void
+    {
+        $datos = $this->validate($this->rulesEdicion(), [], [
+            'fecha_edicion' => 'fecha',
+            'hora_edicion' => 'hora',
+            'duracion_edicion' => 'duración',
+        ]);
+
+        $sesion = Sesion::findOrFail($this->sesionEditandoId);
+        $nuevoInicio = Carbon::parse($datos['fecha_edicion'].' '.$datos['hora_edicion']);
+
+        $colisiones = Sesion::ocurrenciasSuperpuestas(
+            collect([$nuevoInicio]),
+            (int) $datos['duracion_edicion'],
+            $sesion->id,
+        );
+
+        if ($colisiones->isNotEmpty()) {
+            $this->addError('hora_edicion', 'Ese horario ya tiene un turno.');
+
+            return;
+        }
+
+        $sesion->update([
+            'fecha_hora' => $nuevoInicio,
+            'duracion_minutos' => (int) $datos['duracion_edicion'],
+        ]);
+
+        $this->mostrarEdicion = false;
+        session()->flash('ok', 'Turno actualizado.');
+    }
+
+    /**
+     * Cambia el estado del turno en edicion (D-018 Bloque D): delega de lleno en
+     * {@see ActualizarSesionAction::cambiarEstado()}, que congela el arancel si
+     * corresponde y deja la auditoria. A diferencia de mover fecha/duracion, esto SI es
+     * una decision de cobranza (axioma 6).
+     */
+    public function cambiarEstadoEdicion(ActualizarSesionAction $accion): void
+    {
+        $sesion = Sesion::findOrFail($this->sesionEditandoId);
+
+        $accion->cambiarEstado($sesion, $this->estado_edicion);
+
+        $this->mostrarEdicion = false;
+        session()->flash('ok', 'Estado del turno actualizado.');
+    }
+
+    /**
+     * Borra el turno en edicion. {@see ActualizarSesionAction::borrar()} bloquea el
+     * borrado si tiene pagos asociados; se atrapa aca y se muestra como error.
+     */
+    public function borrarEdicion(ActualizarSesionAction $accion): void
+    {
+        $sesion = Sesion::findOrFail($this->sesionEditandoId);
+
+        try {
+            $accion->borrar($sesion);
+            $this->mostrarEdicion = false;
+            session()->flash('ok', 'Turno borrado.');
+        } catch (RuntimeException $e) {
+            session()->flash('error', $e->getMessage());
+        }
     }
 
     public function render()

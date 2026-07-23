@@ -12,14 +12,6 @@
             'en_alta' => 'En alta',
             'inactivo' => 'Inactivo',
         ];
-        $estadoSesionLabel = [
-            'programada' => 'Programada',
-            'realizada' => 'Realizada',
-            'recuperada' => 'Recuperada',
-            'cancelada' => 'Cancelada',
-            'reprogramada' => 'Reprogramada',
-            'ausente' => 'Ausente',
-        ];
     @endphp
 
     <div class="mb-6 flex items-center gap-3">
@@ -74,6 +66,12 @@
         </div>
     @endif
 
+    @if (session('error'))
+        <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {{ session('error') }}
+        </div>
+    @endif
+
     <div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Saldo</div>
@@ -117,58 +115,7 @@
         </div>
     </div>
 
-    <div class="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 class="mb-4 text-base font-semibold text-gray-900">Cargar sesión</h2>
-            <form wire:submit="guardarSesion" class="space-y-4">
-                <div>
-                    <label for="fecha_hora_sesion" class="mb-1 block text-sm font-medium text-gray-700">Fecha y hora</label>
-                    <input type="datetime-local" id="fecha_hora_sesion" wire:model="fecha_hora_sesion"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                    @error('fecha_hora_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                </div>
-
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label for="estado_sesion" class="mb-1 block text-sm font-medium text-gray-700">Estado</label>
-                        <select id="estado_sesion" wire:model="estado_sesion"
-                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                            <option value="programada">Programada</option>
-                            <option value="realizada">Realizada</option>
-                            <option value="recuperada">Recuperada</option>
-                            <option value="cancelada">Cancelada</option>
-                            <option value="reprogramada">Reprogramada</option>
-                            <option value="ausente">Ausente</option>
-                        </select>
-                        @error('estado_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                    </div>
-
-                    <div>
-                        <label for="valor_snapshot" class="mb-1 block text-sm font-medium text-gray-700">Valor</label>
-                        <input type="number" id="valor_snapshot" wire:model="valor_snapshot"
-                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                        @error('valor_snapshot') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-
-                <div>
-                    <label for="observaciones_sesion" class="mb-1 block text-sm font-medium text-gray-700">Observaciones <span class="text-gray-400">(opcional)</span></label>
-                    <textarea id="observaciones_sesion" wire:model="observaciones_sesion" rows="2"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
-                    @error('observaciones_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                </div>
-
-                <button
-                    type="submit"
-                    wire:loading.attr="disabled"
-                    wire:target="guardarSesion"
-                    class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
-                >
-                    Guardar sesión
-                </button>
-            </form>
-        </div>
-
+    <div class="mb-8">
         <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 class="mb-4 text-base font-semibold text-gray-900">Registrar pago</h2>
             <form wire:submit="guardarPago" class="space-y-4">
@@ -234,6 +181,67 @@
 
     <div class="mb-8">
         <h2 class="mb-3 text-base font-semibold text-gray-900">Sesiones</h2>
+
+        <div class="mb-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            <h3 class="mb-4 text-sm font-semibold text-gray-700">Nueva sesión</h3>
+            <form wire:submit="guardarSesion" class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="fecha_hora_sesion" class="mb-1 block text-sm font-medium text-gray-700">Fecha y hora</label>
+                        <input type="datetime-local" id="fecha_hora_sesion" wire:model="fecha_hora_sesion"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('fecha_hora_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label for="estado_sesion" class="mb-1 block text-sm font-medium text-gray-700">Estado</label>
+                        <select id="estado_sesion" wire:model="estado_sesion"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <option value="programada">Programada</option>
+                            <option value="realizada">Realizada</option>
+                            <option value="recuperada">Recuperada</option>
+                            <option value="cancelada">Cancelada</option>
+                            <option value="reprogramada">Reprogramada</option>
+                            <option value="ausente">Ausente</option>
+                        </select>
+                        @error('estado_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="valor_snapshot" class="mb-1 block text-sm font-medium text-gray-700">Valor</label>
+                        <input type="number" id="valor_snapshot" wire:model="valor_snapshot"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('valor_snapshot') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div>
+                        <label for="duracion_sesion" class="mb-1 block text-sm font-medium text-gray-700">Duración (min)</label>
+                        <input type="number" id="duracion_sesion" wire:model="duracion_sesion" min="5" max="600"
+                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        @error('duracion_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div>
+                    <label for="observaciones_sesion" class="mb-1 block text-sm font-medium text-gray-700">Observaciones <span class="text-gray-400">(opcional)</span></label>
+                    <textarea id="observaciones_sesion" wire:model="observaciones_sesion" rows="2"
+                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
+                    @error('observaciones_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <button
+                    type="submit"
+                    wire:loading.attr="disabled"
+                    wire:target="guardarSesion"
+                    class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                    Guardar sesión
+                </button>
+            </form>
+        </div>
+
         <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
@@ -241,22 +249,93 @@
                         <th class="px-4 py-3">Fecha</th>
                         <th class="px-4 py-3">Estado</th>
                         <th class="px-4 py-3">Valor</th>
+                        <th class="px-4 py-3">Pagado</th>
+                        <th class="px-4 py-3">Pendiente</th>
                         <th class="px-4 py-3">Observaciones</th>
+                        <th class="px-4 py-3"></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($sesiones as $s)
                         <tr wire:key="sesion-{{ $s->id }}">
-                            <td class="px-4 py-3 text-gray-900">{{ $s->fecha_hora->format('d/m/Y H:i') }}</td>
-                            <td class="px-4 py-3 text-gray-600">{{ $estadoSesionLabel[$s->estado] ?? $s->estado }}</td>
+                            <td class="px-4 py-3 whitespace-nowrap text-gray-900">{{ $s->fecha_hora->format('d/m/Y H:i') }}</td>
+
                             <td class="px-4 py-3 text-gray-600">
-                                {{ $s->valor_snapshot !== null ? '$'.number_format((int) $s->valor_snapshot, 0, ',', '.') : '—' }}
+                                <div class="flex items-center gap-1">
+                                    <select
+                                        wire:model="estadoSeleccionado.{{ $s->id }}"
+                                        class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
+                                    >
+                                        <option value="programada">Programada</option>
+                                        <option value="realizada">Realizada</option>
+                                        <option value="recuperada">Recuperada</option>
+                                        <option value="cancelada">Cancelada</option>
+                                        <option value="reprogramada">Reprogramada</option>
+                                        <option value="ausente">Ausente</option>
+                                    </select>
+                                    <button
+                                        type="button"
+                                        wire:click="cambiarEstadoSesion({{ $s->id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="cambiarEstadoSesion({{ $s->id }})"
+                                        @if ($s->generaSaldo()) wire:confirm="Esta sesión ya generó saldo. ¿Confirmás el cambio de estado?" @endif
+                                        class="rounded-lg border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-70"
+                                    >
+                                        Aplicar
+                                    </button>
+                                </div>
+                                @error('estadoSeleccionado.'.$s->id) <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                             </td>
+
+                            <td class="px-4 py-3 text-gray-600">
+                                @if ($sesionEditandoValor === $s->id)
+                                    <div class="flex items-center gap-1">
+                                        <input type="number" wire:model="valorEditado"
+                                            class="w-24 rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                        <button
+                                            type="button"
+                                            wire:click="guardarValorSesion({{ $s->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="guardarValorSesion({{ $s->id }})"
+                                            class="text-xs font-medium text-green-700 hover:text-green-900"
+                                        >Guardar</button>
+                                        <button type="button" wire:click="cancelarEdicionValorSesion" class="text-xs text-gray-400 hover:text-gray-900">Cancelar</button>
+                                    </div>
+                                    @error('valorEditado') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                @else
+                                    <div class="flex items-center gap-2">
+                                        <span>{{ $s->valor_snapshot !== null ? '$'.number_format((int) $s->valor_snapshot, 0, ',', '.') : '—' }}</span>
+                                        @if ($s->generaSaldo())
+                                            <button type="button" wire:click="editarValorSesion({{ $s->id }})" class="text-xs text-gray-400 hover:text-gray-900">Editar</button>
+                                        @endif
+                                    </div>
+                                @endif
+                            </td>
+
+                            <td class="px-4 py-3 text-gray-600">${{ number_format($pagadoPorSesion[$s->id] ?? 0, 0, ',', '.') }}</td>
+
+                            <td class="px-4 py-3 {{ ($pendientePorSesion[$s->id] ?? 0) > 0 ? 'font-medium text-red-600' : 'text-gray-600' }}">
+                                ${{ number_format($pendientePorSesion[$s->id] ?? 0, 0, ',', '.') }}
+                            </td>
+
                             <td class="px-4 py-3 text-gray-500">{{ $s->observaciones ?: '—' }}</td>
+
+                            <td class="px-4 py-3 text-right">
+                                <button
+                                    type="button"
+                                    wire:click="borrarSesion({{ $s->id }})"
+                                    wire:confirm="¿Seguro que querés borrar esta sesión?"
+                                    wire:loading.attr="disabled"
+                                    wire:target="borrarSesion({{ $s->id }})"
+                                    class="text-xs font-medium text-red-600 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-70"
+                                >
+                                    Borrar
+                                </button>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>
+                            <td colspan="7" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>
                         </tr>
                     @endforelse
                 </tbody>
