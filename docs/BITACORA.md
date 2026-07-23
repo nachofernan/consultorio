@@ -5,6 +5,58 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-23 — Sesión 8: Plata por sesión — arancel, congelamiento, transiciones (D-018)
+
+**Qué se hizo:**
+
+- Se charló (modo mentor) el núcleo de sesiones con foco estricto en plata y se cerró **D-018**. La
+  lectura clave: los tres temas pesados (ver/operar la plata sesión por sesión, editar la agenda,
+  unificar el alta) convergían en una pieza faltante —el paciente **no tenía dónde vivir su "valor
+  vigente"**; se infería de la última sesión, atajo que se quedó corto con la agenda (turnos
+  `programada` sin valor, y la transición `programada → realizada` que había que construir sin
+  arancel de dónde congelar)—. Tres decisiones tomadas por el usuario: **(1)** arancel explícito en
+  el paciente, **(2)** un solo Action como camino único de creación de sesión, **(3)** auditar
+  `estado` y `valor_snapshot` de la sesión (extiende D-013 a `Sesion`).
+- Se construyó la cascada en cuatro bloques, cada uno commiteado por separado:
+  - **A — Arancel (senior):** migración `pacientes.arancel` (nullable) + backfill desde la última
+    sesión valorada, `Paciente::valorVigente()` como fuente única, auditoría del arancel en
+    `ActualizarPacienteAction`, campo en el form, factory, tests. Commit `dd0a459`.
+  - **B — Camino único (senior):** `Sesion::congelarValor(?int)` (punto único de congelamiento:
+    `valor_snapshot = explícito ?? valorVigente()`, no persiste), `AgendarSesionesEnSerie::ejecutar()`
+    generalizado a `estado`+valor+observaciones (la agenda quedó válida sin tocarla), y la ficha
+    (`guardarSesion`) rewireada al Action. Tests de plata del congelamiento. Commit `c37f0f7`.
+  - **C — Transiciones/edición (senior):** `ActualizarSesionAction` con `cambiarEstado()` (congela
+    solo si el snapshot está null; audita estado), `corregirValor()` (corrección auditada, no
+    recálculo —distinción del axioma 5—) y `borrar()` (tira `RuntimeException` si hay pagos: guarda
+    contra orfanar plata). Auditoría de `Sesion` sin migración (RegistroAuditoria ya polimórfico).
+    `Sesion::ocurrenciasSuperpuestas(..., ?exceptoSesionId)` extraído a estático reutilizable (la
+    agenda lo consume; se borró el duplicado del componente). 8+ tests de plata. Commit `75e2287`.
+  - **D — UI (junior):** ficha con sección **"Sesiones"** (fusiona alta + tabla), fila por sesión
+    con estado/valor/pagado/pendiente y controles (cambiar estado, corregir valor inline, borrar con
+    try/catch del mensaje de guarda), `duración` editable en el alta, prefill del valor desde
+    `valorVigente()`. Agenda: panel de edición de turno (mover fecha/hora/duración con revalidación
+    de solapamiento excluyéndose a sí mismo —`update()` plano, no auditado, es logística—, cambiar
+    estado vía Action, borrar). Arrastró en el mismo commit el tweak del listado de pacientes (punto
+    4: fuera Cobertura/Forma de pago, orden por nombre, más aire). Commit `d02c1e2`.
+
+**Estado en que quedó:**
+
+- Cascada D-018 completa de punta a punta: arancel → congelamiento → transiciones → pantalla. Suite
+  **78 passed** (149 assertions), Pint limpio. **Falta la verificación visual del usuario** en
+  browser (ficha, agenda, listado de pacientes) y su visto bueno a tres decisiones de layout que
+  marcó junior (fusión de la sección "Sesiones", criterio del `wire:confirm` por "ya generaba
+  saldo", y el botón "Aplicar" junto al select de estado).
+
+**Qué sigue (próxima sesión):**
+
+- Revisión visual del usuario y ajustes finos de layout si hicieran falta.
+- Candidatos de fondo: **edición/borrado de pagos** (hoy solo se editan/borran sesiones; borrar una
+  sesión con pagos está bloqueado a propósito, falta el otro lado), **feriados/vacaciones** de la
+  agenda (Fase 2 pendiente), o el **núcleo institucional** (Capa 1 de D-016: `Cargo`, doble cargo de
+  prepaga, `Pago.origen`, saldo partido), que sigue siendo el eje del producto.
+
+---
+
 ## 2026-07-22 — Sesión 7: Agenda liviana (D-017)
 
 **Qué se hizo:**

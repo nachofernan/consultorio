@@ -338,7 +338,7 @@ estado.
 
 ---
 
-## D-018 · 2026-07-22 · Arancel explícito en el paciente + camino único de sesión + auditoría de sesión
+## D-018 · 2026-07-23 · Arancel explícito en el paciente + camino único de sesión + auditoría de sesión
 
 - **Contexto:** al ir sobre el núcleo de sesiones (ver/operar la plata sesión por sesión, editar la
   agenda, unificar el alta), los tres temas convergían en una pieza faltante: el paciente **no
