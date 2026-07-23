@@ -33,6 +33,7 @@ class PacienteFactory extends Factory
             'pagador_financiador_id' => null,
             'estado' => 'activo',
             'forma_pago' => fake()->randomElement(['transferencia', 'efectivo']),
+            'duracion_sesion_min' => 50,
             'solicita_factura' => false,
             'observaciones' => null,
             'fecha_alta' => fake()->dateTimeBetween('-2 years')->format('Y-m-d'),

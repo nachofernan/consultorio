@@ -27,6 +27,7 @@ class SesionFactory extends Factory
             'profesional_id' => Profesional::factory(),
             'paciente_id' => Paciente::factory(),
             'fecha_hora' => fake()->dateTimeBetween('-1 month', 'now'),
+            'duracion_minutos' => 50,
             'estado' => 'realizada',
             'valor_snapshot' => fake()->numberBetween(10, 50) * 1000,
             'observaciones' => null,

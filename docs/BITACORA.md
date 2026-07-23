@@ -5,6 +5,42 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-22 — Sesión 7: Agenda liviana (D-017)
+
+**Qué se hizo:**
+
+- Se arrancó la **Fase 2 (agenda)** con la versión más liviana que resuelve "ver y agendar turnos"
+  sin abrir un circuito nuevo. Se conversó primero (modo mentor) y se cerró **D-017**: la agenda se
+  construye **sobre** la tabla `sesiones` que ya existía, no al lado. Decisiones del usuario:
+  estados **intactos** (se descartó renombrarlos a proyectada/confirmada/asistida), **sin precio**
+  de turno (el valor se hereda del paciente y se congela al realizar, axioma 5), y repetición por
+  **alta en lote** (se descartó la entidad `turnos_recurrentes` viva del README).
+- **Migración:** `sesiones.duracion_minutos` (default 50, fin derivado con `Sesion::finEstimado()`)
+  y `pacientes.duracion_sesion_min` (el paciente recuerda su duración habitual para ofrecerla en la
+  próxima alta; no se audita, es logística). Modelos y factories actualizados.
+- **Action** `App\Actions\Sesiones\AgendarSesionesEnSerie`: materializa N sesiones `programada`
+  espaciadas (semanal/quincenal/mensual). El alta simple es el lote de largo 1. Expone
+  `ocurrencias()` para previsualizar la serie sin persistir (la usa el chequeo de solapamiento). No
+  toca la plata: los turnos nacen sin valor y `programada` no genera saldo (axioma 6).
+- **Componente** `Agenda\Index` + vista: calendario semanal (7 columnas, turnos por día coloreados
+  por estado, navegación de semanas) y panel de alta single/serie. Validación de **solapamiento** en
+  el borde (ninguna ocurrencia pisa un turno ya agendado; `cancelada`/`reprogramada` no ocupan). El
+  2x/semana se arma con dos series semanales. Ruta `agenda.index` + link en la navegación.
+
+**Estado en que quedó:**
+
+- Agenda liviana funcionando. Suite completa: **55/55** (7 nuevos del Action). Avanza —sin cerrar— la
+  Fase 2 del roadmap: faltan feriados/vacaciones y el enganche de recuperaciones/reprogramaciones.
+  Falta verificación visual del usuario en browser (el calendario es lista por día, no time-grid).
+
+**Qué sigue (próxima sesión):**
+
+- A definir: feriados/vacaciones, o volver al núcleo financiero institucional (Capa 1: `Cargo`,
+  doble cargo de prepaga), que sigue siendo el eje del producto. El calendario puede evolucionar de
+  lista-por-día a una grilla horaria si el usuario lo pide tras verlo.
+
+---
+
 ## 2026-07-22 — Sesión 6: Tablero de cobros (D-015)
 
 **Qué se hizo:**

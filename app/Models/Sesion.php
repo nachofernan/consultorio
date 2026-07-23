@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToProfesional;
+use App\Services\CuentaCorriente;
+use Carbon\CarbonInterface;
 use Database\Factories\SesionFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,6 +58,7 @@ class Sesion extends Model
         'profesional_id',
         'paciente_id',
         'fecha_hora',
+        'duracion_minutos',
         'estado',
         'valor_snapshot',
         'observaciones',
@@ -70,14 +73,26 @@ class Sesion extends Model
     {
         return [
             'fecha_hora' => 'datetime',
+            'duracion_minutos' => 'integer',
             'valor_snapshot' => 'integer',
         ];
     }
 
     /**
+     * Fin estimado del turno: inicio + duracion. Derivado, no se guarda (D-017): el
+     * horario que ocupa un turno se calcula, no se persiste una hora de fin que habria
+     * que mantener en sync. Lo usan el calendario (para dibujar el bloque) y el chequeo
+     * de solapamiento del alta.
+     */
+    public function finEstimado(): CarbonInterface
+    {
+        return $this->fecha_hora->copy()->addMinutes($this->duracion_minutos);
+    }
+
+    /**
      * Indica si esta sesion suma a la deuda del paciente segun su estado (axioma 6).
      * Regla centralizada: no se decide "a ojo" en ninguna vista ni componente. El
-     * calculo de saldo ({@see \App\Services\CuentaCorriente::saldo()}) se apoya en esta
+     * calculo de saldo ({@see CuentaCorriente::saldo()}) se apoya en esta
      * regla via el scope hermano.
      *
      * Cubierto por: 'una sesion realizada genera saldo', 'una sesion recuperada genera

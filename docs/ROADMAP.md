@@ -60,7 +60,11 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 
 ## Fase 2 — Agenda
 
-- [ ] Turnos recurrentes y materialización de sesiones.
+- [~] **Agenda liviana (D-017)** — vista semanal de turnos + alta single/serie. `duracion_minutos`
+      en la sesión (fin derivado), `duracion_sesion_min` recordada en el paciente, Action
+      `AgendarSesionesEnSerie` (materializa sesiones `programada`, no toca la plata) y validación de
+      solapamiento en el borde. *Descartada la plantilla viva `turnos_recurrentes`: la repetición es
+      alta por lote.* Falta: feriados/vacaciones y el enganche de recuperaciones/reprogramaciones.
 - [ ] Feriados / vacaciones.
 - [ ] Recuperaciones y reprogramaciones enganchadas al circuito de cobros.
 

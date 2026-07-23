@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Agenda\Index as AgendaIndex;
 use App\Livewire\Auth\Login;
 use App\Livewire\Financiadores\Form as FinanciadorForm;
 use App\Livewire\Financiadores\Index as FinanciadoresIndex;
@@ -20,6 +21,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', Tablero::class)->name('dashboard');
+
+    Route::get('/agenda', AgendaIndex::class)->name('agenda.index');
 
     Route::get('/pacientes', PacientesIndex::class)->name('pacientes.index');
     Route::get('/pacientes/crear', PacienteForm::class)->name('pacientes.crear');

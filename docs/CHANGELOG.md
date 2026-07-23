@@ -109,6 +109,24 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   cobertura/pagador. Seeder con tres financiadores de ejemplo y los dos casos divergentes.
 - Decisión D-016 (Financiador Capa 0: dos ejes, tipo_cobertura derivado).
 
+- **Agenda liviana** (D-017): vista semanal de turnos (`Agenda\Index`, ruta `agenda.index`, link en
+  la navegación) que muestra los turnos de la semana por día, coloreados por estado, con navegación
+  semana anterior/hoy/siguiente. Alta de turno single o **en serie** desde un panel: elegís paciente,
+  fecha/hora y duración, y opcionalmente "repetir" semanal/quincenal/mensual por N ocurrencias.
+  - `sesiones.duracion_minutos` (default 50); el fin del turno se **deriva** (`Sesion::finEstimado()`),
+    no se guarda. `pacientes.duracion_sesion_min`: el paciente **recuerda** su duración habitual —el
+    alta la precarga y, si se cambia, se reescribe para la próxima (no se audita: es logística, D-013).
+  - `App\Actions\Sesiones\AgendarSesionesEnSerie` materializa N sesiones `programada` (una sola si no
+    se repite: el alta simple es el lote de largo 1). **No toca la plata:** nacen sin `valor_snapshot`
+    y `programada` no genera saldo (axioma 6); el valor sigue heredándose del paciente y congelándose
+    al realizarse (axioma 5). Expone `ocurrencias()` para previsualizar la serie sin persistir.
+  - **Validación de solapamiento** en el borde del componente: ninguna ocurrencia puede pisar un turno
+    ya agendado del profesional (los `cancelada`/`reprogramada` no ocupan horario). El `bisemanal`
+    (2x semana) se resuelve con dos series semanales, no como frecuencia.
+  - Tests del Action (`AgendarSesionesEnSerieTest`): cantidad, espaciado de las tres frecuencias,
+    duración, que todo nazca `programada` sin generar saldo, y aislamiento por tenant.
+- Decisión D-017 (agenda liviana: duración + alta por lote, sin plantilla viva).
+
 ### Sin construir todavía
 
 - Núcleo financiero institucional — **Capa 1/2** (D-016): entidad `Cargo` con doble cargo de

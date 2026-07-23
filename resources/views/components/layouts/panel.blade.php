@@ -24,6 +24,7 @@
                     <a href="{{ route('dashboard') }}" class="text-sm font-semibold text-gray-900">Consultorio</a>
                     <nav class="flex items-center gap-1">
                         <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? $linkActivo : $linkInactivo }}">Inicio</a>
+                        <a href="{{ route('agenda.index') }}" class="{{ request()->routeIs('agenda.*') ? $linkActivo : $linkInactivo }}">Agenda</a>
                         <a href="{{ route('pacientes.index') }}" class="{{ request()->routeIs('pacientes.*') ? $linkActivo : $linkInactivo }}">Pacientes</a>
                         <a href="{{ route('financiadores.index') }}" class="{{ request()->routeIs('financiadores.*') ? $linkActivo : $linkInactivo }}">Financiadores</a>
                     </nav>

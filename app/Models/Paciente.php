@@ -53,6 +53,7 @@ class Paciente extends Model
         'pagador_financiador_id',
         'estado',
         'forma_pago',
+        'duracion_sesion_min',
         'solicita_factura',
         'observaciones',
         'fecha_alta',
@@ -67,6 +68,7 @@ class Paciente extends Model
     {
         return [
             'solicita_factura' => 'boolean',
+            'duracion_sesion_min' => 'integer',
             'fecha_alta' => 'date',
         ];
     }

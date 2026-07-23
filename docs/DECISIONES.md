@@ -301,6 +301,41 @@ estado.
   del financiador, su CRUD, tipo derivado, ejes independientes, auditoría de cobertura/pagador).
   Cierra el paso "Financiadores" del roadmap en su versión Capa 0.
 
+## D-017 · 2026-07-22 · Agenda liviana: duración + alta por lote sobre las sesiones existentes
+
+- **Contexto:** toca construir la agenda (Fase 2). El eje del producto no es la agenda, así que se
+  buscó la versión más liviana que resuelva "ver y agendar turnos" sin abrir un circuito nuevo. La
+  agenda no es una entidad paralela: se construye **sobre** la tabla `sesiones` que ya existe (con
+  `fecha_hora`, `estado`, `valor_snapshot`), no al lado.
+- **Decisión:**
+  - **Estados intactos.** Se mantiene el set actual (`programada · realizada · cancelada ·
+    reprogramada · recuperada · ausente`) sin agregar `confirmada` ni renombrar nada. La propuesta
+    inicial (`proyectada · confirmada · asistida · cancelada`) se descartó: `asistida` ya es
+    `realizada`, y renombrar movería el axioma 6, la const `ESTADOS_CON_SALDO`, la migración y los
+    tests sin ganancia. Sin paso de confirmación hasta que haya un flujo (recordatorios) que lo pida.
+  - **Sin precio de turno.** La sesión **no** lleva precio propio: el valor previsto se hereda del
+    arancel vigente del paciente y se congela en `valor_snapshot` recién al pasar a
+    `realizada`/`recuperada` (axioma 5, como ya funciona). La agenda **no toca la plata**. El
+    "precio" que se muestra en un turno agendado es proyección derivada, no un dato guardado.
+  - **Duración, no hora de fin.** Se agrega `duracion_minutos` a `sesiones`; el fin se deriva. Un
+    default razonable (constante por ahora; setting por profesional si algún día se pide), editable
+    por turno. Se descartó guardar `hora_fin` explícita: la sesión dura casi siempre lo mismo y es
+    una cosa menos que mantener coherente.
+  - **Repetición por alta en lote, sin entidad viva.** Al crear un turno, "repetir cada
+    semanal/quincenal/mensual por N ocurrencias" genera N sesiones `programada` concretas de una
+    sola vez (Action testeable, no lógica en el componente). Se descartó la entidad
+    `turnos_recurrentes` del README §8.2 (plantilla viva que materializa): más build del que la
+    agenda liviana justifica. Editar "la serie" después es editar filas; se acepta como costo.
+  - **Solapamiento:** validación en el borde (no dos turnos del mismo profesional pisando horario).
+    Feriados/vacaciones quedan fuera de esta vuelta (siguen en Fase 2 del roadmap).
+- **Descartado:** (a) renombrar los estados; (b) precio/override por turno (sería tocar el axioma 5,
+  con test y cascada); (c) `hora_fin` explícita; (d) `turnos_recurrentes` como plantilla viva.
+- **Consecuencia:** no se toca `CuentaCorriente::saldo()` ni el tablero: las sesiones que crea la
+  agenda son `programada`, que no generan saldo (axioma 6). El README §8.2 (`turnos_recurrentes`)
+  queda como diseño-objetivo no construido; si más adelante se quiere la serie viva, se revisa.
+- **Estado:** vigente. Decisión de diseño cerrada; pendiente el build (migración `duracion_minutos`,
+  Action de alta en lote, vista de calendario, validación de solapamiento).
+
 ---
 
 ## Decisiones abiertas (pendientes de cerrar)
