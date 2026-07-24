@@ -10,7 +10,7 @@ use App\Services\CuentaCorriente;
 | Calculo de saldo del paciente (axiomas 2 y 6, D-014)
 |--------------------------------------------------------------------------
 |
-| saldo = Σ valor_snapshot de sesiones que generan saldo (realizada/recuperada)
+| saldo = Σ valor_snapshot de sesiones que generan saldo (realizada)
 |       − Σ monto de todos los pagos (con o sin sesion imputada).
 |
 | La plata es sagrada: se prueba el caso feliz y el feo (anticipo sin sesion,
@@ -52,17 +52,17 @@ it('un paciente sin sesiones ni pagos tiene saldo 0', function () {
     expect(($this->saldo)($this->paciente))->toBe(0);
 });
 
-it('las sesiones realizada y recuperada suman a la deuda', function () {
+it('las sesiones realizada suman a la deuda', function () {
     sesionDe($this->paciente, 'realizada', 10000);
-    sesionDe($this->paciente, 'recuperada', 5000);
+    sesionDe($this->paciente, 'realizada', 5000);
 
     expect(($this->saldo)($this->paciente))->toBe(15000);
 });
 
-it('las sesiones programada, cancelada y reprogramada no suman deuda', function () {
+it('las sesiones programada, cancelada y ausente no suman deuda', function () {
     sesionDe($this->paciente, 'programada', null);
     sesionDe($this->paciente, 'cancelada', null);
-    sesionDe($this->paciente, 'reprogramada', null);
+    sesionDe($this->paciente, 'ausente', null);
 
     expect(($this->saldo)($this->paciente))->toBe(0);
 });

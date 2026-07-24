@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Un turno atendido o previsto (README §7). Es el hecho que genera plata: al pasar a
- * 'realizada'/'recuperada' congela el valor vigente del paciente en valor_snapshot
+ * 'realizada' congela el valor vigente del paciente en valor_snapshot
  * (axioma 5) y a partir de ahi suma a la deuda del paciente.
  *
  * La cuenta corriente del paciente se deriva de estas sesiones y de sus pagos, sin una
@@ -33,15 +33,31 @@ class Sesion extends Model
     use HasFactory;
 
     /**
-     * Los estados en los que una sesion genera saldo/deuda (axioma 6). Fuente unica de
-     * verdad de la regla: la usan {@see generaSaldo()} y {@see scopeGeneranSaldo()}.
-     * 'programada', 'cancelada', 'reprogramada' y 'ausente' NO generan nada (la
-     * cancelacion con anticipacion no se cobra; el no-show es politica configurable,
-     * hoy no cobra).
+     * Los cuatro estados posibles de una sesion (D-020). Responden UNA sola pregunta:
+     * ¿paso y cobra? 'programada' todavia no paso; 'realizada' paso y cobra; 'cancelada'
+     * no paso y no cobra; 'ausente' es el no-show (hoy no cobra, politica configurable).
+     *
+     * Fuente unica: la consumen los selects de la ficha y la agenda y la validacion del
+     * borde. Antes habia seis: 'recuperada' era financieramente identica a 'realizada' y
+     * 'reprogramada' a 'cancelada'. Ese eje —el de por que esta el turno aca— es logistica
+     * y se mudo a {@see repone()}.
      *
      * @var list<string>
      */
-    public const ESTADOS_CON_SALDO = ['realizada', 'recuperada'];
+    public const ESTADOS = ['programada', 'realizada', 'cancelada', 'ausente'];
+
+    /**
+     * Los estados en los que una sesion genera saldo/deuda (axioma 6). Fuente unica de
+     * verdad de la regla: la usan {@see generaSaldo()} y {@see scopeGeneranSaldo()}.
+     * 'programada', 'cancelada' y 'ausente' NO generan nada (la cancelacion con
+     * anticipacion no se cobra; el no-show hoy tampoco).
+     *
+     * Que una sesion reponga a otra ({@see repone()}) no cambia nada de esto: una
+     * reposicion que se hizo es 'realizada' y cobra como cualquier otra (D-020).
+     *
+     * @var list<string>
+     */
+    public const ESTADOS_CON_SALDO = ['realizada'];
 
     /**
      * Laravel pluralizaria "Sesion" con reglas del ingles; fijamos la tabla del
@@ -62,6 +78,7 @@ class Sesion extends Model
         'fecha_hora',
         'duracion_minutos',
         'estado',
+        'repone_sesion_id',
         'valor_snapshot',
         'observaciones',
     ];
@@ -98,7 +115,7 @@ class Sesion extends Model
      *
      * Punto UNICO de congelamiento (D-018): lo llaman el alta con un estado que genera
      * saldo ({@see AgendarSesionesEnSerie::ejecutar()}) y —cuando
-     * exista— la transicion de una sesion ya creada a realizada/recuperada (Bloque C).
+     * exista— la transicion de una sesion ya creada a realizada (Bloque C).
      * No decide SI se congela (eso lo define el estado via ESTADOS_CON_SALDO); solo con
      * QUE numero. No persiste: el que llama guarda cuando corresponde. Si el paciente no
      * tiene arancel y no viene $explicito, deja null a proposito (el turno queda sin valor
@@ -150,8 +167,9 @@ class Sesion extends Model
     /**
      * De las $ocurrencias que se quieren ocupar, cuales pisan un turno ya existente del
      * profesional. Dos turnos se superponen si uno arranca antes de que el otro termine y
-     * viceversa (inicio_a < fin_b && inicio_b < fin_a). No cuentan los turnos 'cancelada'
-     * ni 'reprogramada': liberaron el horario. Se traen los candidatos de la ventana
+     * viceversa (inicio_a < fin_b && inicio_b < fin_a). No cuentan los turnos 'cancelada':
+     * liberaron el horario ('ausente' si lo ocupo, el paciente no vino pero el turno paso).
+     * Se traen los candidatos de la ventana
      * [primer inicio - 1 dia, ultimo fin] y se comparan en PHP con el fin derivado
      * ({@see finEstimado()}), sin SQL dependiente del motor.
      *
@@ -162,8 +180,7 @@ class Sesion extends Model
      *
      * Cubierto por: tests de SesionTest ('detecta el solapamiento de dos turnos', 'no
      * marca solapamiento cuando los turnos no se pisan', 'un turno excluido de si mismo no
-     * colisiona al moverse a su propio hueco', 'los turnos cancelada y reprogramada no
-     * ocupan horario').
+     * colisiona al moverse a su propio hueco', 'los turnos cancelada no ocupan horario').
      *
      * @param  Collection<int, CarbonInterface>  $ocurrencias
      * @return Collection<int, CarbonInterface> las ocurrencias que colisionan
@@ -174,7 +191,7 @@ class Sesion extends Model
         $ultimoFin = $ocurrencias->last()->copy()->addMinutes($duracionMinutos);
 
         $existentes = static::query()
-            ->whereNotIn('estado', ['cancelada', 'reprogramada'])
+            ->where('estado', '!=', 'cancelada')
             ->when($exceptoSesionId !== null, fn (Builder $q) => $q->whereKeyNot($exceptoSesionId))
             ->whereBetween('fecha_hora', [$primerInicio->copy()->subDay(), $ultimoFin])
             ->get();
@@ -194,8 +211,8 @@ class Sesion extends Model
      * calculo de saldo ({@see CuentaCorriente::saldo()}) se apoya en esta
      * regla via el scope hermano.
      *
-     * Cubierto por: 'una sesion realizada genera saldo', 'una sesion recuperada genera
-     * saldo', 'una sesion programada/cancelada/reprogramada/ausente no genera saldo'
+     * Cubierto por: 'una sesion realizada genera saldo', 'una sesion
+     * programada/cancelada/ausente no genera saldo'
      * (tests/Feature/Models/SesionTest.php).
      */
     public function generaSaldo(): bool
@@ -226,6 +243,22 @@ class Sesion extends Model
     public function paciente(): BelongsTo
     {
         return $this->belongsTo(Paciente::class);
+    }
+
+    /**
+     * La sesion que esta repone, si repone alguna (D-020). Es el eje LOGISTICO: contesta
+     * "¿por que esta este turno aca?", no "¿paso y cobra?" —eso lo contesta {@see estado}—.
+     * Que una sesion sea reposicion de otra no cambia si genera saldo: una reposicion que
+     * se hizo es 'realizada' y cobra igual que cualquier otra.
+     *
+     * Reemplaza al viejo estado 'recuperada', que mezclaba las dos preguntas en una sola
+     * columna. Sin UI todavia: la estructura queda armada y marcarla es pantalla.
+     *
+     * @return BelongsTo<Sesion, $this>
+     */
+    public function repone(): BelongsTo
+    {
+        return $this->belongsTo(Sesion::class, 'repone_sesion_id');
     }
 
     /**

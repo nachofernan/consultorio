@@ -9,10 +9,11 @@ use Carbon\Carbon;
 | Regla "que sesiones generan saldo" (axioma 6)
 |--------------------------------------------------------------------------
 |
-| Solo 'realizada' y 'recuperada' suman a la deuda del paciente. El resto de
-| los estados no cobran: la cancelacion con anticipacion no se cobra y el
-| no-show hoy no genera cargo. Esta regla vive centralizada en el modelo, no
-| dispersa en la UI, y estos tests la fijan.
+| Solo 'realizada' suma a la deuda del paciente. El resto de los estados no
+| cobran: la cancelacion con anticipacion no se cobra y el no-show hoy no
+| genera cargo. Que una sesion reponga a otra (D-020) no entra en la cuenta:
+| es logistica. Esta regla vive centralizada en el modelo, no dispersa en la
+| UI, y estos tests la fijan.
 |
 */
 
@@ -22,17 +23,31 @@ it('una sesion realizada genera saldo', function () {
     expect($sesion->generaSaldo())->toBeTrue();
 });
 
-it('una sesion recuperada genera saldo', function () {
-    $sesion = Sesion::factory()->make(['estado' => 'recuperada']);
-
-    expect($sesion->generaSaldo())->toBeTrue();
-});
-
-it('una sesion programada/cancelada/reprogramada/ausente no genera saldo', function (string $estado) {
+it('una sesion programada/cancelada/ausente no genera saldo', function (string $estado) {
     $sesion = Sesion::factory()->make(['estado' => $estado]);
 
     expect($sesion->generaSaldo())->toBeFalse();
-})->with(['programada', 'cancelada', 'reprogramada', 'ausente']);
+})->with(['programada', 'cancelada', 'ausente']);
+
+it('estado y reposicion son ejes independientes', function () {
+    // El eje logistico no toca el financiero (D-020). La misma reposicion cobra o no
+    // segun su estado, no segun que reponga a otra: lo que decide sigue siendo el estado.
+    $paciente = Paciente::factory()->create();
+    $cancelada = Sesion::factory()->for($paciente)->create(['estado' => 'cancelada', 'valor_snapshot' => null]);
+
+    $reposicionHecha = Sesion::factory()->for($paciente)->create([
+        'estado' => 'realizada',
+        'repone_sesion_id' => $cancelada->id,
+    ]);
+    $reposicionCaida = Sesion::factory()->for($paciente)->create([
+        'estado' => 'cancelada',
+        'repone_sesion_id' => $cancelada->id,
+    ]);
+
+    expect($reposicionHecha->generaSaldo())->toBeTrue();
+    expect($reposicionCaida->generaSaldo())->toBeFalse();
+    expect($reposicionHecha->repone->id)->toBe($cancelada->id);
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -122,8 +137,8 @@ it('mostrar el previsto de un turno programado no lo suma al saldo', function ()
 | Sesion::ocurrenciasSuperpuestas centraliza la validacion de "no dos turnos
 | pisando horario" que vivia en el componente de agenda, y acepta excluir una
 | sesion (para el mover-turno del Bloque D: una sesion no choca contra si misma
-| al caer en un hueco que solo ocupaba ella). 'cancelada'/'reprogramada' no
-| ocupan horario, como antes.
+| al caer en un hueco que solo ocupaba ella). 'cancelada' no ocupa horario;
+| 'ausente' si, porque el turno paso aunque el paciente no vino.
 |
 */
 
@@ -167,7 +182,7 @@ it('un turno excluido de si mismo no colisiona al moverse a su propio hueco', fu
     expect(Sesion::ocurrenciasSuperpuestas($nuevoInicio, 50, $sesion->id))->toBeEmpty();
 });
 
-it('los turnos cancelada y reprogramada no ocupan horario', function (string $estado) {
+it('los turnos cancelada no ocupan horario', function (string $estado) {
     $paciente = Paciente::factory()->create();
     Sesion::factory()->conEstado($estado)->for($paciente)->create([
         'fecha_hora' => Carbon::parse('2026-08-04 15:00'),
@@ -177,4 +192,4 @@ it('los turnos cancelada y reprogramada no ocupan horario', function (string $es
     $colisiones = Sesion::ocurrenciasSuperpuestas(collect([Carbon::parse('2026-08-04 15:00')]), 50);
 
     expect($colisiones)->toBeEmpty();
-})->with(['cancelada', 'reprogramada']);
+})->with(['cancelada']);

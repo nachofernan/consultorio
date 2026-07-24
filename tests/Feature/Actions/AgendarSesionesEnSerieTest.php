@@ -73,7 +73,7 @@ it('crea las sesiones en el profesional del paciente', function () {
 | Camino unico + congelamiento desde el arancel (D-018 Bloque B)
 |--------------------------------------------------------------------------
 |
-| El mismo Action ahora crea tambien 'realizada'/'recuperada' con su valor
+| El mismo Action ahora crea tambien 'realizada' con su valor
 | congelado. Toca la plata: el numero que aterriza en valor_snapshot es el que
 | despues suma a la deuda del paciente. Se prueba el congelamiento desde el
 | arancel, el override con valor explicito y que 'programada' siga en null.
@@ -88,14 +88,6 @@ it('una realizada sin valor explicito congela el arancel vigente del paciente', 
     expect($sesion->valor_snapshot)->toBe(27000);
     expect($sesion->generaSaldo())->toBeTrue();
     expect($sesion->fresh()->valor_snapshot)->toBe(27000);
-});
-
-it('una recuperada tambien congela el arancel vigente', function () {
-    $paciente = Paciente::factory()->create(['arancel' => 31000]);
-
-    $sesion = ($this->agendar)($paciente, Carbon::parse('2026-08-04 15:00'), 50, 'semanal', 1, 'recuperada')->first();
-
-    expect($sesion->valor_snapshot)->toBe(31000);
 });
 
 it('una realizada con valor explicito usa ese valor y overridea el arancel', function () {

@@ -88,7 +88,7 @@ it('facturado del mes suma solo las sesiones con saldo de ese mes', function () 
         'profesional_id' => $paciente->profesional_id,
         'fecha_hora' => Carbon::create(2026, 7, 3, 9),
     ]);
-    Sesion::factory()->conEstado('recuperada', 5000)->create([
+    Sesion::factory()->conEstado('realizada', 5000)->create([
         'paciente_id' => $paciente->id,
         'profesional_id' => $paciente->profesional_id,
         'fecha_hora' => Carbon::create(2026, 7, 20, 9),

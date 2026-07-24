@@ -115,7 +115,7 @@ class Paciente extends Model
 
     /**
      * El "valor vigente" del paciente (axioma 5): lo que se congelara en
-     * valor_snapshot cuando una sesion pase a realizada/recuperada, y lo que la
+     * valor_snapshot cuando una sesion pase a realizada, y lo que la
      * agenda proyecta en un turno programada. Es el punto UNICO desde el que el
      * congelamiento lee el valor (D-018); hoy es solo el arancel —se descarto el
      * fallback a la ultima sesion para no tener dos fuentes de verdad del mismo

@@ -46,7 +46,7 @@ class Tablero
 
     /**
      * Plata producida en el mes: Σ valor_snapshot de las sesiones que generan saldo
-     * (realizada/recuperada, axioma 6) con fecha_hora dentro del mes. Es lo que se
+     * (realizada, axioma 6) con fecha_hora dentro del mes. Es lo que se
      * facturó, haya sido cobrado o no —por eso mira sesiones, no pagos.
      *
      * Cubierto por: 'facturado del mes suma solo las sesiones con saldo de ese mes'

@@ -77,7 +77,7 @@ Esta tabla es la que justifica gran parte del modelo de datos que sigue.
 ## 4. Objetivos del producto
 
 1. Ficha completa por paciente (modalidad, frecuencia, valor actual, último aumento, forma de pago, si pide factura, observaciones).
-2. Registro de cada sesión con su estado (realizada / cancelada / reprogramada / recuperada / ausente).
+2. Registro de cada sesión con su estado (programada / realizada / cancelada / ausente) y, aparte, si repone a otra.
 3. **Estado de cuenta automático por paciente**: al día, con deuda, monto exacto adeudado.
 4. **Circuito de obras sociales**: cuándo se realizó la sesión, cuándo se facturó, cuándo se presentó, cuándo debería ingresar el pago y cuándo ingresó efectivamente.
 5. **Tablero financiero**: cuánto se trabajó, cuánto se cobró, cuánto falta cobrar, cuánto está pendiente por obra social.
@@ -194,11 +194,11 @@ Versiona el valor de cada paciente. Resuelve "valor actual" y "fecha del último
 #### `sesiones`
 - `id`, `paciente_id`, `profesional_id`
 - `fecha_hora`
-- `estado`: `programada` | `realizada` | `cancelada` | `reprogramada` | `recuperada` | `ausente`
-- `valor_total_snapshot`, `copago_snapshot`: **se congelan** al pasar a `realizada`/`recuperada` (no se recalculan si después cambia el arancel).
+- `estado`: `programada` | `realizada` | `cancelada` | `ausente` — contesta **una** pregunta: ¿pasó y cobra? (D-020)
+- `repone_sesion_id`: nullable. El eje **logístico**, separado del estado: esta sesión repone a aquella. Reemplaza a los viejos estados `recuperada`/`reprogramada`, que eran el mismo comportamiento financiero con otra etiqueta.
+- `valor_total_snapshot`, `copago_snapshot`: **se congelan** al pasar a `realizada` (no se recalculan si después cambia el arancel). Antes de eso la sesión igual tiene precio: se deriva del arancel del paciente (D-019).
 - `genera_cargo`: bool derivado, override manual posible (ver reglas).
-- `motivo`: nullable (para canceladas/reprogramadas)
-- `reprograma_sesion_id` / `recupera_sesion_id`: nullable (traza a la sesión original)
+- `motivo`: nullable (para canceladas)
 - `observaciones`
 
 #### `cargos` (el "debe")
@@ -241,12 +241,12 @@ Plantilla de recurrencia que genera sesiones `programada` a futuro (día, hora, 
 
 Estas reglas son el corazón del sistema. Deben implementarse de forma centralizada (services / actions), no dispersas en controllers.
 
-1. **Congelamiento de valor.** El valor de una sesión se snapshotea al pasar a `realizada`/`recuperada`. Si después cambia el arancel del paciente, las sesiones ya realizadas **no** se recalculan.
-2. **Generación de cargos.** Solo generan cargo las sesiones en estado `realizada` o `recuperada`. `cancelada`, `reprogramada` y `programada` **no** generan cargo.
+1. **Congelamiento de valor.** El valor de una sesión se snapshotea al pasar a `realizada`. Si después cambia el arancel del paciente, las sesiones ya realizadas **no** se recalculan. Una sesión que todavía no congeló igual muestra su precio previsto, derivado del arancel vigente (D-019).
+2. **Generación de cargos.** Solo generan cargo las sesiones en estado `realizada`. `programada`, `cancelada` y `ausente` **no** generan cargo. Que una sesión reponga a otra no cambia nada de esto (D-020).
 3. **Cancelación con anticipación → no se cobra.** Es el caso explícito del profesional.
 4. **Ausencia (no-show)** sin aviso: política **configurable** (por defecto no genera cargo; se puede marcar como cobrable por paciente o global).
-5. **Reprogramación.** La sesión original queda `reprogramada` (sin cargo) y se crea una nueva `programada` que traza a la original vía `reprograma_sesion_id`.
-6. **Recuperación.** Una sesión que compensa a otra perdida por feriado/vacaciones queda `recuperada` (sí genera cargo) y traza a la original vía `recupera_sesion_id`.
+5. **Reprogramación.** La sesión original queda `cancelada` (sin cargo) y se crea una nueva que traza a ella vía `repone_sesion_id`.
+6. **Recuperación.** Una sesión que compensa a otra perdida por feriado/vacaciones traza a la original vía `repone_sesion_id`. Su estado es el que corresponda: si se hizo es `realizada` y cobra como cualquier otra.
 7. **Prepaga = doble cargo.** Una sesión de prepaga genera un cargo `paciente` por el `copago` y un cargo `financiador` por el resto (`valor_total − copago`).
 8. **Obra social = circuito de gestión.** El cargo de obra social recorre `pendiente_facturacion → facturado → presentado → cobrado`. La `fecha_estimada_cobro` se calcula según el `plazo`/`esquema` del financiador.
 9. **IPROSS = familia, mes vencido.** El cargo es al paciente/familia, pero con vencimiento el mes siguiente.

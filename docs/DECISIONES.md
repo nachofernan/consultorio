@@ -442,6 +442,51 @@ estado.
 
 ---
 
+## D-020 · 2026-07-23 · `estado` de sesión baja a cuatro: la logística sale a su propia columna
+
+- **Contexto:** al operar la ficha se hizo evidente que "recuperada" no es un estado. Una sesión
+  recuperada es una **cuestión de logística** —repone a otra que se cayó—, no una forma distinta de
+  haber ocurrido. Mirando el set completo, `estado` estaba mezclando dos ejes que no tienen relación:
+
+  | eje | pregunta | valores |
+  |---|---|---|
+  | asistencia / plata | ¿pasó? ¿cobra? | programada, realizada, cancelada, ausente |
+  | logística | ¿por qué está este turno acá? | **recuperada**, **reprogramada** |
+
+  `recuperada` era financieramente **idéntica** a `realizada` (las dos en `ESTADOS_CON_SALDO`) y
+  `reprogramada` a `cancelada`: seis etiquetas para dos comportamientos. Por eso no se podía decir
+  "esta sesión repone a aquella" sin que eso fuera *el estado* de la sesión.
+- **Decisión:** **un eje por columna.**
+  - `Sesion::ESTADOS` = `programada · realizada · cancelada · ausente`. Constante nueva, fuente
+    única para los selects y para la validación del borde (antes el set estaba tipeado a mano en
+    tres blades y en un `in:` de reglas).
+  - `ESTADOS_CON_SALDO` = `['realizada']`. Que una sesión reponga a otra **no** cambia si cobra:
+    una reposición que se hizo es `realizada` y cobra como cualquier otra.
+  - `sesiones.repone_sesion_id` nullable FK a `sesiones` (`nullOnDelete`) + relación `repone()`.
+    **Sin UI**: la estructura queda armada y marcarla es pantalla, no dominio. Reemplaza a los dos
+    campos que el README §7 proyectaba (`reprograma_sesion_id` / `recupera_sesion_id`): son la
+    misma relación —"esta sesión existe por aquella"— y no hacen falta dos columnas para eso.
+  - **Migración de datos:** `recuperada → realizada`, `reprogramada → cancelada`. Sin auditoría: es
+    una migración de esquema, no la decisión de un humano sobre una sesión. Las entradas de
+    `registros_auditoria` que ya nombran los estados viejos se dejan como están — son historia.
+  - **Solapamiento:** sólo `cancelada` libera el horario. `ausente` lo sigue ocupando: el turno pasó
+    aunque el paciente no vino.
+- **Descartado:** (a) **dejar los seis estados y sólo sumar el vínculo** —menos build, pero la
+  confusión seguía ahí y se choca cada vez que se mira el listado—; (b) **un booleano
+  `es_recuperacion`** —dice que repone pero no a qué, que es justo el dato útil—; (c) **revertir el
+  mapeo en el `down()`** —imposible: al fusionarse se pierde cuál era cuál; el `down()` devuelve el
+  esquema, no los datos, y está documentado.
+- **Consecuencia / cascada:** `ESTADOS_CON_SALDO` se achicó, o sea que se tocó la regla que define
+  qué cobra (axioma 6) — cubierto con tests, incluido uno que fija que los dos ejes son
+  independientes. Los tres selects de estado ahora iteran `Sesion::ESTADOS` en vez de listar options
+  a mano. De paso se cerró un borde que estaba abierto: ni la ficha ni la agenda validaban el estado
+  recibido del cliente antes de mandarlo al Action que decide si la sesión cobra.
+- **Estado:** vigente. Suite completa: 80 passed. Revierte el set de estados de D-017 (que los había
+  dejado intactos a propósito, por no ver todavía una razón que justificara moverlos — la razón
+  apareció al usar la ficha).
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

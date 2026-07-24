@@ -12,6 +12,14 @@
             'en_alta' => 'En alta',
             'inactivo' => 'Inactivo',
         ];
+        // Los estados de la SESION son otro eje que los del paciente de arriba (D-020):
+        // contestan "¿pasó y cobra?", no en que momento del tratamiento esta la persona.
+        $estadoSesionLabel = [
+            'programada' => 'Programada',
+            'realizada' => 'Realizada',
+            'cancelada' => 'Cancelada',
+            'ausente' => 'Ausente',
+        ];
     @endphp
 
     <div class="mb-6 flex items-center gap-3">
@@ -197,12 +205,9 @@
                         <label for="estado_sesion" class="mb-1 block text-sm font-medium text-gray-700">Estado</label>
                         <select id="estado_sesion" wire:model="estado_sesion"
                             class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                            <option value="programada">Programada</option>
-                            <option value="realizada">Realizada</option>
-                            <option value="recuperada">Recuperada</option>
-                            <option value="cancelada">Cancelada</option>
-                            <option value="reprogramada">Reprogramada</option>
-                            <option value="ausente">Ausente</option>
+                            @foreach (\App\Models\Sesion::ESTADOS as $e)
+                                <option value="{{ $e }}">{{ $estadoSesionLabel[$e] }}</option>
+                            @endforeach
                         </select>
                         @error('estado_sesion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
@@ -266,12 +271,9 @@
                                         wire:model="estadoSeleccionado.{{ $s->id }}"
                                         class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
                                     >
-                                        <option value="programada">Programada</option>
-                                        <option value="realizada">Realizada</option>
-                                        <option value="recuperada">Recuperada</option>
-                                        <option value="cancelada">Cancelada</option>
-                                        <option value="reprogramada">Reprogramada</option>
-                                        <option value="ausente">Ausente</option>
+                                        @foreach (\App\Models\Sesion::ESTADOS as $e)
+                                            <option value="{{ $e }}">{{ $estadoSesionLabel[$e] }}</option>
+                                        @endforeach
                                     </select>
                                     <button
                                         type="button"

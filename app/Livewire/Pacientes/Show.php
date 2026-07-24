@@ -149,7 +149,7 @@ class Show extends Component
 
         return [
             'fecha_hora_sesion' => ['required', 'date'],
-            'estado_sesion' => ['required', 'in:programada,realizada,recuperada,cancelada,reprogramada,ausente'],
+            'estado_sesion' => ['required', 'in:'.implode(',', Sesion::ESTADOS)],
             'valor_snapshot' => [$requiereValor ? 'required' : 'nullable', 'integer', 'min:0'],
             'duracion_sesion' => ['required', 'integer', 'min:5', 'max:600'],
             'observaciones_sesion' => ['nullable', 'string', 'max:2000'],
@@ -319,7 +319,9 @@ class Show extends Component
     {
         $nuevoEstado = $this->estadoSeleccionado[$sesionId] ?? null;
 
-        if ($nuevoEstado === null || $nuevoEstado === '') {
+        // Validacion del borde: el select solo ofrece Sesion::ESTADOS, pero el valor llega
+        // del cliente y termina en una columna que decide si la sesion cobra (axioma 6).
+        if (! in_array($nuevoEstado, Sesion::ESTADOS, true)) {
             return;
         }
 

@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
  * Camino UNICO de creacion de sesiones (D-018): dado un paciente, un primer turno y una
  * frecuencia, crea N sesiones espaciadas en el tiempo. Nacido como el alta en lote de la
  * agenda liviana (D-017, serie 'programada'), se generalizo para ser tambien el alta de la
- * ficha (una 'realizada'/'recuperada' con su valor congelado): la ficha es la serie de
+ * ficha (una 'realizada' con su valor congelado): la ficha es la serie de
  * largo 1. Se materializan sesiones concretas de una y cada una se edita/cancela por
  * separado despues.
  *

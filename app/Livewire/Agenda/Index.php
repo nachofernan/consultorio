@@ -307,6 +307,11 @@ class Index extends Component
      */
     public function cambiarEstadoEdicion(ActualizarSesionAction $accion): void
     {
+        // Validacion del borde: el valor llega del cliente y decide si la sesion cobra.
+        $this->validate(['estado_edicion' => ['required', 'in:'.implode(',', Sesion::ESTADOS)]], [], [
+            'estado_edicion' => 'estado',
+        ]);
+
         $sesion = Sesion::findOrFail($this->sesionEditandoId);
 
         $accion->cambiarEstado($sesion, $this->estado_edicion);

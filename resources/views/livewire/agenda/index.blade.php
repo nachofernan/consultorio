@@ -5,10 +5,14 @@
         $estadoBadge = [
             'programada' => 'bg-blue-50 text-blue-700 ring-blue-600/20',
             'realizada' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-            'recuperada' => 'bg-teal-50 text-teal-700 ring-teal-600/20',
             'cancelada' => 'bg-gray-100 text-gray-400 ring-gray-500/20 line-through',
-            'reprogramada' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
             'ausente' => 'bg-rose-50 text-rose-700 ring-rose-600/20',
+        ];
+        $estadoSesionLabel = [
+            'programada' => 'Programada',
+            'realizada' => 'Realizada',
+            'cancelada' => 'Cancelada',
+            'ausente' => 'Ausente',
         ];
         $diaSemana = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     @endphp
@@ -245,12 +249,9 @@
                     <label class="mb-1 block text-xs font-medium text-gray-600">Cambiar estado</label>
                     <div class="flex items-center gap-2">
                         <select wire:model="estado_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                            <option value="programada">Programada</option>
-                            <option value="realizada">Realizada</option>
-                            <option value="recuperada">Recuperada</option>
-                            <option value="cancelada">Cancelada</option>
-                            <option value="reprogramada">Reprogramada</option>
-                            <option value="ausente">Ausente</option>
+                            @foreach (\App\Models\Sesion::ESTADOS as $e)
+                                <option value="{{ $e }}">{{ $estadoSesionLabel[$e] }}</option>
+                            @endforeach
                         </select>
                         <button
                             type="button"

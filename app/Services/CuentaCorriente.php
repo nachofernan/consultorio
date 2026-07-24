@@ -18,7 +18,7 @@ class CuentaCorriente
 {
     /**
      * Saldo del paciente = Σ valor_snapshot de sus sesiones que generan saldo
-     * (realizada/recuperada, axioma 6) − Σ monto de todos sus pagos (con o sin sesion
+     * (realizada, axioma 6) − Σ monto de todos sus pagos (con o sin sesion
      * imputada: un anticipo resta igual).
      *
      * Devuelve pesos enteros (D-007). Positivo = el paciente debe; 0 = al dia;
