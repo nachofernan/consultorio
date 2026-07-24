@@ -543,6 +543,50 @@ estado.
 
 ---
 
+## D-022 · 2026-07-24 · El pago mal cargado se corrige en la línea, no en el total
+
+- **Contexto:** un pago cargado quedaba en piedra. No había editar ni borrar: si el profesional
+  tipeaba un cero de más ($50.000 en vez de $5.000) no tenía salida, y ni siquiera podía borrar la
+  sesión, porque `ActualizarSesionAction::borrar()` se bloquea justamente cuando tiene pagos (para
+  no orfanear plata) — un callejón sin salida. Un cero de más es un **error humano de tipeo**, no
+  una regla de negocio: el sistema no lo tiene que impedir, lo tiene que dejar corregir y auditar
+  (axioma 1). Además la ficha se contradecía sola: `pendienteDeSesion()` hace `max(0, …)`, así que
+  un pago de más mostraba "$0 pendiente" y el excedente **desaparecía de la vista**, aunque el saldo
+  de arriba (CuentaCorriente, que suma todos los pagos) sí lo contaba.
+- **Decisión:** **corregir sobre la línea que produce el total, no sobre el total derivado.**
+  - **La columna "Pagado" no lleva lápiz**: es `Σ pagos` (proyección, axioma 2). Editar ese número
+    no dice cuál de tres pagos tenía el error. Lo que sí es editable es cada **pago**.
+  - **Sub-row por sesión.** Un chevron en "Pagado" (sólo si hay pagos) despliega una fila hija con
+    los pagos de esa sesión, editables inline (monto/fecha/medio/observaciones) y borrables. El
+    "cuál de los tres" deja de existir: se ven los tres.
+  - **`ActualizarPagoAction`** (`corregir` / `borrar`), el núcleo. `corregir` audita **sólo
+    `monto`**: es el único campo que es decisión de cobranza (mueve el saldo). Fecha, medio y
+    observaciones son datos del recibo — si se pisan, se pisan, misma lógica que los campos de
+    contacto del paciente (D-013). `borrar` es baja física **sin** auditoría: la fila se va entera,
+    no es el cambio de un campo, mismo criterio que el borrado de sesión (D-018). El borrado es el
+    caso "lo cargué dos veces", que editar montos no arregla.
+  - **El excedente se avisa, no se bloquea.** Cuando `Σ pagos > valor`, un detalle rojo (`+$X` en la
+    fila, y una línea explícita en el sub-row): pagar de más puede ser deliberado y queda a favor en
+    el saldo. Nuevo helper `excedenteDeSesion()`, reverso de `pendienteDeSesion()`, que en vez de
+    cortar en 0 muestra lo que la otra esconde.
+  - **La tabla de abajo queda con sólo los anticipos** ("Pagos sin asociar"): los pagos de una
+    sesión ya viven en su sub-row, mostrarlos también abajo era duplicar. El anticipo es el único
+    pago que no tiene fila donde vivir hasta que se asocia (D-014), así que su casa sigue siendo esa.
+- **Descartado:** (a) **anular con contra-asiento** (append-only contable) —tres filas donde hubo un
+  cobro, sobreingeniería para un consultorio de una persona que se comió un cero—; (b) **editable
+  sólo hasta "cerrado"** (presentado a obra social) —no hay circuito de obra social todavía, así que
+  hoy es lo mismo que editable con ceremonia de más; cuando aparezca la presentación se sube a ese
+  modelo con una entrada nueva, sin reescribir ésta—; (c) **lápiz en el total "Pagado"** —edita una
+  proyección, no la fuente (axioma 2)—.
+- **Consecuencia / cascada:** toca la aplicación de pagos, o sea el saldo (axioma 2) — cubierto con
+  tests de dominio (`ActualizarPagoActionTest`, contra el saldo real y el rastro) y de cableado
+  (`FichaSesionesTest`: corrige/borra por la fila, y un pago ajeno no resuelve). El componente
+  `Pacientes\Show` siguió creciendo — el corte anotado en D-021 (extraer la tabla de sesiones a su
+  propio componente) sigue pendiente, no se hace todavía.
+- **Estado:** vigente. Suite completa: 97 passed.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

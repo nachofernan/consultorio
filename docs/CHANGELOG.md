@@ -173,6 +173,19 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   sin cambiar su comportamiento. Tests de plata por transición (congela y sube saldo, libera al
   cancelar, a favor con pago, respeta el snapshot, corrige + audita, audita estado, borra con/sin
   pagos) y de solapamiento (incluido excluyéndose a sí misma). Suite completa verde.
+- **Corrección y borrado de pagos — D-022:** un pago mal cargado (el clásico cero de más) ya se
+  corrige, y uno cargado dos veces se borra. Action `Actions\Pagos\ActualizarPagoAction` con
+  `corregir()` —**audita solo `monto`** (decisión de cobranza que mueve el saldo); fecha/medio/
+  observaciones son datos del recibo y no dejan rastro (misma lógica que los campos de contacto,
+  D-013)— y `borrar()` —baja física sin auditoría, la fila se va entera—. En la ficha, un **chevron**
+  en "Pagado" despliega un **sub-row** con los pagos de esa sesión, editables inline y borrables
+  (con `wire:confirm`): se corrige la línea que produce el total, no el total derivado (axioma 2).
+  Nuevo helper `excedenteDeSesion()` (reverso de `pendienteDeSesion`, que cortaba en 0 y escondía el
+  excedente): cuando `Σ pagos > valor`, un detalle **rojo** avisa sin bloquear (pagar de más puede
+  ser deliberado, queda a favor). La tabla de pagos de abajo pasa a mostrar **solo los anticipos**
+  ("Pagos sin asociar"): los pagos de una sesión ya viven en su sub-row. Tests de dominio
+  (`ActualizarPagoActionTest`, contra el saldo y el rastro) y de cableado (`FichaSesionesTest`).
+  Suite **97 passed**.
 
 ### Sin construir todavía
 
@@ -185,5 +198,3 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   "Sesiones" en la ficha (fila por sesión con valor/pagado/pendiente/estado + editar estado /
   corregir valor / borrar) y panel de mover-turno en la agenda (que consume
   `Sesion::ocurrenciasSuperpuestas` con `$exceptoSesionId`)—. Es trabajo de `junior`.
-- Edición y borrado de **pagos** ya cargados: toca el cálculo de saldo (un pago editado o eliminado)
-  y queda pendiente; si hace falta, es trabajo de `senior`.

@@ -274,8 +274,28 @@
                                 @endif
                             </td>
 
+                            {{-- Pagado: si hay pagos, un chevron los despliega en el sub-row.
+                                 El excedente (cobrado de más) sale en rojo al lado: avisa, no
+                                 bloquea — un pago de más es deliberado y queda a favor. --}}
                             <td class="px-4 py-3 {{ $tono }}">
-                                {{ $esPlata ? '$'.number_format($pagadoPorSesion[$s->id] ?? 0, 0, ',', '.') : '—' }}
+                                @php $pagado = $pagadoPorSesion[$s->id] ?? 0; $excedente = $excedentePorSesion[$s->id] ?? 0; @endphp
+                                @if ($esPlata && $pagado > 0)
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" wire:click="togglePagos({{ $s->id }})"
+                                            class="inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium transition hover:bg-gray-100">
+                                            <x-icono name="{{ $sesionPagosAbierta === $s->id ? 'flecha-abajo' : 'chevron-derecha' }}" class="h-3.5 w-3.5 text-gray-400" />
+                                            ${{ number_format($pagado, 0, ',', '.') }}
+                                        </button>
+                                        @if ($excedente > 0)
+                                            <span class="rounded-full bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-600 ring-1 ring-inset ring-red-600/20"
+                                                title="Se cobró ${{ number_format($excedente, 0, ',', '.') }} de más">
+                                                +${{ number_format($excedente, 0, ',', '.') }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                @else
+                                    {{ $esPlata ? '$0' : '—' }}
+                                @endif
                             </td>
 
                             <td class="max-w-xs truncate px-4 py-3 text-gray-500" title="{{ $s->observaciones }}">{{ $s->observaciones ?: '—' }}</td>
@@ -293,6 +313,75 @@
                                 </div>
                             </td>
                         </tr>
+
+                        {{-- Sub-row de pagos (D-021/D-022): el chevron de "Pagado" lo abre. Aquí
+                             viven los pagos de esta sesión, editables inline y borrables. Corregir
+                             un cero de más se hace sobre la línea, no sobre el total derivado. --}}
+                        @if ($sesionPagosAbierta === $s->id)
+                            <tr wire:key="pagos-{{ $s->id }}" class="bg-gray-50/60">
+                                <td colspan="8" class="px-6 py-3">
+                                    @if (($excedentePorSesion[$s->id] ?? 0) > 0)
+                                        <p class="mb-2 text-xs font-medium text-red-600">
+                                            Cobrado ${{ number_format($excedentePorSesion[$s->id], 0, ',', '.') }} por encima del valor de la sesión (${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}). Queda a favor del paciente.
+                                        </p>
+                                    @endif
+                                    <table class="min-w-full text-xs">
+                                        <tbody class="divide-y divide-gray-200">
+                                            @foreach ($s->pagos->sortByDesc('fecha') as $p)
+                                                <tr wire:key="subpago-{{ $p->id }}">
+                                                    @if ($pagoEditando === $p->id)
+                                                        <td class="py-1.5 pr-3">
+                                                            <input type="number" min="1" wire:model="monto_pago_edit" class="w-28 rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                                            @error('monto_pago_edit') <p class="mt-1 text-red-600">{{ $message }}</p> @enderror
+                                                        </td>
+                                                        <td class="py-1.5 pr-3">
+                                                            <input type="date" wire:model="fecha_pago_edit" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                                            @error('fecha_pago_edit') <p class="mt-1 text-red-600">{{ $message }}</p> @enderror
+                                                        </td>
+                                                        <td class="py-1.5 pr-3">
+                                                            <select wire:model="medio_pago_edit" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                                                <option value="efectivo">Efectivo</option>
+                                                                <option value="transferencia">Transferencia</option>
+                                                            </select>
+                                                        </td>
+                                                        <td class="py-1.5 pr-3">
+                                                            <input type="text" wire:model="observaciones_pago_edit" placeholder="Observaciones" class="w-full rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                                        </td>
+                                                        <td class="py-1.5 text-right">
+                                                            <div class="flex items-center justify-end gap-1">
+                                                                <button type="button" wire:click="guardarPagoEdit" title="Guardar" class="rounded p-1 text-emerald-600 transition hover:bg-emerald-50">
+                                                                    <x-icono name="check" class="h-4 w-4" />
+                                                                </button>
+                                                                <button type="button" wire:click="cancelarPagoEdit" title="Cancelar" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
+                                                                    <x-icono name="equis" class="h-4 w-4" />
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    @else
+                                                        <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
+                                                        <td class="py-1.5 pr-3 text-gray-600">{{ $p->fecha->format('d/m/Y') }}</td>
+                                                        <td class="py-1.5 pr-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
+                                                        <td class="py-1.5 pr-3 text-gray-500">{{ $p->observaciones ?: '—' }}</td>
+                                                        <td class="py-1.5 text-right">
+                                                            <div class="flex items-center justify-end gap-1">
+                                                                <button type="button" wire:click="editarPago({{ $p->id }})" title="Corregir pago" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
+                                                                    <x-icono name="lapiz" class="h-3.5 w-3.5" />
+                                                                </button>
+                                                                <button type="button" wire:click="borrarPago({{ $p->id }})"
+                                                                    wire:confirm="¿Eliminar este pago de ${{ number_format((int) $p->monto, 0, ',', '.') }}?"
+                                                                    title="Eliminar pago" class="rounded p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600">
+                                                                    <x-icono name="tacho" class="h-3.5 w-3.5" />
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    @endif
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </td>
+                            </tr>
+                        @endif
                     @empty
                         <tr>
                             <td colspan="8" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>
@@ -306,7 +395,9 @@
     {{-- ================= PAGOS ================= --}}
     <div>
         <div class="mb-3 flex items-center justify-between">
-            <h2 class="text-base font-semibold text-gray-900">Pagos</h2>
+            {{-- Solo los anticipos: los pagos de una sesión viven en su sub-row (D-022). Un
+                 anticipo no tiene fila donde vivir hasta que se asocia, así que su casa es acá. --}}
+            <h2 class="text-base font-semibold text-gray-900">Pagos sin asociar</h2>
             <button
                 type="button"
                 wire:click="abrirAnticipo"
@@ -323,40 +414,35 @@
                         <th class="px-4 py-3">Fecha</th>
                         <th class="px-4 py-3">Monto</th>
                         <th class="px-4 py-3">Medio</th>
-                        <th class="px-4 py-3">Sesión</th>
+                        <th class="px-4 py-3">Asociar a sesión</th>
                         <th class="px-4 py-3">Observaciones</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
-                    @forelse ($pagos as $p)
+                    @forelse ($anticipos as $p)
                         <tr wire:key="pago-{{ $p->id }}">
                             <td class="whitespace-nowrap px-4 py-3 text-gray-900">{{ $p->fecha->format('d/m/Y') }}</td>
                             <td class="px-4 py-3 font-medium text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
                             <td class="px-4 py-3 text-gray-600">
-                                @if ($p->sesion)
-                                    {{ $p->sesion->fecha_hora->format('d/m/Y') }}
-                                @else
-                                    <div class="flex items-center gap-2">
-                                        <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">Anticipo</span>
-                                        <select wire:model="sesionParaAnticipo.{{ $p->id }}" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                                            <option value="">Asociar a sesión…</option>
-                                            @foreach ($sesiones as $s)
-                                                <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valorPrevisto(), 0, ',', '.') }}</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="button" wire:click="asociarAnticipo({{ $p->id }})" title="Asociar" class="rounded p-1 text-emerald-600 transition hover:bg-emerald-50">
-                                            <x-icono name="check" />
-                                        </button>
-                                    </div>
-                                    @error('sesionParaAnticipo.'.$p->id) <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                                @endif
+                                <div class="flex items-center gap-2">
+                                    <select wire:model="sesionParaAnticipo.{{ $p->id }}" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                        <option value="">Asociar a sesión…</option>
+                                        @foreach ($sesiones as $s)
+                                            <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valorPrevisto(), 0, ',', '.') }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="button" wire:click="asociarAnticipo({{ $p->id }})" title="Asociar" class="rounded p-1 text-emerald-600 transition hover:bg-emerald-50">
+                                        <x-icono name="check" />
+                                    </button>
+                                </div>
+                                @error('sesionParaAnticipo.'.$p->id) <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                             </td>
                             <td class="px-4 py-3 text-gray-500">{{ $p->observaciones ?: '—' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-4 py-8 text-center text-gray-500">Sin pagos registrados.</td>
+                            <td colspan="5" class="px-4 py-8 text-center text-gray-500">Sin pagos sin asociar.</td>
                         </tr>
                     @endforelse
                 </tbody>

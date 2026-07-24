@@ -17,6 +17,7 @@
         'flecha-derecha' => 'M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3',
         'flecha-arriba' => 'M4.5 15.75l7.5-7.5 7.5 7.5',
         'flecha-abajo' => 'M19.5 8.25l-7.5 7.5-7.5-7.5',
+        'chevron-derecha' => 'M8.25 4.5l7.5 7.5-7.5 7.5',
     ];
 @endphp
 

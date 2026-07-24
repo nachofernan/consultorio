@@ -2,6 +2,7 @@
 
 use App\Livewire\Pacientes\Show;
 use App\Models\Paciente;
+use App\Models\Pago;
 use App\Models\Profesional;
 use App\Models\Sesion;
 use App\Models\User;
@@ -137,16 +138,66 @@ it('el modal de edicion manda cada campo por su camino', function () {
     expect(($this->saldo)())->toBe(42000);
 });
 
+it('editar un pago desde el sub-row lo corrige y mueve el saldo', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+    // Un cero de mas: 50000 en vez de 5000. El pendiente muestra $0 y esconde el excedente.
+    $pago = Pago::factory()->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+        'sesion_id' => $sesion->id,
+        'monto' => 50000,
+        'medio_pago' => 'efectivo',
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(Show::class, ['paciente' => $this->paciente])
+        ->call('editarPago', $pago->id)
+        ->assertSet('monto_pago_edit', '50000')
+        ->set('monto_pago_edit', '5000')
+        ->call('guardarPagoEdit')
+        ->assertSet('pagoEditando', null);
+
+    expect($pago->fresh()->monto)->toBe(5000);
+    expect(($this->saldo)())->toBe(25000);
+});
+
+it('borrar un pago desde el sub-row lo elimina y el paciente vuelve a deber', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+    $pago = Pago::factory()->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+        'sesion_id' => $sesion->id,
+        'monto' => 30000,
+    ]);
+
+    expect(($this->saldo)())->toBe(0);
+
+    Livewire::actingAs($this->user)
+        ->test(Show::class, ['paciente' => $this->paciente])
+        ->call('borrarPago', $pago->id);
+
+    expect(Pago::whereKey($pago->id)->exists())->toBeFalse();
+    expect(($this->saldo)())->toBe(30000);
+});
+
 it('no se puede tocar la sesion de un paciente ajeno desde esta ficha', function () {
     // La sesion de otro paciente (y otro profesional). Todo el componente busca por
     // $paciente->sesiones(), asi que un id ajeno no resuelve y corta antes de tocar plata.
     $ajena = Sesion::factory()->conEstado('realizada', 50000)->create();
+
+    // Un pago ajeno (de la sesion de otro): editarPago/borrarPago buscan por $paciente->pagos().
+    $pagoAjeno = Pago::factory()->create(['sesion_id' => $ajena->id, 'monto' => 50000]);
 
     $componente = Livewire::actingAs($this->user)->test(Show::class, ['paciente' => $this->paciente]);
 
     expect(fn () => $componente->call('abrirCobro', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('editarCelda', $ajena->id, 'valor'))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirEdicionSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('editarPago', $pagoAjeno->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('borrarPago', $pagoAjeno->id))->toThrow(ModelNotFoundException::class);
 
     expect($ajena->fresh()->valor_snapshot)->toBe(50000);
+    expect($pagoAjeno->fresh()->monto)->toBe(50000);
 });

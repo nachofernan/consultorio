@@ -5,6 +5,37 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-24 — Sesión 9: Corregir el pago mal cargado (D-022)
+
+**Qué se hizo:**
+
+- Partió de una pregunta del usuario (modo mentor): *"¿por qué no editamos un pago? Si se equivocó y
+  escribió un cero de más, ¿cómo lo corrige? ¿No debería ser abierto ante un error humano?"* Se
+  cerró **D-022**: un cero de más es un error de tipeo, no una regla de negocio — el sistema no lo
+  impide, lo deja corregir y auditar (axioma 1). La distinción clave: la columna **"Pagado" es un
+  total derivado** (`Σ pagos`, axioma 2), así que **no lleva lápiz** —editar el total no dice cuál de
+  tres pagos tenía el error—; lo editable es **cada pago**, en su línea.
+- Se construyó en dos pasos (senior):
+  - **Núcleo:** `Actions\Pagos\ActualizarPagoAction` con `corregir()` (audita **solo `monto`**;
+    fecha/medio/observaciones son datos del recibo, no dejan rastro, misma lógica que los campos de
+    contacto en D-013) y `borrar()` (baja física sin auditoría — el caso "lo cargué dos veces", que
+    editar montos no arregla). Tests de dominio contra el saldo real y el rastro
+    (`ActualizarPagoActionTest`, 3 casos).
+  - **Cableado:** en la ficha, un **chevron** en "Pagado" despliega un **sub-row** con los pagos de
+    esa sesión, editables inline y borrables (`wire:confirm`). Nuevo helper `excedenteDeSesion()`
+    (reverso de `pendienteDeSesion`, que hacía `max(0,…)` y **escondía** el excedente): cuando
+    `Σ pagos > valor`, aviso **rojo** que no bloquea (pagar de más queda a favor). La tabla de abajo
+    pasó a **solo anticipos** ("Pagos sin asociar"). Tests de cableado en `FichaSesionesTest`
+    (corrige/borra por la fila, pago ajeno no resuelve). `chevron-derecha` sumado a `<x-icono>`.
+
+**Estado en que quedó:**
+
+- D-022 completa de punta a punta. Suite **97 passed** (222 assertions). Cerrado y commiteado.
+- **Pendiente heredado:** el componente `Pacientes\Show` sigue creciendo — el corte anotado en D-021
+  (extraer la tabla de sesiones a su propio componente Livewire) sigue sin hacerse.
+
+---
+
 ## 2026-07-23 — Sesión 8: Plata por sesión — arancel, congelamiento, transiciones (D-018)
 
 **Qué se hizo:**
