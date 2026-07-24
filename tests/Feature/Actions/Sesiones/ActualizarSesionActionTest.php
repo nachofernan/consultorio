@@ -142,3 +142,81 @@ it('borrar una sesion sin pagos la elimina', function () {
 
     expect(Sesion::whereKey($sesion->id)->exists())->toBeFalse();
 });
+
+/*
+|--------------------------------------------------------------------------
+| Edicion completa desde un formulario (D-021): editar()
+|--------------------------------------------------------------------------
+|
+| Un solo llamado aplica logistica (fecha/duracion/observaciones, sin auditar),
+| estado y valor, cada uno por su camino. Lo consumen la ficha y la agenda, que
+| son dos formularios distintos sobre el mismo acto: cual campo va por que camino
+| no lo decide un componente Livewire (axioma 3). Se prueba contra el saldo y
+| contra el rastro que deja.
+|
+*/
+
+it('editar mueve fecha y duracion sin auditar', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = Sesion::factory()->programada()->for($paciente)->create([
+        'profesional_id' => $this->profesional->id,
+        'fecha_hora' => Carbon\Carbon::parse('2026-08-04 15:00'),
+        'duracion_minutos' => 50,
+    ]);
+
+    $this->action->editar($sesion, Carbon\Carbon::parse('2026-08-05 16:00'), 30, 'programada');
+
+    expect($sesion->fresh()->fecha_hora->format('Y-m-d H:i'))->toBe('2026-08-05 16:00')
+        ->and($sesion->fresh()->duracion_minutos)->toBe(30);
+    // Mover un turno es logistica, no una decision de cobranza: no deja rastro.
+    expect(RegistroAuditoria::query()->count())->toBe(0);
+});
+
+it('editar que cambia el estado a realizada congela el valor tipeado', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id, 'arancel' => 25000]);
+    $sesion = Sesion::factory()->programada()->for($paciente)->create(['profesional_id' => $this->profesional->id]);
+
+    $this->action->editar($sesion, $sesion->fecha_hora, 50, 'realizada', 31000);
+
+    // Congela el numero tipeado, no el arancel: el usuario lo overrideo en el form.
+    expect($sesion->fresh()->valor_snapshot)->toBe(31000);
+    expect(($this->saldo)($paciente))->toBe(31000);
+});
+
+it('editar no audita dos veces cuando cambian estado y valor juntos', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id, 'arancel' => 25000]);
+    $sesion = Sesion::factory()->programada()->for($paciente)->create(['profesional_id' => $this->profesional->id]);
+
+    $this->action->editar($sesion, $sesion->fecha_hora, 50, 'realizada', 31000);
+
+    // El valor viaja dentro del cambio de estado, asi que corregirValor no vuelve a
+    // disparar: queda el rastro del estado y nada mas.
+    $campos = RegistroAuditoria::query()->pluck('campo')->all();
+    expect($campos)->toBe(['estado']);
+});
+
+it('editar con el valor previsto no materializa el valor propio', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id, 'arancel' => 25000]);
+    $sesion = Sesion::factory()->programada()->for($paciente)->create(['profesional_id' => $this->profesional->id]);
+
+    // Se guarda el turno con el mismo numero que ya mostraba (el arancel derivado).
+    $this->action->editar($sesion, $sesion->fecha_hora, 50, 'programada', 25000);
+
+    // No se copia el arancel a la fila: el turno sigue derivando y un aumento lo alcanza.
+    expect($sesion->fresh()->valor_snapshot)->toBeNull();
+    expect($sesion->fresh()->valorPrevisto())->toBe(25000);
+});
+
+it('editar corrige el valor de una sesion ya realizada', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($paciente)->create(['profesional_id' => $this->profesional->id]);
+
+    $this->action->editar($sesion, $sesion->fecha_hora, 50, 'realizada', 35000);
+
+    expect($sesion->fresh()->valor_snapshot)->toBe(35000);
+    expect(($this->saldo)($paciente))->toBe(35000);
+
+    $registro = RegistroAuditoria::query()->where('campo', 'valor_snapshot')->sole();
+    expect($registro->valor_anterior)->toBe('30000')
+        ->and($registro->valor_nuevo)->toBe('35000');
+});

@@ -6,6 +6,7 @@ use App\Actions\Pacientes\ActualizarPacienteAction;
 use App\Models\Financiador;
 use App\Models\Paciente;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
@@ -46,6 +47,15 @@ class Form extends Component
     public string $observaciones = '';
 
     public string $fecha_alta = '';
+
+    /**
+     * A donde volver al guardar. 'ficha' = a la ficha del paciente que se estaba mirando;
+     * cualquier otra cosa = al listado. Viaja como query param desde el link que abrio el
+     * formulario: entrar a definir el arancel desde la ficha y aterrizar en el listado
+     * general es perder el hilo de lo que se estaba haciendo (D-021).
+     */
+    #[Url]
+    public string $volver = '';
 
     public function mount(?Paciente $paciente = null): void
     {
@@ -127,6 +137,11 @@ class Form extends Component
             // Sin cobertura => tipo_cobertura derivado 'particular'.
             Paciente::create($datos);
             session()->flash('ok', 'Paciente creado.');
+        }
+
+        // Se vuelve de donde se vino: si el formulario se abrio desde la ficha, ahi aterriza.
+        if ($this->volver === 'ficha' && $this->paciente) {
+            return redirect()->route('pacientes.ficha', $this->paciente);
         }
 
         return redirect()->route('pacientes.index');

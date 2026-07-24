@@ -6,6 +6,7 @@ use App\Actions\Pacientes\ActualizarPacienteAction;
 use App\Models\RegistroAuditoria;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
+use Carbon\CarbonInterface;
 use RuntimeException;
 
 /**
@@ -57,6 +58,55 @@ class ActualizarSesionAction
         $sesion->save();
 
         RegistroAuditoria::registrar($sesion, 'estado', $estadoAnterior, $nuevoEstado);
+
+        return $sesion;
+    }
+
+    /**
+     * Edicion completa de una sesion desde un formulario (D-021): aplica de una todos los
+     * campos y deja cada uno por su camino correcto, en este orden.
+     *
+     * 1. **Logistica** (fecha/hora, duracion, observaciones): update plano, sin auditoria.
+     *    Mover un turno no es una decision de cobranza (D-017, D-018).
+     * 2. **Estado**, solo si cambio: via {@see cambiarEstado()}, que congela el valor si la
+     *    sesion cruza a un estado que cobra y deja el rastro. Se le pasa el $valor tipeado
+     *    para que congele ESE numero y no el arancel, evitando congelar dos veces.
+     * 3. **Valor**, solo si el numero tipeado difiere del que la sesion ya muestra
+     *    ({@see Sesion::valorPrevisto()}): via {@see corregirValor()}, auditado. Si coincide
+     *    con el previsto derivado, NO se materializa: el turno sigue sin valor propio y un
+     *    aumento del arancel lo alcanza (D-019). Despues del paso 2 el valor ya quedo
+     *    congelado con el numero tipeado, asi que esta condicion no dispara de nuevo.
+     *
+     * Existe para que la ficha y la agenda no dupliquen esta orquestacion: son dos
+     * formularios distintos sobre el mismo acto, y "que campo va por que camino" es
+     * justamente lo que un componente Livewire no debe decidir (axioma 3).
+     *
+     * Cubierto por: tests de ActualizarSesionActionTest ('editar mueve fecha y duracion sin
+     * auditar', 'editar que cambia el estado a realizada congela el valor tipeado', 'editar
+     * con el valor previsto no materializa el valor propio', 'editar corrige el valor de una
+     * sesion ya realizada', 'editar no audita dos veces cuando cambian estado y valor juntos').
+     */
+    public function editar(
+        Sesion $sesion,
+        CarbonInterface $fechaHora,
+        int $duracionMinutos,
+        string $estado,
+        ?int $valor = null,
+        ?string $observaciones = null,
+    ): Sesion {
+        $sesion->update([
+            'fecha_hora' => $fechaHora,
+            'duracion_minutos' => $duracionMinutos,
+            'observaciones' => $observaciones,
+        ]);
+
+        if ($sesion->estado !== $estado) {
+            $this->cambiarEstado($sesion, $estado, $valor);
+        }
+
+        if ($valor !== null && $valor !== $sesion->valorPrevisto()) {
+            $this->corregirValor($sesion, $valor);
+        }
 
         return $sesion;
     }

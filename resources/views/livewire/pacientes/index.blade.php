@@ -55,9 +55,15 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse ($pacientes as $paciente)
+                    {{-- La fila entera lleva a la ficha: el nombre es un <a> que ocupa toda la
+                         celda, y las acciones del final quedan fuera de el. Es el destino
+                         obvio al hacer clic en un paciente; el link "Ver ficha" del final
+                         sobraba. --}}
                     <tr wire:key="paciente-{{ $paciente->id }}" class="hover:bg-gray-50">
                         <td class="px-6 py-4">
-                            <div class="font-medium text-gray-900">{{ $paciente->apellido }}, {{ $paciente->nombre }}</div>
+                            <a href="{{ route('pacientes.ficha', $paciente) }}" class="block font-medium text-gray-900 hover:underline" wire:navigate>
+                                {{ $paciente->apellido }}, {{ $paciente->nombre }}
+                            </a>
                             @if ($paciente->solicita_factura)
                                 <div class="text-xs text-gray-400">Solicita factura</div>
                             @endif
@@ -88,14 +94,9 @@
                         <td class="px-6 py-4">
                             <div class="flex items-center justify-end gap-3">
                                 <a
-                                    href="{{ route('pacientes.ficha', $paciente) }}"
-                                    class="font-medium text-gray-700 hover:text-gray-900"
-                                >
-                                    Ver ficha
-                                </a>
-                                <a
                                     href="{{ route('pacientes.editar', $paciente) }}"
                                     class="font-medium text-gray-700 hover:text-gray-900"
+                                    wire:navigate
                                 >
                                     Editar
                                 </a>

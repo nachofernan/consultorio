@@ -487,6 +487,62 @@ estado.
 
 ---
 
+## D-021 · 2026-07-24 · La ficha se opera desde la fila: inline + modal, y el cobro por sesión
+
+- **Contexto:** la ficha funcionaba pero era tosca de usar. Tres problemas concretos, todos de la
+  misma familia —**la UI no seguía la forma del acto**—:
+  1. **Tres acciones, tres mecánicas distintas** en la misma fila: el estado era un select + botón
+     "Aplicar" siempre visible, el valor una edición inline con links de texto, y el borrado un
+     botón rojo con `confirm()`. Nada decía "esto se edita" de la misma manera, y faltaba poder
+     tocar el resto de los campos (mover la fecha, por ejemplo).
+  2. **El pago iba al revés de como se piensa.** Un formulario aparte obligaba a re-elegir en un
+     select la sesión que uno ya estaba mirando. El select era una re-selección de algo que ya se
+     tenía en la mano.
+  3. **La navegación perdía el hilo:** entrar a definir el arancel desde la ficha y aterrizar en el
+     listado general; y para llegar a la ficha había que apuntarle a un link "Ver ficha" al final
+     de la fila en vez de al nombre del paciente.
+- **Decisión:**
+  - **Dos niveles de edición, con affordance consistente.** El de todos los días es **inline**: un
+    lápiz por celda (estado y valor) que la convierte en input/select y ofrece guardar/cancelar con
+    íconos. El completo es un **modal** con todos los campos de la sesión, y **el borrado vive
+    adentro** —sacarlo de la fila quita el botón destructivo del camino del ojo—. Los lápices están
+    siempre visibles, no aparecen al hover: una acción que hay que descubrir no existe.
+  - **El cobro es una flecha entre "Pendiente" y "Pagado".** Las columnas se reordenan a
+    `Valor → Pendiente → [→] → Pagado`, y el botón —ícono solo, con `title`— queda literalmente
+    entre las dos columnas que conecta: pasa la plata del debe al haber. Sólo aparece si hay algo
+    que pasar. Abre el modal de cobro con la sesión ya elegida por contexto y el monto prellenado
+    con su pendiente (editable: se puede cobrar de menos). El **anticipo** conserva su propia
+    puerta, arriba de la tabla de pagos: sigue siendo un caso real (D-014).
+  - **`ActualizarSesionAction::editar()`**: un solo llamado aplica logística (fecha/duración/
+    observaciones, sin auditar), estado y valor, mandando cada campo por su camino. Existe para que
+    la ficha y la agenda no dupliquen esa orquestación: son dos formularios sobre el mismo acto, y
+    "qué campo va por qué camino" es justo lo que un componente Livewire no debe decidir (axioma 3).
+  - **Orden de la tabla en la URL** (`#[Url]`), por fecha/estado/valor/pendiente/pagado. Es estado
+    de la vista, no del componente: sobrevive al refresh y el link queda compartible ya ordenado.
+    Se ordena la colección ya cargada, no en SQL: `pagado` y `pendiente` son derivados y no hay
+    columna que ordenar. El estado ordena por su orden natural en `Sesion::ESTADOS`, no alfabético.
+  - **Navegación:** el nombre del paciente en el listado es el link a la ficha (y se cae el "Ver
+    ficha" del final); el formulario de paciente acepta `?volver=ficha` y aterriza de vuelta donde
+    se lo abrió.
+  - **Gris = todavía no es plata.** Se resuelve el ruido de D-019: el gris ya no distingue
+    "previsto derivado" de "previsto fijado" —una diferencia que no se leía de un vistazo—. Ahora
+    es **una sola regla para toda la fila**: gris mientras la sesión no cobre. La distinción
+    derivado/fijado se ve en el modal, que es donde importa.
+- **Descartado:** (a) **cobrar varias sesiones de un modal con checkboxes** —resuelve el pago
+  agrupado de una, pero se pospone hasta que el caso aparezca en el uso real—; (b) **dejar el
+  borrado en la fila** —tres acciones destructivas a un clic en una tabla que se mira todos los
+  días—; (c) **ordenar en SQL** —forzaría columnas cacheadas para `pagado`/`pendiente`, que son
+  derivados por diseño (axioma 2)—.
+- **Consecuencia:** `<x-icono>` nuevo (Heroicons inline, sin paquete: son seis y no cambian). El
+  componente `Pacientes\Show` quedó en ~615 líneas — grande. La URL **no** resuelve eso, sólo evita
+  sumarle propiedades: el corte real, si sigue creciendo, es extraer la tabla de sesiones a su
+  propio componente Livewire. Se deja anotado, no se hace todavía. Los caminos nuevos van con test
+  de **cableado** (a qué sesión se imputa, con qué número), no de dominio: la lógica ya está
+  cubierta en los Actions.
+- **Estado:** vigente. Suite completa: 92 passed.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:
