@@ -587,6 +587,56 @@ estado.
 
 ---
 
+## D-023 · 2026-07-25 · El split paciente/institución se hace con atributos, no con `Cargo`
+
+- **Contexto:** llegó el momento de arrancar la plata institucional (la Capa 1 que D-016 dejó
+  abierta: prepaga con doble cobro, obra social, "cuánto me deben los pacientes vs las obras
+  sociales"). La primera lectura fue resucitar el modelo completo del README §8 —entidad `Cargo`,
+  `aplicaciones_pago`, doble cargo por sesión— que D-014 había salteado a propósito. Al conversarlo
+  se vio que era sobreingeniería: **una sesión ya recibe varios pagos** (D-014/D-022: un parcial son
+  dos filas de `Pago` con la misma `sesion_id`), así que el caso "una parte la paga el paciente y
+  otra la prepaga" **ya vive en esa estructura** —son dos pagos contra la misma sesión con distinto
+  origen—. El financiador es un **atributo** ("quién va a pagar esto"), no una máquina contable
+  paralela.
+- **Decisión:** el split "quién me debe / quién me paga" se resuelve **derivado** (axioma 2), con
+  tres agregados chicos y **cero entidad nueva** (`Cargo` y `aplicaciones_pago` NO vuelven; D-014
+  queda intacta):
+  - **`pacientes.copago`** (unsignedInteger nullable, pesos enteros — D-007): la parte fija que paga
+    el paciente en prepaga. Espejo del `arancel` (D-018); cambiarlo es decisión de seguimiento y se
+    **audita** (D-013), igual que el arancel.
+  - **`sesiones.copago_snapshot`** (nullable): la parte de la sesión **a cargo del paciente**,
+    **congelada al realizar** junto con `valor_snapshot` (axioma 5). La partición sigue al **pagador**
+    del paciente (D-016), no a la cobertura: particular/ipross → el paciente paga todo; obra social →
+    0; prepaga → `min(copago, valor)`. La parte de la institución se deriva: `valor − copago`.
+  - **`pagos.origen`** (`paciente | financiador`, default `paciente`): de dónde vino la plata, para
+    partir lo cobrado.
+  - **`CuentaCorriente`** gana dos lecturas derivadas —`deudaPaciente()` y `pendienteInstitucion()`—
+    con la invariante `saldo() == deudaPaciente() + pendienteInstitucion()`. El `saldo()` total **no
+    cambia** de fórmula ni de significado: las dos lecturas son cortes de lo mismo. El tablero abre
+    "me deben" en pacientes vs instituciones.
+- **Migración sin reescribir el pasado:** las tres columnas son **aditivas con default/null seguro**,
+  sin `UPDATE` de datos existentes. `copago_snapshot` null en las filas viejas cae a un fallback
+  "el paciente paga todo" (`copago_snapshot ?? valor_snapshot`), que preserva **exactamente** el
+  saldo que se mostraba hasta hoy; `pagos.origen` default `paciente` es correcto para todo lo ya
+  cargado (no había cobros institucionales). El split empieza a divergir sólo para las sesiones que
+  se realicen de acá en más. Reclasificar deuda vieja de OS es trabajo para cuando exista el circuito
+  de facturación (Capa 2), no de esta vuelta.
+- **Descartado:** (a) la entidad `Cargo` + `aplicaciones_pago` del README §8 —redundante con
+  "sesión + varios pagos + un tag de origen", complejidad de dominio sin dolor real, contra el YAGNI
+  técnico—; (b) bifurcar `CuentaCorriente::saldo()` por modalidad del paciente (dos fuentes de verdad
+  para el mismo número, el olor que D-016 mató con `tipo_cobertura`); (c) derivar el split en vivo de
+  la modalidad actual del paciente —rompería el pasado si el paciente cambia de cobertura/pagador
+  (axioma 5): por eso la parte del paciente se **congela** en la sesión—; (d) FIFO en la aplicación
+  de pagos —el cobro por fila (D-021) ya elige a qué sesión imputa; FIFO sigue diferido—.
+- **Consecuencia / cascada:** toca el congelamiento (`Sesion::congelarValor()` congela también
+  `copago_snapshot`) y el cálculo de cuenta corriente (axioma 2) → va con tests de plata. El
+  **circuito de facturación** de obra social (qué facturé / qué me falta, vencimientos) es el otro
+  bloque real y queda para su propia vuelta. El README §8 (`Cargo`, `aplicaciones_pago`) sigue siendo
+  diseño-objetivo no construido, y para el split queda explícitamente reemplazado por esta decisión.
+- **Estado:** vigente. Refina el alcance de D-014/D-016 (Capa 1 del split sin `Cargo`).
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

@@ -187,13 +187,34 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   (`ActualizarPagoActionTest`, contra el saldo y el rastro) y de cableado (`FichaSesionesTest`).
   Suite **97 passed**.
 
+- **Split paciente/institución — D-023:** "quién me debe / quién me paga" partido, **sin entidad
+  `Cargo`** (D-014 queda intacta): el financiador es un atributo, y como una sesión ya recibe varios
+  pagos, el caso "una parte la paga el paciente y otra la institución" ya vive en esa estructura.
+  - Migración aditiva (sin backfill, todo con default/null seguro): `pacientes.copago` (la parte
+    fija que paga el paciente en prepaga, espejo del arancel), `sesiones.copago_snapshot` (esa parte
+    **congelada al realizar**, axioma 5) y `pagos.origen` (`paciente`/`financiador`). Las filas
+    previas caen a un fallback "el paciente paga todo" que preserva exacto el saldo anterior.
+  - `Paciente::montoACargoDelPaciente()` parte el valor según el **pagador** (no la cobertura):
+    particular/IPROSS paga todo, obra social nada, prepaga el copago (acotado al valor).
+    `Sesion::congelarValor()` congela `copago_snapshot` junto al valor; `partePaciente()` /
+    `parteInstitucion()` derivan el corte. `corregirValor` reacomoda el copago; `copago` se **audita**
+    como el arancel (D-013).
+  - `CuentaCorriente` suma `deudaPaciente()` y `pendienteInstitucion()`, con la invariante testeada
+    `deudaPaciente + pendienteInstitucion == saldo`. El tablero abre "me deben" en **pacientes** vs
+    **instituciones** (resuelve el placeholder que esperaba financiadores). La ficha muestra el split
+    en la tarjeta de saldo y el modal de cobro suma "quién paga". El form del paciente suma el copago.
+  - Tests de plata: partición por pagador, congelamiento del copago por modalidad, las dos lecturas
+    de `CuentaCorriente` y su invariante, y el pendiente institucional del tablero. Seeder rearmado
+    con escenarios de las cuatro modalidades. Suite **114 passed**.
+- Decisión D-023 (split con atributos, sin `Cargo`; refina D-014/D-016).
+
 ### Sin construir todavía
 
-- Núcleo financiero institucional — **Capa 1/2** (D-016): entidad `Cargo` con doble cargo de
-  prepaga, `Pago.origen`, saldo partido (deuda del paciente vs pendiente de institución) y circuito
-  de obra social (plazos, facturación, presentación, vencimiento). `ValorSesion` (versionado de
-  aranceles, D-014). Estrategia de cache del saldo, pendiente por obra social en el tablero, y los
-  reportes que faltan (estado de cuenta imprimible por paciente, pacientes desactualizados).
+- **Circuito de facturación de obra social — Capa 2** (D-016/D-023): estados de gestión
+  (`por_facturar → facturado → presentado → cobrado`), fechas, número de factura y vencimiento
+  estimado según el plazo del financiador; qué facturé y qué me falta facturar. `ValorSesion`
+  (versionado de aranceles, D-014). Estrategia de cache del saldo y los reportes que faltan (estado
+  de cuenta imprimible por paciente, pacientes desactualizados).
 - **UI de edición de sesión — Bloque D de D-018:** cablear el motor del Bloque C a la vista —sección
   "Sesiones" en la ficha (fila por sesión con valor/pagado/pendiente/estado + editar estado /
   corregir valor / borrar) y panel de mover-turno en la agenda (que consume

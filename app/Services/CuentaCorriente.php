@@ -37,4 +37,51 @@ class CuentaCorriente
 
         return $debe - $pago;
     }
+
+    /**
+     * Lo que me debe el PROPIO paciente (D-023): Σ de la parte a cargo del paciente de sus
+     * sesiones que generan saldo (copago_snapshot, con fallback al valor total para las filas
+     * previas al split, {@see Sesion::partePaciente()}) − Σ de los pagos con origen 'paciente'.
+     *
+     * Es un corte del {@see saldo()}, no otro cálculo: junto con {@see pendienteInstitucion()}
+     * suman exacto el saldo total (invariante testeada). Positivo = el paciente debe; negativo =
+     * pagó de más y quedó a favor. Pesos enteros (D-007).
+     *
+     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('la deuda del paciente
+     * cuenta solo su parte y sus pagos', 'la deuda y el pendiente suman el saldo total').
+     */
+    public function deudaPaciente(Paciente $paciente): int
+    {
+        $debe = (int) $paciente->sesiones()->generanSaldo()
+            ->selectRaw('COALESCE(SUM(COALESCE(copago_snapshot, valor_snapshot)), 0) as total')
+            ->value('total');
+
+        $pago = (int) $paciente->pagos()->where('origen', 'paciente')->sum('monto');
+
+        return $debe - $pago;
+    }
+
+    /**
+     * Lo que está pendiente de las INSTITUCIONES (D-023): Σ de la parte a cargo de la
+     * institución de las sesiones que generan saldo (`valor − copago`, {@see
+     * Sesion::parteInstitucion()}) − Σ de los pagos con origen 'financiador'. Para un paciente
+     * particular da 0 (nadie institucional debe nada); para prepaga es el resto tras el copago;
+     * para obra social es el valor entero.
+     *
+     * Corte del {@see saldo()} complementario a {@see deudaPaciente()}: los dos suman el saldo
+     * total. Pesos enteros (D-007).
+     *
+     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('el pendiente de institución
+     * cuenta el resto tras el copago', 'la deuda y el pendiente suman el saldo total').
+     */
+    public function pendienteInstitucion(Paciente $paciente): int
+    {
+        $debe = (int) $paciente->sesiones()->generanSaldo()
+            ->selectRaw('COALESCE(SUM(valor_snapshot - COALESCE(copago_snapshot, valor_snapshot)), 0) as total')
+            ->value('total');
+
+        $pago = (int) $paciente->pagos()->where('origen', 'financiador')->sum('monto');
+
+        return $debe - $pago;
+    }
 }

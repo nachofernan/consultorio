@@ -32,30 +32,34 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 - [~] **Financiadores** — *Capa 0 (D-016):* entidad `Financiador` (obra social / prepaga / IPROSS /
       otro) + CRUD Livewire + clasificación del paciente en dos ejes independientes
       (`cobertura_financiador_id` y `pagador_financiador_id`); `tipo_cobertura` pasa a derivarse de
-      la cobertura. No toca la plata. *Falta (Capa 1/2):* plazos y esquemas de pago, entidad `Cargo`
-      con doble cargo de prepaga, `Pago.origen`, saldo partido y circuito de obra social.
+      la cobertura. *Capa 1 — split (D-023):* `copago` del paciente, `copago_snapshot` congelado,
+      `pagos.origen`, y el saldo partido en deuda-del-paciente vs pendiente-de-institución —**sin**
+      entidad `Cargo`, todo derivado—. *Falta (Capa 2):* el circuito de facturación de obra social
+      (plazos, facturación, presentación, vencimiento).
 - [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
       actual" y "último aumento".
 - [x] **Sesiones** — modelo + migración + estado + congelamiento de valor (`valor_snapshot`) al
       pasar a `realizada`/`recuperada`. Regla "genera saldo" centralizada (axioma 6). *Simplificado
       (D-014): sin `Financiador` ni `ValorSesion`; la sesión snapshotea el valor directo, no desde
       una tabla de aranceles.* UI de alta desde la ficha del paciente (`Pacientes\Show`).
-- [ ] **Cargos** — generación desde sesiones (service). Doble cargo de prepaga. *Diferido (D-014):
-      no hay entidad `Cargo` todavía; llega con el primer paciente no-particular.*
+- [x] ~~**Cargos** — entidad separada con doble cargo de prepaga~~ *Descartado (D-023): el doble
+      cobro se resuelve con una sesión que recibe varios pagos (paciente + institución) + `origen`,
+      sin entidad `Cargo`. El split de saldo se deriva de `copago_snapshot`. `ValorSesion`
+      (versionado de aranceles) sigue diferido (D-014).*
 - [x] **Pagos y aplicaciones** — modelo + migración de `Pago` con `sesion_id` nullable.
       *Simplificado (D-014): sin tabla `aplicaciones_pago`; parciales y agrupados se modelan como
       varios registros de `Pago`, no repartiendo uno.* UI de alta desde la ficha del paciente, con
       asociación de anticipos a una sesión existente.
 - [x] **Cuenta corriente** — cálculo (`App\Services\CuentaCorriente`, D-014) + UI: saldo visible en
-      el listado de pacientes y en la ficha (con detalle de sesiones/pagos). Falta la estrategia de
-      cache (decisión abierta) y el tablero agregado (ver "Tablero y reportes", que mira todos los
-      pacientes a la vez en vez de uno).
+      el listado de pacientes y en la ficha (con detalle de sesiones/pagos). *Split (D-023):*
+      `deudaPaciente()` + `pendienteInstitucion()`, con la invariante `deuda + pendiente == saldo`,
+      visibles en la ficha y el tablero. Falta la estrategia de cache (decisión abierta).
 - [ ] **Circuito de obra social** — estados de gestión, fechas, vencimiento estimado.
 - [~] **Tablero y reportes** — *parcial (D-015):* tablero de cobros (`App\Services\Tablero` +
       `App\Livewire\Tablero`, reemplaza el dashboard) con cobrado/facturado del mes, me deben, a
-      favor y lista de deudores. Los totales se derivan de `CuentaCorriente::saldo()` (axioma 2).
-      Falta: pendiente por obra social (llega con financiadores), estado de cuenta imprimible por
-      paciente y "pacientes desactualizados".
+      favor y lista de deudores. Los totales se derivan de `CuentaCorriente` (axioma 2). *Split
+      (D-023):* "me deben" abierto en pacientes vs **pendiente de instituciones**. Falta: estado de
+      cuenta imprimible por paciente y "pacientes desactualizados".
 - [ ] **Importador de Excel/CSV** — onboarding desde planilla.
 
 ## Fase 2 — Agenda

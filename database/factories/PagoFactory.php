@@ -26,10 +26,19 @@ class PagoFactory extends Factory
             'profesional_id' => Profesional::factory(),
             'paciente_id' => Paciente::factory(),
             'sesion_id' => null,
+            'origen' => 'paciente',
             'monto' => fake()->numberBetween(10, 50) * 1000,
             'fecha' => fake()->dateTimeBetween('-1 month', 'now')->format('Y-m-d'),
             'medio_pago' => fake()->randomElement(['transferencia', 'efectivo']),
             'observaciones' => null,
         ];
+    }
+
+    /**
+     * Un pago que vino de una institucion (obra social / prepaga), no del paciente (D-023).
+     */
+    public function deInstitucion(): static
+    {
+        return $this->state(fn () => ['origen' => 'financiador']);
     }
 }

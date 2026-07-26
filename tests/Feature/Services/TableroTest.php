@@ -164,6 +164,23 @@ it('los deudores salen ordenados de mayor a menor', function () {
         ->and($deudores->pluck('saldo')->all())->toBe([20000, 12000, 5000]);
 });
 
+it('el pendiente de instituciones suma la parte institucional de las sesiones', function () {
+    $paciente = Paciente::factory()->create();
+    // Sesión con split (D-023): copago 3000 del paciente, 7000 pendiente de la institución.
+    Sesion::factory()->conEstado('realizada', 10000)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+        'copago_snapshot' => 3000,
+        'fecha_hora' => Carbon::create(2026, 7, 10, 12),
+    ]);
+
+    $panorama = $this->tablero->panorama($this->mes);
+
+    // "Me deben los pacientes" cuenta solo el copago; el resto va al pendiente institucional.
+    expect($panorama['deudaTotal'])->toBe(3000)
+        ->and($panorama['pendienteInstituciones'])->toBe(7000);
+});
+
 it('el panorama no cuenta pacientes de otro profesional', function () {
     // Profesional propio, con un deudor de 10000.
     $profesional = Profesional::factory()->create();

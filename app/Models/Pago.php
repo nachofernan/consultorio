@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToProfesional;
+use App\Services\CuentaCorriente;
 use Database\Factories\PagoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +29,16 @@ class Pago extends Model
     use HasFactory;
 
     /**
+     * De donde vino la plata (D-023): la paga el propio paciente o una institucion
+     * (obra social / prepaga). Sirve para partir lo cobrado entre pacientes e
+     * instituciones ({@see CuentaCorriente::pendienteInstitucion()}).
+     * Fuente unica: la usan la validacion del borde y el default de la factory.
+     *
+     * @var list<string>
+     */
+    public const ORIGENES = ['paciente', 'financiador'];
+
+    /**
      * @var string
      */
     protected $table = 'pagos';
@@ -41,6 +52,7 @@ class Pago extends Model
         'profesional_id',
         'paciente_id',
         'sesion_id',
+        'origen',
         'monto',
         'fecha',
         'medio_pago',

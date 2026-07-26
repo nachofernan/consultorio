@@ -19,8 +19,9 @@ use Illuminate\Support\Collection;
  * Así el total del tablero no puede divergir del saldo que muestra la ficha: los dos
  * salen del mismo cálculo.
  *
- * "Pendiente de obras sociales" queda deliberadamente afuera: no existe hasta que
- * haya financiadores (Fase 1, D-014). Meter un cero fijo mentiría.
+ * "Me deben" se abre en dos (D-023): lo que deben los propios pacientes y lo pendiente de
+ * sus instituciones, derivado de {@see CuentaCorriente::deudaPaciente()} y
+ * {@see CuentaCorriente::pendienteInstitucion()}.
  */
 class Tablero
 {
@@ -65,23 +66,25 @@ class Tablero
 
     /**
      * El panorama financiero del mes en una sola pasada: los dos flujos del mes
-     * (cobrado/facturado), los dos acumulados de cuenta corriente (lo que le deben y
-     * lo que tiene a favor) y la lista de deudores ordenada de mayor a menor.
+     * (cobrado/facturado), los acumulados de cuenta corriente (lo que le deben los
+     * pacientes, lo pendiente de las instituciones y lo que tienen a favor) y la lista
+     * de deudores ordenada de mayor a menor.
      *
-     * Todo lo que es cuenta corriente se deriva del saldo por paciente de
-     * {@see CuentaCorriente::saldo()}: los totales son la suma de esos saldos, no un
-     * cálculo paralelo (axioma 2). Un saldo a favor (negativo) NO descuenta de la
-     * deuda ajena —son dos números distintos: lo que me deben y lo que ya cobré de
-     * más—, por eso se separan.
+     * Todo lo que es cuenta corriente se deriva del split por paciente de
+     * {@see CuentaCorriente::deudaPaciente()} y {@see CuentaCorriente::pendienteInstitucion()}
+     * (D-023): no un cálculo paralelo (axioma 2). "Me deben" son los pacientes; lo pendiente
+     * de las instituciones se cuenta aparte —son plata que espera de distinto lado—. Un saldo
+     * a favor (el paciente pagó de más) NO descuenta de la deuda ajena: se separa.
      *
      * No se cachea: con ~32 pacientes el recálculo on-the-fly sobra y la estrategia
-     * de cache sigue abierta (README §15), igual que en CuentaCorriente::saldo(). Si
-     * algún día se cachea, este es el punto que consume el cache, no otro cálculo.
+     * de cache sigue abierta (README §15). Si algún día se cachea, este es el punto que
+     * consume el cache, no otro cálculo.
      *
      * Cubierto por: 'me deben suma solo los saldos deudores', 'a favor suma los
      * saldos negativos', 'un saldo a favor no descuenta de la deuda total', 'los
-     * deudores salen ordenados de mayor a menor' y 'el panorama no cuenta pacientes
-     * de otro profesional' (tests/Feature/Services/TableroTest.php).
+     * deudores salen ordenados de mayor a menor', 'el pendiente de instituciones suma la
+     * parte institucional' y 'el panorama no cuenta pacientes de otro profesional'
+     * (tests/Feature/Services/TableroTest.php).
      *
      * @return array{
      *     mes: CarbonInterface,
@@ -89,26 +92,36 @@ class Tablero
      *     facturadoMes: int,
      *     deudaTotal: int,
      *     aFavorTotal: int,
+     *     pendienteInstituciones: int,
      *     deudores: Collection<int, array{paciente: Paciente, saldo: int}>,
      * }
      */
     public function panorama(CarbonInterface $mes): array
     {
-        $saldos = Paciente::query()->get()->map(fn (Paciente $paciente): array => [
+        $filas = Paciente::query()->get()->map(fn (Paciente $paciente): array => [
             'paciente' => $paciente,
-            'saldo' => $this->cuentaCorriente->saldo($paciente),
+            'deudaPaciente' => $this->cuentaCorriente->deudaPaciente($paciente),
+            'pendienteInstitucion' => $this->cuentaCorriente->pendienteInstitucion($paciente),
         ]);
 
-        $deudores = $saldos
-            ->filter(fn (array $fila): bool => $fila['saldo'] > 0)
-            ->sortByDesc('saldo')
+        $deudores = $filas
+            ->filter(fn (array $fila): bool => $fila['deudaPaciente'] > 0)
+            ->sortByDesc('deudaPaciente')
+            ->map(fn (array $fila): array => [
+                'paciente' => $fila['paciente'],
+                'saldo' => $fila['deudaPaciente'],
+            ])
             ->values();
 
         $deudaTotal = (int) $deudores->sum('saldo');
 
-        $aFavorTotal = (int) $saldos
-            ->filter(fn (array $fila): bool => $fila['saldo'] < 0)
-            ->sum(fn (array $fila): int => abs($fila['saldo']));
+        $aFavorTotal = (int) $filas
+            ->filter(fn (array $fila): bool => $fila['deudaPaciente'] < 0)
+            ->sum(fn (array $fila): int => abs($fila['deudaPaciente']));
+
+        $pendienteInstituciones = (int) $filas
+            ->filter(fn (array $fila): bool => $fila['pendienteInstitucion'] > 0)
+            ->sum('pendienteInstitucion');
 
         return [
             'mes' => $mes,
@@ -116,6 +129,7 @@ class Tablero
             'facturadoMes' => $this->facturadoEnMes($mes),
             'deudaTotal' => $deudaTotal,
             'aFavorTotal' => $aFavorTotal,
+            'pendienteInstituciones' => $pendienteInstituciones,
             'deudores' => $deudores,
         ];
     }

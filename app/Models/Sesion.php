@@ -80,6 +80,7 @@ class Sesion extends Model
         'estado',
         'repone_sesion_id',
         'valor_snapshot',
+        'copago_snapshot',
         'observaciones',
     ];
 
@@ -94,6 +95,7 @@ class Sesion extends Model
             'fecha_hora' => 'datetime',
             'duracion_minutos' => 'integer',
             'valor_snapshot' => 'integer',
+            'copago_snapshot' => 'integer',
         ];
     }
 
@@ -127,14 +129,54 @@ class Sesion extends Model
      * cambia es su dureza, y la dureza la da el estado— y no suma al saldo porque
      * {@see generaSaldo()} lo excluye.
      *
+     * Congela ADEMAS la parte a cargo del paciente en copago_snapshot (D-023): el split entre
+     * el paciente y su institución se fija con el mismo valor que se congela, para que un
+     * cambio posterior de pagador/copago no reescriba el pasado (axioma 5). La parte sale de
+     * {@see Paciente::montoACargoDelPaciente()} —particular paga todo, obra social nada,
+     * prepaga el copago—; la de la institución se deriva ({@see parteInstitucion()}).
+     *
      * Cubierto por: 'congelarValor usa el valor explicito cuando viene' y 'congelarValor
      * cae al valorVigente del paciente cuando no viene valor' (tests/Feature/Models/SesionTest.php).
      */
     public function congelarValor(?int $explicito = null): static
     {
         $this->valor_snapshot = $explicito ?? $this->paciente->valorVigente();
+        $this->copago_snapshot = $this->valor_snapshot === null
+            ? null
+            : $this->paciente->montoACargoDelPaciente($this->valor_snapshot);
 
         return $this;
+    }
+
+    /**
+     * La parte de esta sesión a cargo del PACIENTE (D-023), congelada en copago_snapshot al
+     * realizarla. Fallback "paga todo" (`copago_snapshot ?? valor_snapshot`) para las filas
+     * anteriores al split: preserva exacto el saldo que se mostraba antes de D-023. Null solo
+     * si la sesión todavía no tiene valor. Presentación/plata: la consume el split de
+     * {@see CuentaCorriente::deudaPaciente()} y la ficha.
+     */
+    public function partePaciente(): ?int
+    {
+        if ($this->valor_snapshot === null) {
+            return null;
+        }
+
+        return $this->copago_snapshot ?? $this->valor_snapshot;
+    }
+
+    /**
+     * La parte de esta sesión a cargo de la INSTITUCIÓN (D-023): el resto tras la parte del
+     * paciente. `valor − copago` para prepaga, todo el valor para obra social, 0 para
+     * particular. Con el fallback "paga todo" da 0, como antes del split. La consume
+     * {@see CuentaCorriente::pendienteInstitucion()} y la ficha.
+     */
+    public function parteInstitucion(): int
+    {
+        if ($this->valor_snapshot === null) {
+            return 0;
+        }
+
+        return $this->valor_snapshot - ($this->copago_snapshot ?? $this->valor_snapshot);
     }
 
     /**

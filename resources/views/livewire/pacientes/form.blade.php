@@ -128,6 +128,17 @@
                 </div>
 
                 <div>
+                    <label for="copago" class="mb-1 block text-sm font-medium text-gray-700">Copago <span class="text-gray-400">(prepaga)</span></label>
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-gray-400">$</span>
+                        <input type="number" id="copago" wire:model="copago" min="0" step="1000" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 py-2 pl-7 pr-3 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                    </div>
+                    <p class="mt-1 text-xs text-gray-400">La parte que paga el paciente; el resto lo paga la prepaga. Se usa solo si el pagador es una prepaga.</p>
+                    @error('copago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+
+                <div>
                     <label for="fecha_alta" class="mb-1 block text-sm font-medium text-gray-700">Fecha de alta <span class="text-gray-400">(opcional)</span></label>
                     <input type="date" id="fecha_alta" wire:model="fecha_alta"
                         class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">

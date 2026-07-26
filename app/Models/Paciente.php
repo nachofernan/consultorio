@@ -55,6 +55,7 @@ class Paciente extends Model
         'forma_pago',
         'duracion_sesion_min',
         'arancel',
+        'copago',
         'solicita_factura',
         'observaciones',
         'fecha_alta',
@@ -71,6 +72,7 @@ class Paciente extends Model
             'solicita_factura' => 'boolean',
             'duracion_sesion_min' => 'integer',
             'arancel' => 'integer',
+            'copago' => 'integer',
             'fecha_alta' => 'date',
         ];
     }
@@ -124,6 +126,34 @@ class Paciente extends Model
     public function valorVigente(): ?int
     {
         return $this->arancel;
+    }
+
+    /**
+     * De un valor de sesión, cuánto le toca pagar AL PACIENTE (D-023). Es la regla que
+     * parte la plata entre el paciente y su institución, y sigue al **pagador** —quién le
+     * paga habitualmente (D-016)—, no a la cobertura: un paciente con obra social pero que
+     * paga particular debe todo él. Se congela por sesión al realizarla ({@see
+     * Sesion::congelarValor()}); la parte de la institución se deriva: `valor − esto`.
+     *
+     * - Sin pagador (particular) → paga todo el paciente. Camino rápido: no toca la relación.
+     * - Pagador prepaga → el copago (acotado a no superar el valor); el resto lo paga la prepaga.
+     * - Pagador IPROSS → paga la familia (README §3), o sea todo el paciente (con vencimiento).
+     * - Pagador obra social / otro → 0: paga la institución.
+     *
+     * Cubierto por: tests de PacienteTest ('montoACargoDelPaciente parte el valor según el
+     * pagador').
+     */
+    public function montoACargoDelPaciente(int $valorSesion): int
+    {
+        if ($this->pagador_financiador_id === null) {
+            return $valorSesion;
+        }
+
+        return match ($this->pagadorFinanciador->tipo) {
+            'prepaga' => min($this->copago ?? $valorSesion, $valorSesion),
+            'ipross' => $valorSesion,
+            default => 0,
+        };
     }
 
     /**

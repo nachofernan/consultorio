@@ -70,6 +70,9 @@ class Show extends Component
 
     public string $medio_pago = 'efectivo';
 
+    /** De donde vino la plata (D-023): 'paciente' o 'financiador'. Parte lo cobrado. */
+    public string $origen_pago = 'paciente';
+
     public string $observaciones_pago = '';
 
     // --- Asociar anticipo existente a una sesion (por fila de la tabla de pagos) ---
@@ -502,9 +505,25 @@ class Show extends Component
         $this->pagoSesionId = $sesion->id;
         $this->monto_pago = (string) $this->pendienteDeSesion($sesion);
         $this->fecha_pago = now()->format('Y-m-d');
+        $this->origen_pago = $this->origenSugerido();
         $this->observaciones_pago = '';
         $this->resetValidation();
         $this->mostrarPago = true;
+    }
+
+    /**
+     * Quién paga por defecto según el pagador habitual del paciente (D-023): una obra
+     * social (u "otro") cobra la institución; en prepaga arranca en 'paciente' porque lo
+     * primero que se cobra es el copago; particular siempre el paciente. Es solo el
+     * default del select —el usuario lo cambia si en esta ocasión pagó el otro lado—.
+     */
+    protected function origenSugerido(): string
+    {
+        $pagador = $this->paciente->pagadorFinanciador;
+
+        return $pagador !== null && in_array($pagador->tipo, ['obra_social', 'otro'], true)
+            ? 'financiador'
+            : 'paciente';
     }
 
     /**
@@ -517,6 +536,7 @@ class Show extends Component
         $this->pagoSesionId = null;
         $this->monto_pago = '';
         $this->fecha_pago = now()->format('Y-m-d');
+        $this->origen_pago = $this->origenSugerido();
         $this->observaciones_pago = '';
         $this->resetValidation();
         $this->mostrarPago = true;
@@ -538,6 +558,7 @@ class Show extends Component
             'monto_pago' => ['required', 'integer', 'min:1'],
             'fecha_pago' => ['required', 'date'],
             'medio_pago' => ['required', 'in:efectivo,transferencia'],
+            'origen_pago' => ['required', 'in:paciente,financiador'],
             'observaciones_pago' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -554,6 +575,7 @@ class Show extends Component
             'monto_pago' => 'monto',
             'fecha_pago' => 'fecha',
             'medio_pago' => 'medio de pago',
+            'origen_pago' => 'origen',
             'observaciones_pago' => 'observaciones',
         ]);
 
@@ -563,6 +585,7 @@ class Show extends Component
 
         $this->paciente->pagos()->create([
             'sesion_id' => $sesionId,
+            'origen' => $datos['origen_pago'],
             'monto' => $datos['monto_pago'],
             'fecha' => $datos['fecha_pago'],
             'medio_pago' => $datos['medio_pago'],
@@ -705,7 +728,12 @@ class Show extends Component
 
     public function render()
     {
-        $saldo = app(CuentaCorriente::class)->saldo($this->paciente);
+        $cuenta = app(CuentaCorriente::class);
+        $saldo = $cuenta->saldo($this->paciente);
+        // El split del saldo (D-023): cuánto de esa deuda es del propio paciente y cuánto
+        // está pendiente de sus instituciones. Los dos suman el saldo total.
+        $deudaPaciente = $cuenta->deudaPaciente($this->paciente);
+        $pendienteInstitucion = $cuenta->pendienteInstitucion($this->paciente);
 
         $sesiones = $this->paciente->sesiones()->with('pagos')->get();
 
@@ -745,6 +773,8 @@ class Show extends Component
         return view('livewire.pacientes.show', [
             'paciente' => $this->paciente,
             'saldo' => $saldo,
+            'deudaPaciente' => $deudaPaciente,
+            'pendienteInstitucion' => $pendienteInstitucion,
             'ultimaSesion' => $sesionesConSaldo->sortByDesc('fecha_hora')->first(),
             'frecuenciaObservada' => $this->frecuenciaObservada($sesionesConSaldo),
             'aumentos6Meses' => $this->aumentos6Meses($sesionesConSaldo),

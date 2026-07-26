@@ -107,3 +107,71 @@ it('permite cobertura y pagador distintos (ejes independientes)', function () {
         ->and($paciente->coberturaFinanciador->id)->toBe($ipross->id)
         ->and($paciente->pagadorFinanciador->id)->toBe($prepaga->id);
 });
+
+/*
+|--------------------------------------------------------------------------
+| Split paciente/institución (D-023): montoACargoDelPaciente
+|--------------------------------------------------------------------------
+|
+| De un valor de sesión, cuánto le toca AL PACIENTE. Sigue al pagador (no a la
+| cobertura): particular/ipross paga todo, obra social nada, prepaga el copago.
+| Es la regla que se congela por sesión y de la que se deriva el split.
+|
+*/
+
+it('montoACargoDelPaciente: un particular paga todo el valor', function () {
+    $paciente = Paciente::factory()->create(['pagador_financiador_id' => null]);
+
+    expect($paciente->montoACargoDelPaciente(10000))->toBe(10000);
+});
+
+it('montoACargoDelPaciente: con pagador prepaga paga solo el copago', function () {
+    $profesional = Profesional::factory()->create();
+    $prepaga = Financiador::factory()->for($profesional)->create(['tipo' => 'prepaga']);
+    $paciente = Paciente::factory()->for($profesional)->create([
+        'pagador_financiador_id' => $prepaga->id,
+        'copago' => 3000,
+    ]);
+
+    expect($paciente->montoACargoDelPaciente(10000))->toBe(3000);
+});
+
+it('montoACargoDelPaciente: el copago nunca supera el valor de la sesión', function () {
+    $profesional = Profesional::factory()->create();
+    $prepaga = Financiador::factory()->for($profesional)->create(['tipo' => 'prepaga']);
+    $paciente = Paciente::factory()->for($profesional)->create([
+        'pagador_financiador_id' => $prepaga->id,
+        'copago' => 12000,
+    ]);
+
+    // Un override por debajo del copago: la parte del paciente se acota al valor
+    // (la institución no puede quedar debiendo negativo).
+    expect($paciente->montoACargoDelPaciente(10000))->toBe(10000);
+});
+
+it('montoACargoDelPaciente: un prepaga sin copago cargado, el paciente paga todo', function () {
+    $profesional = Profesional::factory()->create();
+    $prepaga = Financiador::factory()->for($profesional)->create(['tipo' => 'prepaga']);
+    $paciente = Paciente::factory()->for($profesional)->create([
+        'pagador_financiador_id' => $prepaga->id,
+        'copago' => null,
+    ]);
+
+    expect($paciente->montoACargoDelPaciente(10000))->toBe(10000);
+});
+
+it('montoACargoDelPaciente: con pagador obra social el paciente no paga nada', function () {
+    $profesional = Profesional::factory()->create();
+    $os = Financiador::factory()->for($profesional)->create(['tipo' => 'obra_social']);
+    $paciente = Paciente::factory()->for($profesional)->create(['pagador_financiador_id' => $os->id]);
+
+    expect($paciente->montoACargoDelPaciente(10000))->toBe(0);
+});
+
+it('montoACargoDelPaciente: con pagador IPROSS paga la familia, o sea todo', function () {
+    $profesional = Profesional::factory()->create();
+    $ipross = Financiador::factory()->for($profesional)->create(['tipo' => 'ipross']);
+    $paciente = Paciente::factory()->for($profesional)->create(['pagador_financiador_id' => $ipross->id]);
+
+    expect($paciente->montoACargoDelPaciente(10000))->toBe(10000);
+});

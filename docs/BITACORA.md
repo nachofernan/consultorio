@@ -5,6 +5,57 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-25 — Sesión 10: Split paciente/institución sin `Cargo` (D-023)
+
+**Qué se hizo:**
+
+- Partió de partir la vista gigante de la ficha (`Pacientes\Show`, 596 líneas) en **seis parciales**
+  Blade dentro de `livewire/pacientes/show/` (header, kpis, sesiones, pagos, modal-sesion,
+  modal-pago), dejando el `show.blade.php` como índice corto. Se descartó a propósito partirla en
+  **componentes Livewire hijos**: esta pantalla es la más acoplada alrededor de la plata (cobrar
+  mueve saldo + pendiente + pagado + anticipos a la vez), y componentes separados obligarían a un
+  baile de eventos que es superficie nueva para desincronizar el saldo (axioma 1). El estado sigue
+  en un solo componente. Pendiente heredado de D-021/D-022 (extraer la tabla a su componente)
+  queda **revisado**: la conclusión ahora es parciales, no componente.
+- Se conversó (modo mentor) el arranque de la plata institucional. La primera propuesta —resucitar
+  el modelo completo del README §8 (`Cargo`, `aplicaciones_pago`, doble cargo)— se **frenó por
+  pushback del usuario**: una sesión ya recibe varios pagos (D-014/D-022), así que "una parte la
+  paga el paciente y otra la institución" ya vive en esa estructura. El financiador es un
+  **atributo**, no una máquina contable. Se cerró **D-023**.
+- Se construyó el split de punta a punta (senior, con tests; luego UI):
+  - **Migración aditiva** sin backfill: `pacientes.copago`, `sesiones.copago_snapshot`,
+    `pagos.origen`. Las filas viejas caen a un fallback "el paciente paga todo" que preserva exacto
+    el saldo anterior (cero riesgo sobre lo existente).
+  - **Regla de partición** `Paciente::montoACargoDelPaciente()` que sigue al **pagador** (no la
+    cobertura): particular/IPROSS todo, obra social nada, prepaga el copago (acotado al valor).
+    `Sesion::congelarValor()` congela `copago_snapshot` junto al valor (axioma 5); `partePaciente()`
+    / `parteInstitucion()` derivan el corte. `corregirValor` reacomoda el copago; `copago` auditado
+    como el arancel.
+  - **`CuentaCorriente`** con `deudaPaciente()` + `pendienteInstitucion()`, invariante testeada
+    `deuda + pendiente == saldo`. El `saldo()` total no cambia.
+  - **UI:** la ficha abre el split en la tarjeta de saldo; el modal de cobro suma "quién paga"
+    (solo si el paciente tiene pagador institucional); el form del paciente suma el copago; el
+    **tablero** parte "me deben" en pacientes vs **pendiente de instituciones** (resuelve el
+    placeholder viejo).
+- Se rearmó el **seeder** con escenarios explícitos de las cuatro modalidades (particular deudor /
+  al día / a favor, prepaga con copago, obra social, IPROSS, Marta con cobertura≠pagador) + cola de
+  particulares al azar. Verificado con `migrate:fresh --seed`: 13 pacientes, 33 sesiones, 13 pagos,
+  y el split correcto por paciente (Diego prepaga: paciente $0 / prepaga $28.000; Elena OS: todo
+  institución $50.000).
+
+**Estado en que quedó:**
+
+- D-023 completa de punta a punta. Suite **114 passed** (257 assertions), Pint limpio, vistas
+  compilan. Falta la **verificación visual del usuario** (ficha de un prepaga/OS, tablero, form).
+
+**Qué sigue (próxima sesión):**
+
+- El **paquete de fixes visuales/usabilidad** que el usuario tiene juntado (conversación aparte).
+- El otro bloque de fondo: el **circuito de facturación de obra social** (Capa 2: qué facturé, qué
+  me falta, vencimientos), que es el complemento natural del split.
+
+---
+
 ## 2026-07-24 — Sesión 9: Corregir el pago mal cargado (D-022)
 
 **Qué se hizo:**

@@ -19,7 +19,7 @@
         </div>
 
         <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Me deben</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Me deben los pacientes</div>
             @if ($deudaTotal > 0)
                 <div class="mt-1 text-2xl font-semibold text-red-600">${{ number_format($deudaTotal, 0, ',', '.') }}</div>
                 <p class="mt-1 text-xs text-gray-400">{{ $deudores->count() }} {{ $deudores->count() === 1 ? 'paciente' : 'pacientes' }}</p>
@@ -27,16 +27,19 @@
                 <div class="mt-1 text-2xl font-semibold text-gray-500">Al día</div>
                 <p class="mt-1 text-xs text-gray-400">Nadie debe</p>
             @endif
+            @if ($aFavorTotal > 0)
+                <p class="mt-1 text-xs text-blue-600">${{ number_format($aFavorTotal, 0, ',', '.') }} a favor (anticipos)</p>
+            @endif
         </div>
 
         <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">A favor de pacientes</div>
-            @if ($aFavorTotal > 0)
-                <div class="mt-1 text-2xl font-semibold text-blue-600">${{ number_format($aFavorTotal, 0, ',', '.') }}</div>
-                <p class="mt-1 text-xs text-gray-400">Anticipos sin consumir</p>
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Pendiente de instituciones</div>
+            @if ($pendienteInstituciones > 0)
+                <div class="mt-1 text-2xl font-semibold text-amber-600">${{ number_format($pendienteInstituciones, 0, ',', '.') }}</div>
+                <p class="mt-1 text-xs text-gray-400">Obras sociales y prepagas</p>
             @else
                 <div class="mt-1 text-2xl font-semibold text-gray-500">—</div>
-                <p class="mt-1 text-xs text-gray-400">Sin anticipos</p>
+                <p class="mt-1 text-xs text-gray-400">Nada pendiente de OS/prepaga</p>
             @endif
         </div>
     </div>
@@ -76,7 +79,4 @@
         </div>
     </div>
 
-    <p class="text-xs text-gray-400">
-        Lo pendiente de obras sociales aparece acá cuando cargues el primer paciente con financiador.
-    </p>
 </div>
