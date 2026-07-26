@@ -22,7 +22,6 @@
                     <th class="px-4 py-3">Monto</th>
                     <th class="px-4 py-3">Medio</th>
                     <th class="px-4 py-3">Asociar a sesión</th>
-                    <th class="px-4 py-3">Observaciones</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
@@ -45,11 +44,10 @@
                             </div>
                             @error('sesionParaAnticipo.'.$p->id) <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </td>
-                        <td class="px-4 py-3 text-gray-500">{{ $p->observaciones ?: '—' }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="px-4 py-8 text-center text-gray-500">Sin pagos sin asociar.</td>
+                        <td colspan="4" class="px-4 py-8 text-center text-gray-500">Sin pagos sin asociar.</td>
                     </tr>
                 @endforelse
             </tbody>

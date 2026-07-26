@@ -637,6 +637,34 @@ estado.
 
 ---
 
+## D-024 · 2026-07-26 · El origen de un pago es una guía del corte, no una jaula
+
+- **Contexto:** apareció un paciente con obra social de **cobertura** pero **pagador** particular
+  (D-016: dos ejes independientes). El modal de pago sólo mostraba "Quién paga" cuando había un
+  *pagador* institucional, así que quedaba encajonado en "el paciente" y no se podía registrar que
+  la OS cubriera sesiones sueltas —un caso real: la obra social habilita 3 sesiones, el resto lo
+  paga él—. La versión "prolija" era modelar el pagador esperado **por sesión** para que el corte
+  `deudaPaciente`/`pendienteInstitucion` cerrara perfecto; se descartó por rígida y cara.
+- **Decisión:** `pagos.origen` es una **guía del corte**, no una restricción. La verdad dura es el
+  **saldo total** (axioma 1), que suma todos los pagos sin importar el origen y siempre queda
+  exacto. Sobre eso:
+  - El select "Quién paga" aparece si el paciente tiene **pagador o cobertura** institucional
+    —aunque pague particular—, y nombra al pagador si existe, si no a la cobertura.
+  - La **corrección** de un pago ({@see ActualizarPagoAction::corregir()}) ahora también mueve el
+    `origen`: se puede repartir de nuevo entre el paciente y su institución. **No se audita** —va al
+    balde de datos de recibo (fecha/medio/observaciones), no al de `monto`—: no toca el saldo total,
+    sólo el corte.
+- **Consecuencia:** el corte `deudaPaciente`/`pendienteInstitucion` puede quedar "raro" para estos
+  casos ad-hoc (el split de la sesión sigue congelado desde el pagador, D-023), y se acepta: los KPI
+  de hoy son provisionales y se ajustarán a lo que **realmente** deban mostrar. Lo sagrado es el
+  total, no el corte. No se toca `CuentaCorriente::saldo()` ni el congelamiento.
+- **Descartado:** modelar el pagador esperado por sesión (un toggle "la cubre la OS" que congelara
+  `copago_snapshot` a 0 por sesión) —correcto pero rígido y desproporcionado para el dolor real—;
+  auditar el cambio de origen —no es una decisión de plata, no mueve el total—.
+- **Estado:** vigente. Refina D-023 (qué significa `origen` y que la corrección lo mueve).
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

@@ -33,10 +33,13 @@ class Show extends Component
 {
     public Paciente $paciente;
 
-    // --- Modal de sesion (alta y edicion completa) ---
+    // --- Modal de sesion (detalle, alta y edicion completa) ---
     public bool $mostrarSesion = false;
 
-    /** Null = alta. Con id = edicion de esa sesion. */
+    /** Modo del modal: false = ver (detalle en solo lectura), true = editar (inputs). El alta arranca en true. */
+    public bool $sesionModalEdit = false;
+
+    /** Null = alta. Con id = detalle/edicion de esa sesion. */
     public ?int $sesionModalId = null;
 
     public string $fecha_hora_sesion = '';
@@ -78,20 +81,12 @@ class Show extends Component
     // --- Asociar anticipo existente a una sesion (por fila de la tabla de pagos) ---
     public array $sesionParaAnticipo = [];
 
-    // --- Sub-row de pagos de una sesion (chevron -> lista editable inline, D-022) ---
+    // --- Sub-row de pagos de una sesion (chevron -> lista, D-022) ---
     /** Id de la sesion cuyo sub-row de pagos esta desplegado; null = ninguno. */
     public ?int $sesionPagosAbierta = null;
 
-    /** Id del pago que se esta editando inline dentro del sub-row; null = ninguno. */
-    public ?int $pagoEditando = null;
-
-    public string $monto_pago_edit = '';
-
-    public string $fecha_pago_edit = '';
-
-    public string $medio_pago_edit = 'efectivo';
-
-    public string $observaciones_pago_edit = '';
+    /** Id del pago que se esta corrigiendo en el modal de pago; null = alta de pago. */
+    public ?int $pagoEditandoId = null;
 
     /**
      * Orden de la tabla de sesiones. Vive en la URL a proposito: es estado de la vista, no
@@ -309,19 +304,48 @@ class Show extends Component
             : '';
         $this->observaciones_sesion = '';
         $this->resetValidation();
+        $this->sesionModalEdit = true;
         $this->mostrarSesion = true;
     }
 
     /**
-     * Abre el modal cargado con la sesion elegida. El valor se prefillea con el previsto
-     * ({@see Sesion::valorPrevisto()}), no con valor_snapshot: en un turno que todavia no
-     * congelo, el numero que el usuario ve en pantalla es el arancel derivado, y es desde
-     * ese numero desde donde quiere corregir (D-019).
+     * Abre el modal en modo DETALLE (solo lectura): el "Ver más" de la fila. Muestra la sesion
+     * entera y sus pagos sin tocar nada; el boton "Editar" de adentro pasa a inputs sin recargar
+     * ({@see pasarAEdicionSesion()}). Precarga igual los campos del form para que ese salto no
+     * dispare una query nueva. Se resuelve por la relacion del paciente: un id ajeno no resuelve.
+     */
+    public function abrirDetalleSesion(int $sesionId): void
+    {
+        $this->cargarSesionEnModal($this->paciente->sesiones()->findOrFail($sesionId));
+        $this->sesionModalEdit = false;
+        $this->mostrarSesion = true;
+    }
+
+    /**
+     * Abre el modal directo en modo EDICION de la sesion elegida (inputs). El valor se prefillea
+     * con el previsto ({@see Sesion::valorPrevisto()}), no con valor_snapshot: en un turno que
+     * todavia no congelo, el numero que el usuario ve en pantalla es el arancel derivado, y es
+     * desde ese numero desde donde quiere corregir (D-019).
      */
     public function abrirEdicionSesion(int $sesionId): void
     {
-        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
+        $this->cargarSesionEnModal($this->paciente->sesiones()->findOrFail($sesionId));
+        $this->sesionModalEdit = true;
+        $this->mostrarSesion = true;
+    }
 
+    /** Pasa el modal de detalle a edicion sin cerrarlo: los <p> se vuelven <input> (D-021). */
+    public function pasarAEdicionSesion(): void
+    {
+        $this->sesionModalEdit = true;
+    }
+
+    /**
+     * Carga una sesion en las propiedades del modal (form de edicion). Comun al detalle y a la
+     * edicion directa: los dos parten de los mismos datos, solo cambia con que modo se abre.
+     */
+    protected function cargarSesionEnModal(Sesion $sesion): void
+    {
         $this->sesionModalId = $sesion->id;
         $this->fecha_hora_sesion = $sesion->fecha_hora->format('Y-m-d\TH:i');
         $this->estado_sesion = $sesion->estado;
@@ -329,12 +353,12 @@ class Show extends Component
         $this->valor_sesion = $sesion->valorPrevisto() !== null ? (string) $sesion->valorPrevisto() : '';
         $this->observaciones_sesion = $sesion->observaciones ?? '';
         $this->resetValidation();
-        $this->mostrarSesion = true;
     }
 
     public function cerrarSesion(): void
     {
         $this->mostrarSesion = false;
+        $this->sesionModalEdit = false;
         $this->sesionModalId = null;
         $this->resetValidation();
     }
@@ -502,6 +526,7 @@ class Show extends Component
     {
         $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
 
+        $this->pagoEditandoId = null;
         $this->pagoSesionId = $sesion->id;
         $this->monto_pago = (string) $this->pendienteDeSesion($sesion);
         $this->fecha_pago = now()->format('Y-m-d');
@@ -533,6 +558,7 @@ class Show extends Component
      */
     public function abrirAnticipo(): void
     {
+        $this->pagoEditandoId = null;
         $this->pagoSesionId = null;
         $this->monto_pago = '';
         $this->fecha_pago = now()->format('Y-m-d');
@@ -546,6 +572,7 @@ class Show extends Component
     {
         $this->mostrarPago = false;
         $this->pagoSesionId = null;
+        $this->pagoEditandoId = null;
         $this->resetValidation();
     }
 
@@ -564,12 +591,14 @@ class Show extends Component
     }
 
     /**
-     * Registra el pago del modal. pagoSesionId null = anticipo (D-014): no se asume que todo
-     * pago se imputa a una sesion. La sesion, cuando viene, se busca por la relacion del
-     * paciente, asi que no puede imputarse a la sesion de otro (ni de otro tenant, via el
-     * global scope de Sesion).
+     * Guarda el modal de pago: alta si no hay pago cargado, correccion si lo hay
+     * ($pagoEditandoId). El alta imputa a la sesion (pagoSesionId null = anticipo, D-014); la
+     * correccion delega en {@see ActualizarPagoAction::corregir()}, que mueve el saldo y
+     * audita el monto (D-022) — este componente no recalcula nada. En los dos caminos el pago
+     * y la sesion se resuelven por la relacion del paciente, asi que un id ajeno (otro
+     * paciente u otro tenant via el global scope) no resuelve y corta antes de tocar plata.
      */
-    public function guardarPago(): void
+    public function guardarPago(ActualizarPagoAction $accion): void
     {
         $datos = $this->validate($this->rulesPago(), [], [
             'monto_pago' => 'monto',
@@ -578,6 +607,29 @@ class Show extends Component
             'origen_pago' => 'origen',
             'observaciones_pago' => 'observaciones',
         ]);
+
+        $observaciones = $datos['observaciones_pago'] !== '' ? $datos['observaciones_pago'] : null;
+
+        // Correccion de un pago existente: incluye el origen, que se puede repartir de nuevo
+        // entre el paciente y su institucion. Mueve el corte deuda/pendiente, no el saldo total,
+        // y por eso corregir() no lo audita (solo el monto deja rastro).
+        if ($this->pagoEditandoId !== null) {
+            $pago = $this->paciente->pagos()->findOrFail($this->pagoEditandoId);
+
+            $accion->corregir(
+                $pago,
+                (int) $datos['monto_pago'],
+                $datos['fecha_pago'],
+                $datos['medio_pago'],
+                $datos['origen_pago'],
+                $observaciones,
+            );
+
+            $this->cerrarPago();
+            session()->flash('ok', 'Pago corregido.');
+
+            return;
+        }
 
         $sesionId = $this->pagoSesionId !== null
             ? $this->paciente->sesiones()->findOrFail($this->pagoSesionId)->id
@@ -589,7 +641,7 @@ class Show extends Component
             'monto' => $datos['monto_pago'],
             'fecha' => $datos['fecha_pago'],
             'medio_pago' => $datos['medio_pago'],
-            'observaciones' => $datos['observaciones_pago'] !== '' ? $datos['observaciones_pago'] : null,
+            'observaciones' => $observaciones,
         ]);
 
         $this->cerrarPago();
@@ -633,79 +685,34 @@ class Show extends Component
     */
 
     /**
-     * Despliega (o cierra) el sub-row con los pagos de una sesion. Cerrar cancela
-     * cualquier edicion inline abierta para no dejarla colgada en una fila oculta.
+     * Despliega (o cierra) el sub-row con los pagos de una sesion. Es solo estado de
+     * presentacion: la correccion de un pago vive en su propio modal, no en la fila.
      */
     public function togglePagos(int $sesionId): void
     {
-        if ($this->sesionPagosAbierta === $sesionId) {
-            $this->sesionPagosAbierta = null;
-            $this->cancelarPagoEdit();
-
-            return;
-        }
-
-        $this->sesionPagosAbierta = $sesionId;
-        $this->cancelarPagoEdit();
+        $this->sesionPagosAbierta = $this->sesionPagosAbierta === $sesionId ? null : $sesionId;
     }
 
     /**
-     * Abre la edicion inline de un pago dentro del sub-row. Se resuelve por la relacion del
-     * paciente ({@see Paciente::pagos()}), asi que un id ajeno —de otro paciente u otro
-     * tenant via el global scope— no resuelve y corta antes de tocar nada.
+     * Abre el modal de pago cargado con un pago existente para corregirlo (D-022). Se resuelve
+     * por la relacion del paciente ({@see Paciente::pagos()}), asi que un id ajeno —de otro
+     * paciente u otro tenant via el global scope— no resuelve y corta antes de tocar nada.
+     * Precarga tambien el origen: en la correccion se puede repartir de nuevo entre el
+     * paciente y su institucion (una OS que habilito la sesion despues, p. ej.).
      */
     public function editarPago(int $pagoId): void
     {
         $pago = $this->paciente->pagos()->findOrFail($pagoId);
 
-        $this->pagoEditando = $pago->id;
-        $this->monto_pago_edit = (string) $pago->monto;
-        $this->fecha_pago_edit = $pago->fecha->format('Y-m-d');
-        $this->medio_pago_edit = $pago->medio_pago;
-        $this->observaciones_pago_edit = $pago->observaciones ?? '';
-        $this->resetErrorBag(['monto_pago_edit', 'fecha_pago_edit', 'medio_pago_edit', 'observaciones_pago_edit']);
-    }
-
-    public function cancelarPagoEdit(): void
-    {
-        $this->pagoEditando = null;
-        $this->monto_pago_edit = '';
-        $this->fecha_pago_edit = '';
-        $this->observaciones_pago_edit = '';
-        $this->resetErrorBag(['monto_pago_edit', 'fecha_pago_edit', 'medio_pago_edit', 'observaciones_pago_edit']);
-    }
-
-    /**
-     * Guarda la correccion de un pago delegando en {@see ActualizarPagoAction::corregir()},
-     * que mueve el saldo y audita el monto. Este componente no recalcula nada: valida el
-     * borde y pasa el pago ya resuelto por la relacion del paciente.
-     */
-    public function guardarPagoEdit(ActualizarPagoAction $accion): void
-    {
-        $pago = $this->paciente->pagos()->findOrFail($this->pagoEditando);
-
-        $datos = $this->validate([
-            'monto_pago_edit' => ['required', 'integer', 'min:1'],
-            'fecha_pago_edit' => ['required', 'date'],
-            'medio_pago_edit' => ['required', 'in:efectivo,transferencia'],
-            'observaciones_pago_edit' => ['nullable', 'string', 'max:2000'],
-        ], [], [
-            'monto_pago_edit' => 'monto',
-            'fecha_pago_edit' => 'fecha',
-            'medio_pago_edit' => 'medio de pago',
-            'observaciones_pago_edit' => 'observaciones',
-        ]);
-
-        $accion->corregir(
-            $pago,
-            (int) $datos['monto_pago_edit'],
-            $datos['fecha_pago_edit'],
-            $datos['medio_pago_edit'],
-            $datos['observaciones_pago_edit'] !== '' ? $datos['observaciones_pago_edit'] : null,
-        );
-
-        $this->cancelarPagoEdit();
-        session()->flash('ok', 'Pago corregido.');
+        $this->pagoEditandoId = $pago->id;
+        $this->pagoSesionId = $pago->sesion_id;
+        $this->monto_pago = (string) $pago->monto;
+        $this->fecha_pago = $pago->fecha->format('Y-m-d');
+        $this->medio_pago = $pago->medio_pago;
+        $this->origen_pago = $pago->origen;
+        $this->observaciones_pago = $pago->observaciones ?? '';
+        $this->resetValidation();
+        $this->mostrarPago = true;
     }
 
     /**
@@ -719,8 +726,9 @@ class Show extends Component
 
         $accion->borrar($pago);
 
-        if ($this->pagoEditando === $pagoId) {
-            $this->cancelarPagoEdit();
+        // Si el modal estaba abierto justo sobre este pago, se cierra: quedó sin sujeto.
+        if ($this->pagoEditandoId === $pagoId) {
+            $this->cerrarPago();
         }
 
         session()->flash('ok', 'Pago eliminado.');
@@ -770,8 +778,15 @@ class Show extends Component
 
         $sesiones = $this->ordenar($sesiones, $pagadoPorSesion, $pendientePorSesion);
 
+        // La sesion que muestra el modal de detalle: se busca en la coleccion ya cargada
+        // (con sus pagos), sin una query extra. Null salvo que el modal este abierto en modo ver.
+        $sesionDetalle = $this->mostrarSesion && ! $this->sesionModalEdit && $this->sesionModalId !== null
+            ? $sesiones->firstWhere('id', $this->sesionModalId)
+            : null;
+
         return view('livewire.pacientes.show', [
             'paciente' => $this->paciente,
+            'sesionDetalle' => $sesionDetalle,
             'saldo' => $saldo,
             'deudaPaciente' => $deudaPaciente,
             'pendienteInstitucion' => $pendienteInstitucion,

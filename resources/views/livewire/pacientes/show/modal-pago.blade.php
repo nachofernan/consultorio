@@ -8,8 +8,10 @@
         <div class="w-full max-w-md rounded-xl border border-gray-200 bg-white shadow-lg" wire:key="modal-pago">
             <div class="flex items-center justify-between border-b border-gray-100 px-5 py-3">
                 <div>
-                    <h2 class="text-sm font-semibold text-gray-900">{{ $sesionCobrada ? 'Cobrar sesión' : 'Pago sin asociar' }}</h2>
-                    @if ($sesionCobrada)
+                    <h2 class="text-sm font-semibold text-gray-900">{{ $pagoEditandoId ? 'Corregir pago' : ($sesionCobrada ? 'Cobrar sesión' : 'Pago sin asociar') }}</h2>
+                    @if ($pagoEditandoId)
+                        <p class="text-xs text-gray-500">Corregí el monto, la fecha o el medio. El saldo se ajusta y el cambio queda auditado.</p>
+                    @elseif ($sesionCobrada)
                         <p class="text-xs text-gray-500">
                             {{ $sesionCobrada->fecha_hora->format('d/m/Y H:i') }} · pendiente ${{ number_format($pendientePorSesion[$sesionCobrada->id] ?? 0, 0, ',', '.') }}
                         </p>
@@ -45,14 +47,19 @@
                     @error('medio_pago') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
 
-                {{-- Quién paga (D-023): sólo si el paciente tiene un pagador institucional.
-                     Para un particular siempre paga el paciente y el select no aporta. --}}
-                @if ($paciente->pagador_financiador_id !== null)
+                {{-- Quién paga (D-023): aparece si hay ALGUNA institución detrás del paciente —su
+                     pagador habitual o su cobertura—, aunque pague particular: una obra social
+                     puede cubrir sesiones sueltas de un paciente que normalmente paga él (el origen
+                     es una guía del corte, no una jaula; la verdad es el saldo total). Nombra al
+                     pagador si lo hay, y si no a la cobertura. También se puede repartir de nuevo al
+                     corregir un pago: corregir() mueve el origen (no lo audita, no toca el total). --}}
+                @php $institucion = $paciente->pagadorFinanciador ?? $paciente->coberturaFinanciador; @endphp
+                @if ($institucion !== null)
                     <div>
                         <label class="{{ $labelBase }}">Quién paga</label>
                         <select wire:model="origen_pago" class="{{ $inputBase }}">
                             <option value="paciente">El paciente</option>
-                            <option value="financiador">{{ $paciente->pagadorFinanciador?->nombre ?? 'La institución' }}</option>
+                            <option value="financiador">{{ $institucion->nombre }}</option>
                         </select>
                         <p class="mt-1 text-xs text-gray-400">Parte lo cobrado entre el paciente y su institución.</p>
                         @error('origen_pago') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
@@ -69,7 +76,7 @@
                     <button type="button" wire:click="cerrarPago" class="text-sm text-gray-500 hover:text-gray-900">Cancelar</button>
                     <button type="submit" wire:loading.attr="disabled" wire:target="guardarPago"
                         class="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-70">
-                        Registrar pago
+                        {{ $pagoEditandoId ? 'Guardar cambios' : 'Registrar pago' }}
                     </button>
                 </div>
             </form>

@@ -115,6 +115,23 @@ it('el lapiz del valor abre con el previsto derivado y corrige el numero', funct
     expect(($this->saldo)())->toBe(0);
 });
 
+it('ver mas abre la sesion en modo lectura y el boton editar pasa a inputs', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+
+    Livewire::actingAs($this->user)
+        ->test(Show::class, ['paciente' => $this->paciente])
+        ->call('abrirDetalleSesion', $sesion->id)
+        ->assertSet('mostrarSesion', true)
+        ->assertSet('sesionModalEdit', false)
+        ->assertSet('sesionModalId', $sesion->id)
+        ->call('pasarAEdicionSesion')
+        ->assertSet('sesionModalEdit', true)
+        // El form ya venia precargado: el salto a edicion no recarga nada.
+        ->assertSet('valor_sesion', '30000');
+});
+
 it('el modal de edicion manda cada campo por su camino', function () {
     $sesion = Sesion::factory()->programada()->for($this->paciente)->create([
         'profesional_id' => $this->profesional->id,
@@ -138,7 +155,7 @@ it('el modal de edicion manda cada campo por su camino', function () {
     expect(($this->saldo)())->toBe(42000);
 });
 
-it('editar un pago desde el sub-row lo corrige y mueve el saldo', function () {
+it('editar un pago desde el sub-row abre el modal, lo corrige y mueve el saldo', function () {
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
         'profesional_id' => $this->profesional->id,
     ]);
@@ -153,10 +170,12 @@ it('editar un pago desde el sub-row lo corrige y mueve el saldo', function () {
     Livewire::actingAs($this->user)
         ->test(Show::class, ['paciente' => $this->paciente])
         ->call('editarPago', $pago->id)
-        ->assertSet('monto_pago_edit', '50000')
-        ->set('monto_pago_edit', '5000')
-        ->call('guardarPagoEdit')
-        ->assertSet('pagoEditando', null);
+        ->assertSet('mostrarPago', true)
+        ->assertSet('monto_pago', '50000')
+        ->set('monto_pago', '5000')
+        ->call('guardarPago')
+        ->assertSet('pagoEditandoId', null)
+        ->assertSet('mostrarPago', false);
 
     expect($pago->fresh()->monto)->toBe(5000);
     expect(($this->saldo)())->toBe(25000);
@@ -194,6 +213,7 @@ it('no se puede tocar la sesion de un paciente ajeno desde esta ficha', function
 
     expect(fn () => $componente->call('abrirCobro', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('editarCelda', $ajena->id, 'valor'))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('abrirDetalleSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirEdicionSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('editarPago', $pagoAjeno->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('borrarPago', $pagoAjeno->id))->toThrow(ModelNotFoundException::class);

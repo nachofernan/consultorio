@@ -23,22 +23,25 @@ class ActualizarPagoAction
 {
     /**
      * Corrige a mano un pago (D-022). Audita SOLO el campo 'monto': es el unico que
-     * es una decision de cobranza (mueve el saldo, axioma 1). Fecha, medio y
-     * observaciones son datos del recibo —si se pisan, se pisan— y no dejan rastro,
-     * misma logica que los campos de contacto del paciente (D-013).
+     * es una decision de cobranza (mueve el saldo total, axioma 1). Fecha, medio,
+     * origen y observaciones son datos del recibo —si se pisan, se pisan— y no dejan
+     * rastro, misma logica que los campos de contacto del paciente (D-013). El origen
+     * (paciente/institucion) no mueve el saldo total, solo el corte deuda/pendiente:
+     * es una guia del corte, no una decision auditable.
      *
      * {@see RegistroAuditoria::registrar()} ignora el no-cambio, asi que corregir un
-     * pago sin tocar el monto (arreglar solo la fecha, p. ej.) no deja rastro.
+     * pago sin tocar el monto (arreglar solo la fecha o el origen, p. ej.) no deja rastro.
      *
      * Cubierto por: tests de ActualizarPagoActionTest ('corregir el monto mueve el saldo
-     * y queda auditado', 'corregir sin tocar el monto no audita', 'corregir la fecha y el
-     * medio no deja rastro').
+     * y queda auditado', 'corregir sin tocar el monto no audita', 'corregir el origen
+     * mueve el corte sin auditar').
      */
     public function corregir(
         Pago $pago,
         int $monto,
         string $fecha,
         string $medioPago,
+        string $origen,
         ?string $observaciones = null,
     ): Pago {
         $montoAnterior = (int) $pago->monto;
@@ -47,6 +50,7 @@ class ActualizarPagoAction
             'monto' => $monto,
             'fecha' => $fecha,
             'medio_pago' => $medioPago,
+            'origen' => $origen,
             'observaciones' => $observaciones,
         ]);
 

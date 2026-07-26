@@ -1,8 +1,8 @@
 {{-- ================= SESIONES ================= --}}
 {{-- La tabla central de la ficha: cada sesión con su estado, valor y pendiente, la
-     edición inline de celda (lápiz), la flecha de cobro y el sub-row desplegable de
-     pagos (D-021/D-022). Recibe $sesiones, $paciente, los mapas de estado de sesión y
-     los arrays $pendientePorSesion / $pagadoPorSesion / $excedentePorSesion. --}}
+     edición inline de celda (lápiz), el cobro y "Ver más" en Acciones, y el sub-row
+     desplegable de pagos (D-021/D-022). Recibe $sesiones, $paciente, los mapas de estado
+     de sesión y los arrays $pendientePorSesion / $pagadoPorSesion / $excedentePorSesion. --}}
 <div class="mb-8">
     <div class="mb-3 flex items-center justify-between">
         <h2 class="text-base font-semibold text-gray-900">Sesiones</h2>
@@ -31,8 +31,6 @@
                             </button>
                         </th>
                     @endforeach
-                    {{-- Columna del cobro: la flecha que pasa la plata del debe al haber. --}}
-                    <th class="w-10 px-1 py-3"></th>
                     <th class="px-4 py-3">
                         <button type="button" wire:click="ordenarPor('pagado')" class="inline-flex items-center gap-1 uppercase transition hover:text-gray-900">
                             Pagado
@@ -41,7 +39,6 @@
                             @endif
                         </button>
                     </th>
-                    <th class="px-4 py-3">Observaciones</th>
                     <th class="px-4 py-3 text-right">Acciones</th>
                 </tr>
             </thead>
@@ -128,21 +125,6 @@
                             @endif
                         </td>
 
-                        {{-- El cobro, entre las dos columnas que conecta: la flecha pasa la
-                             plata del debe al haber. Solo aparece si hay algo que pasar. --}}
-                        <td class="w-10 px-1 py-3 text-center">
-                            @if ($pendiente > 0)
-                                <button
-                                    type="button"
-                                    wire:click="abrirCobro({{ $s->id }})"
-                                    title="Cobrar ${{ number_format($pendiente, 0, ',', '.') }} de esta sesión"
-                                    class="rounded-lg p-1.5 text-emerald-600 transition hover:bg-emerald-50"
-                                >
-                                    <x-icono name="flecha-derecha" />
-                                </button>
-                            @endif
-                        </td>
-
                         {{-- Pagado: si hay pagos, un chevron los despliega en el sub-row.
                              El excedente (cobrado de más) sale en rojo al lado: avisa, no
                              bloquea — un pago de más es deliberado y queda a favor. --}}
@@ -167,28 +149,38 @@
                             @endif
                         </td>
 
-                        <td class="max-w-xs truncate px-4 py-3 text-gray-500" title="{{ $s->observaciones }}">{{ $s->observaciones ?: '—' }}</td>
-
+                        {{-- Acciones al final de la fila: el cobro (un "$" verde, solo si hay
+                             pendiente) y "Ver más", que abre el modal con todos los detalles. --}}
                         <td class="px-4 py-3">
-                            <div class="flex items-center justify-end">
+                            <div class="flex items-center justify-end gap-3">
+                                @if ($pendiente > 0)
+                                    <button
+                                        type="button"
+                                        wire:click="abrirCobro({{ $s->id }})"
+                                        title="Cobrar ${{ number_format($pendiente, 0, ',', '.') }} de esta sesión"
+                                        class="rounded-lg px-1.5 py-1 text-base font-bold leading-none text-emerald-600 transition hover:bg-emerald-50"
+                                    >
+                                        $
+                                    </button>
+                                @endif
                                 <button
                                     type="button"
-                                    wire:click="abrirEdicionSesion({{ $s->id }})"
-                                    title="Editar la sesión completa"
-                                    class="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900"
+                                    wire:click="abrirDetalleSesion({{ $s->id }})"
+                                    title="Ver todos los detalles de la sesión"
+                                    class="text-xs font-medium text-gray-500 transition hover:text-gray-900"
                                 >
-                                    <x-icono name="ajustes" />
+                                    Ver más
                                 </button>
                             </div>
                         </td>
                     </tr>
 
                     {{-- Sub-row de pagos (D-021/D-022): el chevron de "Pagado" lo abre. Aquí
-                         viven los pagos de esta sesión, editables inline y borrables. Corregir
-                         un cero de más se hace sobre la línea, no sobre el total derivado. --}}
+                         viven los pagos de esta sesión — fecha, medio, quién pagó y monto —
+                         con el lápiz que abre el modal para corregirlos y el tacho que los borra. --}}
                     @if ($sesionPagosAbierta === $s->id)
                         <tr wire:key="pagos-{{ $s->id }}" class="bg-gray-50/60">
-                            <td colspan="8" class="px-6 py-3">
+                            <td colspan="6" class="px-6 py-3">
                                 @if (($excedentePorSesion[$s->id] ?? 0) > 0)
                                     <p class="mb-2 text-xs font-medium text-red-600">
                                         Cobrado ${{ number_format($excedentePorSesion[$s->id], 0, ',', '.') }} por encima del valor de la sesión (${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}). Queda a favor del paciente.
@@ -197,53 +189,28 @@
                                 <table class="min-w-full text-xs">
                                     <tbody class="divide-y divide-gray-200">
                                         @foreach ($s->pagos->sortByDesc('fecha') as $p)
+                                            @php
+                                                $pagador = $p->origen === 'financiador'
+                                                    ? ($paciente->pagadorFinanciador?->nombre ?? $paciente->coberturaFinanciador?->nombre ?? 'Institución')
+                                                    : 'Paciente';
+                                            @endphp
                                             <tr wire:key="subpago-{{ $p->id }}">
-                                                @if ($pagoEditando === $p->id)
-                                                    <td class="py-1.5 pr-3">
-                                                        <input type="number" min="1" wire:model="monto_pago_edit" class="w-28 rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                                                        @error('monto_pago_edit') <p class="mt-1 text-red-600">{{ $message }}</p> @enderror
-                                                    </td>
-                                                    <td class="py-1.5 pr-3">
-                                                        <input type="date" wire:model="fecha_pago_edit" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                                                        @error('fecha_pago_edit') <p class="mt-1 text-red-600">{{ $message }}</p> @enderror
-                                                    </td>
-                                                    <td class="py-1.5 pr-3">
-                                                        <select wire:model="medio_pago_edit" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                                                            <option value="efectivo">Efectivo</option>
-                                                            <option value="transferencia">Transferencia</option>
-                                                        </select>
-                                                    </td>
-                                                    <td class="py-1.5 pr-3">
-                                                        <input type="text" wire:model="observaciones_pago_edit" placeholder="Observaciones" class="w-full rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                                                    </td>
-                                                    <td class="py-1.5 text-right">
-                                                        <div class="flex items-center justify-end gap-1">
-                                                            <button type="button" wire:click="guardarPagoEdit" title="Guardar" class="rounded p-1 text-emerald-600 transition hover:bg-emerald-50">
-                                                                <x-icono name="check" class="h-4 w-4" />
-                                                            </button>
-                                                            <button type="button" wire:click="cancelarPagoEdit" title="Cancelar" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
-                                                                <x-icono name="equis" class="h-4 w-4" />
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                @else
-                                                    <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
-                                                    <td class="py-1.5 pr-3 text-gray-600">{{ $p->fecha->format('d/m/Y') }}</td>
-                                                    <td class="py-1.5 pr-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
-                                                    <td class="py-1.5 pr-3 text-gray-500">{{ $p->observaciones ?: '—' }}</td>
-                                                    <td class="py-1.5 text-right">
-                                                        <div class="flex items-center justify-end gap-1">
-                                                            <button type="button" wire:click="editarPago({{ $p->id }})" title="Corregir pago" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
-                                                                <x-icono name="lapiz" class="h-3.5 w-3.5" />
-                                                            </button>
-                                                            <button type="button" wire:click="borrarPago({{ $p->id }})"
-                                                                wire:confirm="¿Eliminar este pago de ${{ number_format((int) $p->monto, 0, ',', '.') }}?"
-                                                                title="Eliminar pago" class="rounded p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600">
-                                                                <x-icono name="tacho" class="h-3.5 w-3.5" />
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                @endif
+                                                <td class="py-1.5 pr-3 text-gray-600">{{ $p->fecha->format('d/m/Y') }}</td>
+                                                <td class="py-1.5 pr-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
+                                                <td class="py-1.5 pr-3 text-gray-600">{{ $pagador }}</td>
+                                                <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
+                                                <td class="py-1.5 text-right">
+                                                    <div class="flex items-center justify-end gap-1">
+                                                        <button type="button" wire:click="editarPago({{ $p->id }})" title="Corregir pago" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
+                                                            <x-icono name="lapiz" class="h-3.5 w-3.5" />
+                                                        </button>
+                                                        <button type="button" wire:click="borrarPago({{ $p->id }})"
+                                                            wire:confirm="¿Eliminar este pago de ${{ number_format((int) $p->monto, 0, ',', '.') }}?"
+                                                            title="Eliminar pago" class="rounded p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600">
+                                                            <x-icono name="tacho" class="h-3.5 w-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -253,7 +220,7 @@
                     @endif
                 @empty
                     <tr>
-                        <td colspan="8" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>
+                        <td colspan="6" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>
                     </tr>
                 @endforelse
             </tbody>

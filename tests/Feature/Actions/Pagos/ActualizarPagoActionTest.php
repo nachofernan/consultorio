@@ -43,7 +43,7 @@ it('corregir el monto mueve el saldo y queda auditado', function () {
 
     expect(($this->saldo)($paciente))->toBe(-20000);
 
-    $this->action->corregir($pago, 5000, '2026-07-20', 'efectivo', null);
+    $this->action->corregir($pago, 5000, '2026-07-20', 'efectivo', 'paciente', null);
 
     expect($pago->fresh()->monto)->toBe(5000)
         ->and(($this->saldo)($paciente))->toBe(25000);
@@ -66,12 +66,36 @@ it('corregir sin tocar el monto no audita', function () {
     ]);
 
     // Solo se arregla la fecha y el medio: no es una decision de cobranza.
-    $this->action->corregir($pago, 5000, '2026-07-22', 'transferencia', 'anotado tarde');
+    $this->action->corregir($pago, 5000, '2026-07-22', 'transferencia', 'paciente', 'anotado tarde');
 
     expect($pago->fresh()->fecha->format('Y-m-d'))->toBe('2026-07-22')
         ->and($pago->fresh()->medio_pago)->toBe('transferencia')
         ->and($pago->fresh()->observaciones)->toBe('anotado tarde');
     // El monto no cambio: la tabla de auditoria queda vacia.
+    expect(RegistroAuditoria::query()->count())->toBe(0);
+});
+
+it('corregir el origen mueve el corte sin auditar', function () {
+    $cuenta = new CuentaCorriente;
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    // Un anticipo cargado como del paciente: se registro mal, en realidad lo cubrio la OS.
+    $pago = Pago::factory()->for($paciente)->create([
+        'profesional_id' => $this->profesional->id,
+        'monto' => 10000,
+        'origen' => 'paciente',
+    ]);
+
+    expect($cuenta->deudaPaciente($paciente))->toBe(-10000)
+        ->and($cuenta->pendienteInstitucion($paciente))->toBe(0);
+
+    $this->action->corregir($pago, 10000, $pago->fecha->format('Y-m-d'), $pago->medio_pago, 'financiador', null);
+
+    expect($pago->fresh()->origen)->toBe('financiador')
+        // El corte se movio de lado; el saldo total no se toco.
+        ->and($cuenta->deudaPaciente($paciente))->toBe(0)
+        ->and($cuenta->pendienteInstitucion($paciente))->toBe(-10000)
+        ->and($cuenta->saldo($paciente))->toBe(-10000);
+    // El origen es dato de recibo: reparte el corte, no deja rastro.
     expect(RegistroAuditoria::query()->count())->toBe(0);
 });
 
