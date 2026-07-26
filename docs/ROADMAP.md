@@ -1,7 +1,8 @@
 # Roadmap
 
 Las fases del proyecto, en orden. Se tachan a medida que avanzan. El detalle del negocio está en
-`README.md` §14; acá está el estado real de ejecución.
+`README.md` §14; acá está el estado real de ejecución. El cruce contra lo que pidió la profesional
+está en `docs/ANALISIS-NECESIDADES.md` (foto al 2026-07-26).
 
 **Regla de arranque:** el núcleo financiero (pacientes → sesiones → cargos → pagos → cuenta
 corriente) viene antes que la agenda y antes que cualquier pantalla linda. Si el estado de cuenta
@@ -29,13 +30,17 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
 - [x] **Pacientes** — modelo + migración + global scope multi-tenant + CRUD Livewire (listado con
       búsqueda + baja lógica, ficha alta/edición) + tests (Pest). Ficha del circuito chico
       *particular* (sin `frecuencia` ni `financiador_id`, D-011). Layout `panel` con navegación.
+- [ ] **Ficha — campos del brief pendientes**: `frecuencia` (semanal/quincenal/mensual/2x semana,
+      diferida en D-011) y **exponer "último aumento"** en la ficha (el dato ya se audita — D-018 —,
+      falta mostrarlo). Chicos y muy visibles. Ver `docs/ANALISIS-NECESIDADES.md`.
 - [~] **Financiadores** — *Capa 0 (D-016):* entidad `Financiador` (obra social / prepaga / IPROSS /
       otro) + CRUD Livewire + clasificación del paciente en dos ejes independientes
       (`cobertura_financiador_id` y `pagador_financiador_id`); `tipo_cobertura` pasa a derivarse de
       la cobertura. *Capa 1 — split (D-023):* `copago` del paciente, `copago_snapshot` congelado,
       `pagos.origen`, y el saldo partido en deuda-del-paciente vs pendiente-de-institución —**sin**
-      entidad `Cargo`, todo derivado—. *Falta (Capa 2):* el circuito de facturación de obra social
-      (plazos, facturación, presentación, vencimiento).
+      entidad `Cargo`, todo derivado—. *Falta (Capa 2 — D-025):* el circuito de facturación de obra
+      social (entidad `Presentacion`, plazos, facturación, presentación, vencimiento) — desglosado
+      abajo en "Circuito de obra social".
 - [ ] **Valores de sesión** — historial de aranceles por paciente (versionado). Resuelve "valor
       actual" y "último aumento".
 - [x] **Sesiones** — modelo + migración + estado + congelamiento de valor (`valor_snapshot`) al
@@ -54,7 +59,34 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       el listado de pacientes y en la ficha (con detalle de sesiones/pagos). *Split (D-023):*
       `deudaPaciente()` + `pendienteInstitucion()`, con la invariante `deuda + pendiente == saldo`,
       visibles en la ficha y el tablero. Falta la estrategia de cache (decisión abierta).
-- [ ] **Circuito de obra social** — estados de gestión, fechas, vencimiento estimado.
+- [ ] **Circuito de obra social (Capa 2 — D-025)** — entidad `Presentacion` que agrupa sesiones para
+      el seguimiento temporal de la facturación de OS (facturé / presenté / cuándo vence / cuándo
+      entró) + alerta de presentar fuera de fecha. **No toca `saldo()` ni el congelamiento**: el monto
+      del lote es `Σ Sesion::parteInstitucion()`, ya congelado (D-023); la invariante
+      `saldo() == deudaPaciente() + pendienteInstitucion()` queda intacta. Grano
+      `financiador × paciente × período` (hipótesis hasta ver la planilla). Se construye en capas:
+  - [ ] **2a — Plazos en el financiador.** Migración `esquema_pago` (`dias_fijos | mes_vencido`) +
+        `plazo_dias` + `dia_limite_presentacion` (aplazados en D-016) + campos en el form + el
+        calculador de vencimiento estimado (service puro: `dias_fijos` ancla en la presentación,
+        `mes_vencido` en el período). Tests del calculador en ambos esquemas y bordes de fecha. Base
+        compartida OS + IPROSS.
+  - [ ] **2b — Entidad `Presentacion` + link.** Migración `presentaciones` + `sesiones.presentacion_id`
+        nullable + modelo/relaciones + Action "armar presentación con estas sesiones de (financiador,
+        paciente, período)". `nro_factura` **sin `unique`** por ahora. Tests: agrupa bien, monto
+        derivado = `Σ parteInstitucion`, no mueve el saldo ni la invariante.
+  - [ ] **2c — Circuito de fechas + cobro (zona plata).** Registrar facturación (fecha + nº),
+        presentación (fecha), cobro (pago `origen=financiador` con `presentacion_id` nullable) +
+        `estado_gestion` (`pendiente_facturacion → facturado → presentado → cobrado / rechazado`) +
+        `fecha_cobro_estimada` derivada. Tests: transiciones, el pago institucional baja
+        `pendienteInstitucion` y marca el lote cobrado, invariante intacta.
+  - [ ] **2d — Alertas y reporte.** "Pendientes de presentar fuera de fecha" (pasado
+        `dia_limite_presentacion`), "por cobrar con fecha estimada", "vencidas sin cobrar" — el
+        reporte "Pendiente por obra social" del README §11. Queries de alerta (senior) + vistas
+        (junior).
+- [ ] **IPROSS — vencimiento mes vencido (chico, aparte de D-025).** Fecha esperada de cobro sobre
+      `deudaPaciente()` reusando el calculador de 2a (`financiador.esquema_pago = mes_vencido`). Fuera
+      del circuito de presentación: la familia paga, no hay factura ni documentación (D-016/D-025).
+      Clasificación revisable cuando la profesional confirme cómo funciona IPROSS en su provincia.
 - [~] **Tablero y reportes** — *parcial (D-015):* tablero de cobros (`App\Services\Tablero` +
       `App\Livewire\Tablero`, reemplaza el dashboard) con cobrado/facturado del mes, me deben, a
       favor y lista de deudores. Los totales se derivan de `CuentaCorriente` (axioma 2). *Split

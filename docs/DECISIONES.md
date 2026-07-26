@@ -665,14 +665,82 @@ estado.
 
 ---
 
+## D-025 · 2026-07-26 · Circuito de obra social (Capa 2): entidad `Presentacion` que agrupa sesiones; IPROSS aparte
+
+- **Contexto:** cierra la decisión abierta *"Lotes de facturación de obra social: ¿entidad
+  `presentaciones` o fechas cargo por cargo?"*. La mitad de los pacientes son obra social por
+  discapacidad; D-023 dejó **derivado el *cuánto*** (`CuentaCorriente::pendienteInstitucion()`) pero
+  no el **seguimiento temporal** de cada presentación —cuándo se facturó (y nº de factura), cuándo se
+  presentó la documentación, cuándo *debería* ingresar el pago y cuándo ingresó—. El brief lo pide
+  con nombre y apellido (README §4 punto 4, §9 regla 8). Al analizarlo, la clave de diseño es el
+  **grano de los hechos**: de los seis que se siguen, **cinco son por lote, no por sesión** (una
+  factura cubre muchas sesiones; la OS transfiere un monto por la presentación, no por sesión). Sólo
+  "cuándo se realizó" es por sesión y ya vive en `sesion.fecha_hora`.
+- **Decisión:** una entidad **`Presentacion`** que agrupa sesiones —materializa el "Presentación /
+  Lote de facturación" del glosario (README §7), pero agrupando **sesiones**, no `Cargos` (que no
+  existen, D-014/D-023)—:
+  - **Grano `financiador × paciente × período`** (una presentación por paciente por mes). Es el
+    grano que descompone limpio y le da al pago institucional a quién atribuirse por paciente (la
+    cuenta corriente es por paciente). **Hipótesis hasta ver la planilla real:** si la profesional
+    factura varios pacientes en una sola presentación, se cae `paciente_id` y el link lo deriva.
+  - **Link `sesiones.presentacion_id` nullable** (mismo patrón de FK nullable de D-014/D-020).
+  - **Campos:** `nro_factura` (**sin `unique` por ahora** —se decide con el dato real—),
+    `fecha_facturacion`, `fecha_presentacion`, `fecha_cobro_real`, `estado_gestion`
+    (`pendiente_facturacion → facturado → presentado → cobrado / rechazado`), `periodo`.
+  - **Plazos en `financiadores`** (los que D-016 aplazó explícitamente a Capa 2): se estructuran
+    **ambos esquemas** —`esquema_pago` (`dias_fijos | mes_vencido`), `plazo_dias`,
+    `dia_limite_presentacion`—. Modelar los dos desde ya no es sobrecosto: es la profundidad de
+    dominio que el CLAUDE.md protege, y el mix real sólo dirá cuál usa cada OS, no si existen.
+  - **`fecha_cobro_estimada` derivada, no guardada:** `dias_fijos` ancla en `fecha_presentacion`
+    (`+ plazo_dias`); `mes_vencido` ancla en el **período** (fin del mes siguiente), independiente de
+    cuándo se presentó. Es proyección blanda: si cambia el plazo de una OS, las presentaciones
+    abiertas re-proyectan al plazo actual. No se snapshotea (a diferencia del monto, que sí es plata
+    y ya está congelado).
+  - **`Presentacion` NO toca `CuentaCorriente::saldo()` ni el congelamiento.** El monto del lote es
+    `Σ Sesion::parteInstitucion()` de sus sesiones, ya congelado en D-023: la entidad agrupa
+    sesiones ya congeladas y les cuelga fechas, no re-snapshotea nada. La invariante
+    `saldo() == deudaPaciente() + pendienteInstitucion()` se mantiene intacta —guardrail de diseño—.
+    Único toque aditivo al modelo de plata: **`pagos.presentacion_id` nullable**, para saber qué pago
+    saldó qué lote; un pago `origen=financiador` sigue bajando `pendienteInstitucion` con o sin ese
+    link.
+  - **IPROSS queda AFUERA del circuito de presentación.** Por D-016 paga la familia, todo a cargo del
+    paciente: su plata fluye por `deudaPaciente()`, no por `pendienteInstitucion()`. No hay factura a
+    una institución ni documentación que presentar. Lo único "OS-like" es el **vencimiento mes
+    vencido**, que se deriva sobre la deuda del propio paciente **reusando `financiador.esquema_pago
+    = mes_vencido`** (un campo de config, dos consumidores: institución para OS, paciente para
+    IPROSS). *Nota de honestidad: el equipo no conoce IPROSS de primera mano (no es la provincia del
+    profesional); esta clasificación sale del análisis de dominio y es **revisable en cuanto la
+    profesional aporte el detalle real**.*
+- **Descartado:** (a) **fechas sobre la sesión / "cargo por cargo"** —anomalía de actualización pura
+  (el mismo `nro_factura` y la misma fecha de presentación repetidos en N filas; corregir una fecha =
+  N updates; "¿qué está pendiente?" = `GROUP BY nro_factura` reconstruyendo el lote que se desparramó)
+  y pelea con la unidad real de trabajo—; (b) **resucitar `Cargo` + `aplicaciones_pago`** —redundante,
+  ya muerto en D-014/D-023: `Presentacion` carga estado **nuevo** (nº factura, fechas del circuito) a
+  un grano **nuevo** (el lote), no es la misma bolsa que agrupa lo que ya existe—; (c) **snapshotear
+  el plazo en la presentación** —la fecha estimada es proyección blanda, no plata sagrada; el monto,
+  que sí lo es, ya está congelado—; (d) **meter IPROSS/prepaga en el circuito ahora** —la parte
+  institucional de prepaga podría entrar más adelante si exige facturación; la entidad se diseña
+  general (discrimina por "requiere presentación", no por `tipo`) pero v1 se scopea a OS, que es el
+  dolor nombrado—.
+- **Consecuencia / cascada (build pendiente, zona senior con tests):** ver el plan en capas del
+  roadmap (2a plazos → 2b entidad + link → 2c circuito + cobro → 2d alertas/reporte; IPROSS chico
+  aparte). Toca el modelo de plata **sólo en 2c** (el pago institucional linkeado) → va con tests de
+  plata e invariante. El README §8 (`Cargo`, `aplicaciones_pago`) sigue siendo diseño-objetivo no
+  construido, y para el circuito de OS queda explícitamente reemplazado por esta decisión.
+- **Estado:** vigente. Cierra la decisión abierta "Lotes de facturación de obra social". Refina D-016
+  (Capa 2) y D-023. Diseño cerrado; build pendiente en el orden 2a → 2b → 2c → 2d.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:
 
 - **Nombre comercial del producto** (codename actual: `consultorio`).
 - **Política de no-show:** ¿global o por paciente? ¿cobra o no por defecto?
-- **Lotes de facturación de obra social:** ¿entidad `presentaciones` que agrupe cargos, o fechas
-  cargo por cargo en el MVP?
+- ~~**Lotes de facturación de obra social:** ¿entidad `presentaciones` que agrupe cargos, o fechas
+  cargo por cargo en el MVP?~~ **Cerrada por D-025:** entidad `Presentacion` que agrupa **sesiones**
+  (no `Cargos`), grano `financiador × paciente × período`.
 - **Aplicación de pagos:** ¿manual o FIFO por antigüedad con override? (Recomendado: FIFO con
   override.)
 - **Cuenta corriente:** ¿saldo cacheado en `pacientes` o siempre calculado? (Recomendado: cacheado
