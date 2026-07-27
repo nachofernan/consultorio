@@ -21,6 +21,12 @@ class Form extends Component
 
     public string $tipo = 'obra_social';
 
+    public string $esquema_pago = '';
+
+    public ?int $plazo_dias = null;
+
+    public ?int $dia_limite_presentacion = null;
+
     public string $observaciones = '';
 
     public bool $activo = true;
@@ -31,6 +37,9 @@ class Form extends Component
             $this->financiador = $financiador;
             $this->nombre = $financiador->nombre;
             $this->tipo = $financiador->tipo;
+            $this->esquema_pago = $financiador->esquema_pago ?? '';
+            $this->plazo_dias = $financiador->plazo_dias;
+            $this->dia_limite_presentacion = $financiador->dia_limite_presentacion;
             $this->observaciones = $financiador->observaciones ?? '';
             $this->activo = $financiador->activo;
         }
@@ -44,6 +53,11 @@ class Form extends Component
         return [
             'nombre' => ['required', 'string', 'max:255'],
             'tipo' => ['required', 'in:'.implode(',', Financiador::TIPOS)],
+            'esquema_pago' => ['nullable', 'in:'.implode(',', Financiador::ESQUEMAS)],
+            // El plazo en dias solo tiene sentido con esquema 'dias_fijos'; ahi es
+            // obligatorio (sin plazo no hay proyeccion). 'mes_vencido' lo ignora.
+            'plazo_dias' => ['nullable', 'integer', 'min:1', 'max:365', 'required_if:esquema_pago,dias_fijos'],
+            'dia_limite_presentacion' => ['nullable', 'integer', 'between:1,31'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
             'activo' => ['boolean'],
         ];
@@ -66,6 +80,20 @@ class Form extends Component
 
         if ($datos['observaciones'] === '') {
             $datos['observaciones'] = null;
+        }
+
+        if ($datos['esquema_pago'] === '') {
+            $datos['esquema_pago'] = null;
+        }
+
+        // 'mes_vencido' no usa plazo_dias: se limpia para no dejar un dato colgado que
+        // el calculador ignoraria igual. Sin esquema, no hay nada de plazos.
+        if ($datos['esquema_pago'] !== 'dias_fijos') {
+            $datos['plazo_dias'] = null;
+        }
+
+        if ($datos['esquema_pago'] === null) {
+            $datos['dia_limite_presentacion'] = null;
         }
 
         if ($this->financiador) {

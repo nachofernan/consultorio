@@ -26,8 +26,35 @@ class FinanciadorFactory extends Factory
             'profesional_id' => Profesional::factory(),
             'nombre' => fake()->company(),
             'tipo' => fake()->randomElement(Financiador::TIPOS),
+            'esquema_pago' => null,
+            'plazo_dias' => null,
+            'dia_limite_presentacion' => null,
             'observaciones' => null,
             'activo' => true,
         ];
+    }
+
+    /**
+     * Obra social que paga a un plazo fijo de dias desde la presentacion.
+     */
+    public function diasFijos(int $plazoDias = 30, ?int $diaLimite = 10): static
+    {
+        return $this->state(fn () => [
+            'esquema_pago' => 'dias_fijos',
+            'plazo_dias' => $plazoDias,
+            'dia_limite_presentacion' => $diaLimite,
+        ]);
+    }
+
+    /**
+     * Financiador que paga a mes vencido (fin del mes siguiente al periodo).
+     */
+    public function mesVencido(?int $diaLimite = null): static
+    {
+        return $this->state(fn () => [
+            'esquema_pago' => 'mes_vencido',
+            'plazo_dias' => null,
+            'dia_limite_presentacion' => $diaLimite,
+        ]);
     }
 }

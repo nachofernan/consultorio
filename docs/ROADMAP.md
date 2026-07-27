@@ -65,7 +65,7 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       del lote es `Σ Sesion::parteInstitucion()`, ya congelado (D-023); la invariante
       `saldo() == deudaPaciente() + pendienteInstitucion()` queda intacta. Grano
       `financiador × paciente × período` (hipótesis hasta ver la planilla). Se construye en capas:
-  - [ ] **2a — Plazos en el financiador.** Migración `esquema_pago` (`dias_fijos | mes_vencido`) +
+  - [x] **2a — Plazos en el financiador.** Migración `esquema_pago` (`dias_fijos | mes_vencido`) +
         `plazo_dias` + `dia_limite_presentacion` (aplazados en D-016) + campos en el form + el
         calculador de vencimiento estimado (service puro: `dias_fijos` ancla en la presentación,
         `mes_vencido` en el período). Tests del calculador en ambos esquemas y bordes de fecha. Base

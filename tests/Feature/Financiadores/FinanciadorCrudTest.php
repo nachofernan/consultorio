@@ -74,3 +74,71 @@ it('archiva un financiador propio con baja logica', function () {
 
     expect($financiador->refresh()->activo)->toBeFalse();
 });
+
+/*
+|--------------------------------------------------------------------------
+| Plazos de cobro (D-025, 2a): esquema de pago + normalizacion al guardar
+|--------------------------------------------------------------------------
+*/
+
+it('guarda el esquema dias_fijos con su plazo y dia limite', function () {
+    Livewire::actingAs($this->user)
+        ->test(Form::class)
+        ->set('nombre', 'OSDE')
+        ->set('tipo', 'obra_social')
+        ->set('esquema_pago', 'dias_fijos')
+        ->set('plazo_dias', 45)
+        ->set('dia_limite_presentacion', 10)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('financiadores.index'));
+
+    $f = Financiador::withoutGlobalScopes()->firstWhere('nombre', 'OSDE');
+
+    expect($f->esquema_pago)->toBe('dias_fijos')
+        ->and($f->plazo_dias)->toBe(45)
+        ->and($f->dia_limite_presentacion)->toBe(10);
+});
+
+it('mes_vencido limpia el plazo_dias aunque venga cargado', function () {
+    Livewire::actingAs($this->user)
+        ->test(Form::class)
+        ->set('nombre', 'IOMA')
+        ->set('tipo', 'obra_social')
+        ->set('esquema_pago', 'mes_vencido')
+        ->set('plazo_dias', 30) // colgado del esquema anterior: debe quedar en null
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $f = Financiador::withoutGlobalScopes()->firstWhere('nombre', 'IOMA');
+
+    expect($f->esquema_pago)->toBe('mes_vencido')
+        ->and($f->plazo_dias)->toBeNull();
+});
+
+it('sin esquema limpia el dia limite de presentacion', function () {
+    Livewire::actingAs($this->user)
+        ->test(Form::class)
+        ->set('nombre', 'Particular')
+        ->set('tipo', 'otro')
+        ->set('esquema_pago', '')
+        ->set('dia_limite_presentacion', 15) // sin esquema no aplica: null
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $f = Financiador::withoutGlobalScopes()->firstWhere('nombre', 'Particular');
+
+    expect($f->esquema_pago)->toBeNull()
+        ->and($f->dia_limite_presentacion)->toBeNull();
+});
+
+it('dias_fijos exige el plazo en dias', function () {
+    Livewire::actingAs($this->user)
+        ->test(Form::class)
+        ->set('nombre', 'OSDE')
+        ->set('tipo', 'obra_social')
+        ->set('esquema_pago', 'dias_fijos')
+        ->set('plazo_dias', null)
+        ->call('save')
+        ->assertHasErrors(['plazo_dias' => 'required_if']);
+});

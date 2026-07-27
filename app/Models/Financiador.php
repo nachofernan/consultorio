@@ -40,6 +40,18 @@ class Financiador extends Model
     public const TIPOS = ['obra_social', 'prepaga', 'ipross', 'otro'];
 
     /**
+     * Los esquemas de cobro posibles (D-025). Fuente unica de verdad: la usan la
+     * validacion del formulario y CalculadorVencimiento.
+     *
+     * - 'dias_fijos': paga a `plazo_dias` de la fecha de presentacion.
+     * - 'mes_vencido': paga a fin del mes siguiente al periodo, sin importar cuando
+     *   se presento.
+     *
+     * @var list<string>
+     */
+    public const ESQUEMAS = ['dias_fijos', 'mes_vencido'];
+
+    /**
      * @var string
      */
     protected $table = 'financiadores';
@@ -53,6 +65,9 @@ class Financiador extends Model
         'profesional_id',
         'nombre',
         'tipo',
+        'esquema_pago',
+        'plazo_dias',
+        'dia_limite_presentacion',
         'observaciones',
         'activo',
     ];
@@ -64,6 +79,8 @@ class Financiador extends Model
     {
         return [
             'activo' => 'boolean',
+            'plazo_dias' => 'integer',
+            'dia_limite_presentacion' => 'integer',
         ];
     }
 
