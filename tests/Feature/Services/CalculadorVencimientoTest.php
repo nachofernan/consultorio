@@ -114,3 +114,64 @@ it('sin esquema definido no proyecta nada', function () {
 
     expect($fecha)->toBeNull();
 });
+
+/*
+|--------------------------------------------------------------------------
+| CalculadorVencimiento: la fecha limite de presentacion (D-025, 2d)
+|--------------------------------------------------------------------------
+|
+| Tope para presentar la documentacion: dia_limite_presentacion del financiador,
+| anclado en el mes SIGUIENTE al periodo (hipotesis D-026). Independiente del
+| esquema de pago. Se prueba el dia normal, el recorte cuando el mes destino es
+| mas corto, el cruce de año y las dos anclas faltantes que dan null.
+|
+*/
+
+/** Financiador en memoria con el dia limite que pida el test. */
+function financiadorConLimite(?int $diaLimite): Financiador
+{
+    return new Financiador([
+        'dia_limite_presentacion' => $diaLimite,
+    ]);
+}
+
+it('fecha limite: cae el dia limite del mes siguiente al periodo', function () {
+    $fecha = $this->calc->fechaLimitePresentacion(
+        financiadorConLimite(10),
+        Carbon::create(2026, 7, 15),
+    );
+
+    // Se atiende en julio, se presenta lo de julio hasta el 10 de agosto.
+    expect($fecha)->toBeInstanceOf(CarbonImmutable::class)
+        ->and($fecha->toDateString())->toBe('2026-08-10');
+});
+
+it('fecha limite: recorta el dia al fin de un mes mas corto', function () {
+    // dia_limite 31 sobre el periodo de enero cae en febrero, que no tiene 31.
+    $fecha = $this->calc->fechaLimitePresentacion(
+        financiadorConLimite(31),
+        Carbon::create(2026, 1, 20),
+    );
+
+    expect($fecha->toDateString())->toBe('2026-02-28');
+});
+
+it('fecha limite: un periodo de diciembre cruza al año siguiente', function () {
+    $fecha = $this->calc->fechaLimitePresentacion(
+        financiadorConLimite(15),
+        Carbon::create(2026, 12, 5),
+    );
+
+    expect($fecha->toDateString())->toBe('2027-01-15');
+});
+
+it('fecha limite: sin dia limite cargado devuelve null', function () {
+    expect($this->calc->fechaLimitePresentacion(
+        financiadorConLimite(null),
+        Carbon::create(2026, 7, 15),
+    ))->toBeNull();
+});
+
+it('fecha limite: sin periodo devuelve null', function () {
+    expect($this->calc->fechaLimitePresentacion(financiadorConLimite(10), null))->toBeNull();
+});

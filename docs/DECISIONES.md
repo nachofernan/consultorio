@@ -732,6 +732,64 @@ estado.
 
 ---
 
+## D-026 · 2026-07-26 · Reporte "Pendiente por obra social" (Capa 2, paso 2d): derivado y de solo lectura; el mes siguiente como ancla del día límite
+
+- **Contexto:** cierra el paso 2d de D-025 —la última capa del circuito de obra social—. 2a/2b/2c
+  dejaron el andamiaje (plazos, entidad `Presentacion`, fechas y cobro); faltaba la pregunta que
+  motivó todo: *"¿qué obra social me debe cuánto, qué tengo por presentar (y ya se me pasó de
+  fecha), qué estoy esperando cobrar y qué se venció sin entrar?"* (README §11, "Pendiente por obra
+  social"). Es la mitad de "alertas y reporte" que faltaba; no toca la plata (es lectura).
+- **Decisión:**
+  - **Service `App\Services\ReporteObraSocial`** (axioma 3), de **solo lectura** y **derivado**
+    (axioma 2): no mueve un peso ni toca `CuentaCorriente::saldo()`. `panorama($hoy)` devuelve lo
+    pendiente **agrupado por institución** con su subtotal (README §11) más las **tres alertas** que
+    nombra el roadmap. Espejo de `Tablero`: no cachea (mismo criterio, ~decenas de lotes) y el
+    multi-tenant sale del global scope de `Presentacion` (D-010).
+  - **Filtro base = `pendiente > 0`** (lo que la OS todavía debe). Un lote saldado se cae del
+    reporte; uno cobrado a medias (estado `cobrado`, D-025 2c) sigue con su resto. Se sumaron las
+    derivaciones `Presentacion::montoCobrado()` (Σ pagos del lote) y `pendiente()` (`monto() −
+    montoCobrado()`), espejo de `monto()`.
+  - **Clasificación por `fecha_presentacion`, no por estado:** `rechazada` (estado `rechazado`) →
+    `por_presentar` (sin fecha de presentación) → `vencida` (presentada pero pasó la fecha estimada
+    de cobro) → `por_cobrar` (presentada, en plazo). Mirar la fecha y no el estado hace que un lote
+    cobrado a medias clasifique bien por su fecha estimada. **Los rechazados se listan** (siguen
+    debiendo plata trabada, D-025 2c) pero quedan **fuera de las tres alertas**: no están "en
+    circuito".
+  - **Las tres alertas:** *por presentar fuera de fecha* (no presentada y pasó el día límite), *por
+    cobrar* (presentada, en plazo) y *vencidas* (presentada, pasó la fecha estimada sin ingresar).
+  - **`dia_limite_presentacion` estrenado (lo cargó 2a sin consumidor):**
+    `CalculadorVencimiento::fechaLimitePresentacion($financiador, $periodo)` lo consume, anclado en
+    el **mes siguiente al período** —se atiende en M y se presenta lo de M a principios de M+1—,
+    mismo criterio de "mes siguiente" que `mes_vencido`. Independiente del esquema de pago. Blanda,
+    no plata: re-proyecta si cambia el día límite. **Hipótesis revisable (misma honestidad que
+    IPROSS en D-025):** el "mes siguiente" sale del análisis de dominio, no de la planilla real de
+    la profesional; se corrige en cuanto ella aporte cómo funciona de verdad.
+  - **UI del reporte** (`App\Livewire\ObraSocial\Reporte`, ruta `obra-social`, nav "Obra social"):
+    solo renderiza el panorama —tres tarjetas de alerta arriba, detalle por institución abajo—. No
+    calcula nada (axioma 3).
+- **Descartado / diferido:**
+  - **La UI operativa del circuito** (armar / facturar / presentar / cobrar desde la ficha, que 2c
+    dejó parada "junto con 2d") **NO entra acá:** es otro acto —operar el circuito, no reportarlo—,
+    toca el componente `Pacientes\Show` que ya está sobredimensionado y arrastra el corte diferido
+    de D-021/D-022 (extraer la tabla de sesiones). Se hace en su propia vuelta para no meter una
+    edición grande y riesgosa a la par del reporte de lectura.
+  - **Anclar el día límite en el mismo mes del período** —posible, pero el patrón real del consultorio
+    es presentar el mes vencido; se elige el mes siguiente por coherencia con `mes_vencido` y se deja
+    revisable—.
+  - **Cachear el reporte** —igual que el `Tablero`: sin dolor a esta escala; si algún día se cachea,
+    este es el punto que consume el cache—.
+- **Consecuencia:** núcleo con tests (calculador: día límite en el mes siguiente, recorte a mes
+  corto, cruce de año, anclas faltantes; `Presentacion`: cobrado/pendiente/parcial/saldado, fecha
+  límite; `ReporteObraSocial`: las tres situaciones, rechazado fuera de alertas, cobro parcial que
+  deja resto, agrupación por institución, aislamiento por tenant, y que el reporte no muta nada) +
+  smoke test del componente Livewire. Suite completa: **179 passed**. No se tocó el modelo de plata:
+  la invariante `saldo() == deudaPaciente() + pendienteInstitucion()` queda intacta (el reporte solo
+  lee lo ya congelado).
+- **Estado:** vigente. Cierra el paso 2d de D-025 en su mitad de **alertas y reporte**; la **UI
+  operativa del circuito** queda como próximo paso (junior, con el corte de `Show` pendiente).
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

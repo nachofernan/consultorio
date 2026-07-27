@@ -5,6 +5,47 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-26 — Sesión 13: Circuito de obra social — alertas y reporte (2d), D-026
+
+**Qué se hizo:**
+
+- **2d — Alertas y reporte (senior con tests + UI de reporte).** Cierra la última capa de D-025 en su
+  mitad de reporte. Diseño confirmado antes de codear, con una hipótesis dejada explícita (el ancla
+  del día límite).
+  - **`CalculadorVencimiento::fechaLimitePresentacion($financiador, $periodo)`:** estrena el
+    `dia_limite_presentacion` que 2a había cargado sin consumidor. Anclado en el **mes siguiente al
+    período** (se atiende en M, se presenta lo de M a principios de M+1), mismo criterio que
+    `mes_vencido`; recorta el día si el mes destino es más corto; cruza de año. **Hipótesis revisable**
+    igual que IPROSS (D-025): sale del análisis, no de la planilla real de la profesional.
+  - **Derivaciones en `Presentacion`:** `montoCobrado()` (Σ pagos del lote), `pendiente()` (`monto() −
+    montoCobrado()`) y `fechaLimitePresentacion()`. Todo derivado (axioma 2), espejo de `monto()`.
+  - **Service `App\Services\ReporteObraSocial`** (axioma 3, solo lectura): `panorama($hoy)` agrupa lo
+    pendiente **por institución** con subtotal (README §11) y arma las **tres alertas** del roadmap —por
+    presentar fuera de fecha, por cobrar, vencidas—. Filtra por `pendiente > 0`; clasifica por
+    `fecha_presentacion` (no por estado) para que un cobro parcial caiga bien; los rechazados se listan
+    pero fuera de las alertas. No cachea (espejo de `Tablero`), tenant del global scope.
+  - **UI de reporte:** `App\Livewire\ObraSocial\Reporte` (ruta `obra-social`, nav "Obra social"), solo
+    renderiza el panorama —tres tarjetas de alerta arriba, detalle por institución abajo—.
+  - **Tests:** 26 nuevos (calculador, `Presentacion`, `ReporteObraSocial` y smoke del componente
+    Livewire). No se tocó el modelo de plata: la invariante queda intacta.
+
+**Estado en que quedó:**
+
+- Suite completa: **179 passed** (venía de 155 en 2c). El reporte "Pendiente por obra social" contesta
+  qué debe cada OS y en qué parte del circuito está cada presentación. Sin verificación visual (la hace
+  el usuario). Sin commitear todavía al momento de escribir esto.
+- El circuito de OS está completo en su **motor y su lectura**; falta operarlo desde la UI.
+
+**Qué sigue (próxima sesión):**
+
+- **UI operativa del circuito** (junior): armar el lote desde las sesiones del paciente, y
+  facturar/presentar/cobrar desde la ficha, cableando `ArmarPresentacion` y `GestionarPresentacion`.
+  Arrastra el corte diferido de `Pacientes\Show` (extraer la tabla de sesiones, D-021/D-022): conviene
+  encararlo junto.
+- Suelto de D-025: el **IPROSS mes vencido** chico sobre `deudaPaciente()`.
+
+---
+
 ## 2026-07-26 — Sesión 12: Circuito de obra social — fechas + cobro (2c), D-025
 
 **Qué se hizo:**

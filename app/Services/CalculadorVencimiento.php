@@ -50,6 +50,48 @@ class CalculadorVencimiento
     }
 
     /**
+     * Fecha TOPE para presentar la documentacion de un periodo ante la obra social
+     * (D-025, paso 2d). Deriva del `dia_limite_presentacion` del financiador (el dia del
+     * mes hasta el que se puede presentar) que 2a dejo cargado sin consumidor.
+     *
+     * Ancla en el mes SIGUIENTE al periodo atendido —se atiende en el mes M y se presenta
+     * lo de M a principios de M+1—, mismo criterio de "mes siguiente" que 'mes_vencido'
+     * ({@see porMesVencido()}). Es independiente del esquema de pago: el tope de
+     * presentacion existe igual para 'dias_fijos' que para 'mes_vencido'. Blanda, no plata:
+     * si cambia el dia limite del financiador, re-proyecta al actual.
+     *
+     * HIPOTESIS revisable (D-026): el "mes siguiente" sale del analisis de dominio, no de
+     * la planilla real de la profesional; el dia se corrige a fin de mes si el mes destino
+     * es mas corto (un dia_limite 31 sobre un febrero cae al 28/29).
+     *
+     * Devuelve null si el financiador no tiene dia limite cargado o si falta el periodo:
+     * sin ancla no hay tope, no es un error.
+     *
+     * @param  CarbonInterface|null  $periodo  Cualquier fecha dentro del mes del periodo atendido.
+     *
+     * Cubierto por: CalculadorVencimientoTest ('fecha limite: cae el dia limite del mes
+     * siguiente al periodo', 'fecha limite: recorta el dia al fin de un mes mas corto',
+     * 'fecha limite: un periodo de diciembre cruza al año siguiente', 'fecha limite: sin
+     * dia limite cargado devuelve null', 'fecha limite: sin periodo devuelve null').
+     */
+    public function fechaLimitePresentacion(Financiador $financiador, ?CarbonInterface $periodo): ?CarbonImmutable
+    {
+        if ($financiador->dia_limite_presentacion === null || $periodo === null) {
+            return null;
+        }
+
+        $mesLimite = CarbonImmutable::instance($periodo)
+            ->startOfMonth()
+            ->addMonth();
+
+        // Recorta el dia al ultimo del mes destino: un dia_limite 31 sobre febrero no
+        // debe desbordar a marzo (day(31) saltaria de mes).
+        $dia = min($financiador->dia_limite_presentacion, $mesLimite->daysInMonth);
+
+        return $mesLimite->day($dia);
+    }
+
+    /**
      * `fechaPresentacion + plazo_dias`. Null si falta cualquiera de los dos.
      */
     private function porDiasFijos(?CarbonInterface $fechaPresentacion, ?int $plazoDias): ?CarbonImmutable

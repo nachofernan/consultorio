@@ -86,10 +86,14 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         fechas es el registro). Tests: transiciones, guardas de orden, cobro total/parcial, **invariante
         intacta**, fecha estimada en ambos esquemas. Suite **155 passed**. *La UI —armar/facturar/
         presentar/cobrar desde la ficha— queda para junior, junto con 2d.*
-  - [ ] **2d — Alertas y reporte.** "Pendientes de presentar fuera de fecha" (pasado
-        `dia_limite_presentacion`), "por cobrar con fecha estimada", "vencidas sin cobrar" — el
-        reporte "Pendiente por obra social" del README §11. Queries de alerta (senior) + vistas
-        (junior).
+  - [x] **2d — Alertas y reporte** (D-026). Service `ReporteObraSocial` (solo lectura, derivado):
+        agrupa lo pendiente por institución (README §11) y arma las tres alertas —"por presentar
+        fuera de fecha" (pasado `dia_limite_presentacion`, estrenado acá anclado al mes siguiente),
+        "por cobrar" y "vencidas sin cobrar"—. Derivaciones `Presentacion::montoCobrado()/pendiente()`
+        y `CalculadorVencimiento::fechaLimitePresentacion()`. UI de reporte (`ObraSocial\Reporte`, ruta
+        `obra-social`, nav "Obra social"). Suite **179 passed**. *Pendiente: la **UI operativa** del
+        circuito —armar/facturar/presentar/cobrar desde la ficha, parada en 2c— queda como próximo
+        paso junior (arrastra el corte de `Pacientes\Show`, D-021/D-022).*
 - [ ] **IPROSS — vencimiento mes vencido (chico, aparte de D-025).** Fecha esperada de cobro sobre
       `deudaPaciente()` reusando el calculador de 2a (`financiador.esquema_pago = mes_vencido`). Fuera
       del circuito de presentación: la familia paga, no hay factura ni documentación (D-016/D-025).

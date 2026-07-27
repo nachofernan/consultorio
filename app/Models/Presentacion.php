@@ -111,6 +111,57 @@ class Presentacion extends Model
     }
 
     /**
+     * Lo efectivamente cobrado de este lote: Σ monto de sus pagos institucionales
+     * ({@see pagos()}, origen=financiador). Derivado, no guardado (axioma 2). Normalmente
+     * un solo pago; puede haber varios si el cobro entro en partes (un rechazo parcial deja
+     * el resto pendiente y despues llega otro pago, D-025 2c). Pesos enteros (D-007).
+     *
+     * Cubierto por: PresentacionTest ('el cobrado suma los pagos institucionales del lote',
+     * 'un lote sin pagos tiene cobrado 0').
+     */
+    public function montoCobrado(): int
+    {
+        return (int) $this->pagos()->sum('monto');
+    }
+
+    /**
+     * Lo que la obra social todavia debe por este lote: {@see monto()} facturado menos
+     * {@see montoCobrado()} ya ingresado. Es el pendiente del lote que alimenta el reporte
+     * "Pendiente por obra social" (D-025, paso 2d / README §11). Derivado, no guardado
+     * (axioma 2).
+     *
+     * Un lote 'cobrado' de forma PARCIAL (el pago fue menor al monto, D-025 2c) sigue
+     * teniendo pendiente > 0: el estado dice "ya entro algo", el pendiente dice "falta
+     * esto". Puede dar negativo si la OS pago de mas; el reporte lo trata como sin
+     * pendiente (no lo lista).
+     *
+     * Cubierto por: PresentacionTest ('el pendiente es el monto menos lo cobrado', 'un
+     * cobro parcial deja pendiente el resto', 'un lote saldado tiene pendiente 0').
+     */
+    public function pendiente(): int
+    {
+        return $this->monto() - $this->montoCobrado();
+    }
+
+    /**
+     * Fecha TOPE para presentar la documentacion de este lote ante la obra social (D-025,
+     * paso 2d). Proyeccion blanda derivada del `dia_limite_presentacion` del financiador y
+     * el periodo del lote via {@see CalculadorVencimiento::fechaLimitePresentacion()}; no se
+     * guarda. Null si el financiador no tiene dia limite cargado. Pasada esta fecha sin
+     * haber presentado, el lote entra en la alerta "por presentar fuera de fecha".
+     *
+     * Cubierto por: PresentacionTest ('la fecha limite de presentacion deriva del dia
+     * limite del financiador', 'la fecha limite es null sin dia limite cargado').
+     */
+    public function fechaLimitePresentacion(): ?CarbonImmutable
+    {
+        return (new CalculadorVencimiento)->fechaLimitePresentacion(
+            $this->financiador,
+            $this->periodo,
+        );
+    }
+
+    /**
      * Fecha ESTIMADA en que deberia ingresar el cobro de este lote (D-025, paso 2c).
      * Proyeccion blanda, NO plata: se deriva del esquema del financiador via
      * {@see CalculadorVencimiento} y no se guarda —si manana cambia el plazo de la obra

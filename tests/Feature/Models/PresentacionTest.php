@@ -2,6 +2,7 @@
 
 use App\Models\Financiador;
 use App\Models\Paciente;
+use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Models\Sesion;
 
@@ -118,4 +119,86 @@ it('la fecha estimada de cobro es null sin ancla', function () {
     ]);
 
     expect($presentacion->fechaCobroEstimada())->toBeNull();
+});
+
+/*
+|--------------------------------------------------------------------------
+| Presentacion: cobrado, pendiente y fecha limite (D-025, paso 2d)
+|--------------------------------------------------------------------------
+|
+| Lo cobrado y lo pendiente se DERIVAN (axioma 2): cobrado = Σ pagos del lote,
+| pendiente = monto - cobrado. Un cobro parcial deja el resto pendiente aunque el
+| estado sea 'cobrado'. La fecha limite deriva del dia_limite del financiador.
+|
+*/
+
+it('un lote sin pagos tiene cobrado 0 y pendiente igual al monto', function () {
+    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+
+    expect($this->presentacion->montoCobrado())->toBe(0)
+        ->and($this->presentacion->pendiente())->toBe(10000);
+});
+
+it('el cobrado suma los pagos institucionales del lote', function () {
+    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+
+    Pago::factory()->deInstitucion()->create([
+        'profesional_id' => $this->presentacion->profesional_id,
+        'paciente_id' => $this->presentacion->paciente_id,
+        'presentacion_id' => $this->presentacion->id,
+        'monto' => 6000,
+    ]);
+
+    expect($this->presentacion->montoCobrado())->toBe(6000);
+});
+
+it('un cobro parcial deja pendiente el resto', function () {
+    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+
+    Pago::factory()->deInstitucion()->create([
+        'profesional_id' => $this->presentacion->profesional_id,
+        'paciente_id' => $this->presentacion->paciente_id,
+        'presentacion_id' => $this->presentacion->id,
+        'monto' => 4000,
+    ]);
+
+    expect($this->presentacion->pendiente())->toBe(6000);
+});
+
+it('un lote saldado tiene pendiente 0', function () {
+    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+
+    Pago::factory()->deInstitucion()->create([
+        'profesional_id' => $this->presentacion->profesional_id,
+        'paciente_id' => $this->presentacion->paciente_id,
+        'presentacion_id' => $this->presentacion->id,
+        'monto' => 10000,
+    ]);
+
+    expect($this->presentacion->pendiente())->toBe(0);
+});
+
+it('la fecha limite de presentacion deriva del dia limite del financiador', function () {
+    $financiador = Financiador::factory()->create([
+        'dia_limite_presentacion' => 10,
+    ]);
+    $presentacion = Presentacion::factory()->create([
+        'profesional_id' => $financiador->profesional_id,
+        'financiador_id' => $financiador->id,
+        'periodo' => '2026-07-01',
+    ]);
+
+    expect($presentacion->fechaLimitePresentacion()->toDateString())->toBe('2026-08-10');
+});
+
+it('la fecha limite es null sin dia limite cargado', function () {
+    $financiador = Financiador::factory()->create([
+        'dia_limite_presentacion' => null,
+    ]);
+    $presentacion = Presentacion::factory()->create([
+        'profesional_id' => $financiador->profesional_id,
+        'financiador_id' => $financiador->id,
+    ]);
+
+    expect($presentacion->fechaLimitePresentacion())->toBeNull();
 });

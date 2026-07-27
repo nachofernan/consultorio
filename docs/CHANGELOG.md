@@ -248,14 +248,32 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     `origen=financiador`, así que resta del pendiente sin desbalancear el saldo. 14 tests nuevos
     (transiciones, guardas, cobro total/parcial, invariante intacta, `fechaCobroEstimada` en ambos
     esquemas). Suite **155 passed**.
+- **Circuito de facturación de obra social — Capa 2, paso 2d** (D-026): las **alertas y el reporte**
+  "Pendiente por obra social" (README §11), de solo lectura y derivado —no toca la plata—.
+  - *Service `ReporteObraSocial`* (axioma 3): `panorama($hoy)` agrupa lo pendiente **por institución**
+    con subtotal y arma las **tres alertas** —por presentar fuera de fecha, por cobrar (en plazo) y
+    vencidas (pasó la fecha estimada sin ingresar)—. Filtra por `pendiente > 0`: un lote saldado se
+    cae, uno cobrado a medias sigue con su resto. Clasifica por `fecha_presentacion` (no por estado);
+    los rechazados se listan pero quedan fuera de las alertas. Espejo de `Tablero`: no cachea, tenant
+    del global scope.
+  - *Derivaciones nuevas:* `Presentacion::montoCobrado()` (Σ pagos del lote) y `pendiente()` (`monto()
+    − montoCobrado()`); `CalculadorVencimiento::fechaLimitePresentacion()` estrena el
+    `dia_limite_presentacion` que 2a había cargado sin consumidor, anclado en el **mes siguiente al
+    período** (hipótesis revisable, misma honestidad que IPROSS en D-025).
+  - *UI de reporte:* `App\Livewire\ObraSocial\Reporte` (ruta `obra-social`, nav "Obra social"), solo
+    renderiza el panorama. 26 tests nuevos (calculador, `Presentacion`, service y smoke del
+    componente). No mueve la invariante `saldo == deudaPaciente + pendienteInstitucion`. Suite
+    **179 passed**. *Pendiente: la UI operativa del circuito —armar/facturar/presentar/cobrar desde
+    la ficha— queda como próximo paso.*
 
 ### Sin construir todavía
 
-- **Circuito de facturación de obra social — Capa 2, paso 2d** (D-025): las alertas y el reporte
-  "pendiente por obra social" (presentadas fuera de fecha pasado el `dia_limite_presentacion`, por
-  cobrar con fecha estimada, vencidas sin cobrar). Más el **IPROSS mes vencido** chico (fecha esperada
-  sobre `deudaPaciente()`, aparte del circuito de presentación). `ValorSesion` (versionado de
-  aranceles, D-014). Estrategia de cache del saldo y los reportes que faltan (estado de cuenta
+- **UI operativa del circuito de obra social** (parada en 2c / D-026): armar el lote desde sesiones,
+  facturar, presentar y cobrar desde la ficha del paciente. Arrastra el corte diferido de
+  `Pacientes\Show` (D-021/D-022). Es trabajo de `junior`.
+- **IPROSS mes vencido** chico (D-025, aparte del circuito de presentación): fecha esperada de cobro
+  sobre `deudaPaciente()` reusando `financiador.esquema_pago = mes_vencido`. `ValorSesion` (versionado
+  de aranceles, D-014). Estrategia de cache del saldo y los reportes que faltan (estado de cuenta
   imprimible por paciente, pacientes desactualizados).
 - **UI de edición de sesión — Bloque D de D-018:** cablear el motor del Bloque C a la vista —sección
   "Sesiones" en la ficha (fila por sesión con valor/pagado/pendiente/estado + editar estado /
