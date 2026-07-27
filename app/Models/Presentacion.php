@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use App\Actions\Presentaciones\GestionarPresentacion;
 use App\Models\Concerns\BelongsToProfesional;
+use App\Services\CalculadorVencimiento;
 use App\Services\CuentaCorriente;
+use Carbon\CarbonImmutable;
 use Database\Factories\PresentacionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -22,8 +25,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * \App\Services\CuentaCorriente::saldo()} ni el congelamiento (guardrail de diseno de
  * D-025: la invariante saldo == deudaPaciente + pendienteInstitucion queda intacta).
  *
- * Capa 2 / paso 2b: entidad + link + armado. El circuito de fechas y el cobro
- * (pago origen=financiador con presentacion_id) son 2c.
+ * Capa 2 completa hasta 2c: entidad + link + armado (2b) y el circuito de fechas + cobro
+ * (2c) —{@see fechaCobroEstimada()} y {@see GestionarPresentacion} manejan las transiciones
+ * y el pago origen=financiador linkeado—. Faltan las alertas/reporte (2d) y la UI.
  */
 class Presentacion extends Model
 {
@@ -107,6 +111,31 @@ class Presentacion extends Model
     }
 
     /**
+     * Fecha ESTIMADA en que deberia ingresar el cobro de este lote (D-025, paso 2c).
+     * Proyeccion blanda, NO plata: se deriva del esquema del financiador via
+     * {@see CalculadorVencimiento} y no se guarda —si manana cambia el plazo de la obra
+     * social, re-proyecta al plazo actual (a diferencia del {@see monto()}, que si es
+     * plata y ya viene congelado en la sesion, D-023)—.
+     *
+     * 'dias_fijos' ancla en fecha_presentacion (`+ plazo_dias`): null mientras no se
+     * presento. 'mes_vencido' ancla en el periodo (fin del mes siguiente), asi que hay
+     * estimacion apenas se arma el lote. La fecha REAL de cobro, cuando ingresa, vive en
+     * fecha_cobro_real (la carga {@see GestionarPresentacion::registrarCobro()}).
+     *
+     * Cubierto por: PresentacionTest ('la fecha estimada de cobro deriva por dias fijos
+     * desde la presentacion', 'la fecha estimada de cobro deriva por mes vencido desde el
+     * periodo', 'la fecha estimada de cobro es null sin ancla').
+     */
+    public function fechaCobroEstimada(): ?CarbonImmutable
+    {
+        return (new CalculadorVencimiento)->estimarCobro(
+            $this->financiador,
+            $this->fecha_presentacion,
+            $this->periodo,
+        );
+    }
+
+    /**
      * La institucion a la que se le factura el lote (la obra social).
      *
      * @return BelongsTo<Financiador, $this>
@@ -134,5 +163,19 @@ class Presentacion extends Model
     public function sesiones(): HasMany
     {
         return $this->hasMany(Sesion::class);
+    }
+
+    /**
+     * Los pagos institucionales que saldaron este lote (D-025, paso 2c). Normalmente uno
+     * (el cobro de la obra social), pero puede haber varios si el cobro entra en partes
+     * (un rechazo parcial deja el resto pendiente y despues llega otro pago). No entran en
+     * el {@see monto()} —que es lo facturado, derivado de las sesiones—; son el "haber"
+     * del circuito. Bajan {@see CuentaCorriente::pendienteInstitucion()} por su origen.
+     *
+     * @return HasMany<Pago, $this>
+     */
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(Pago::class);
     }
 }

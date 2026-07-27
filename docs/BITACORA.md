@@ -5,6 +5,106 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-26 — Sesión 12: Circuito de obra social — fechas + cobro (2c), D-025
+
+**Qué se hizo:**
+
+- **2c — Circuito de fechas + cobro (senior, zona plata, con tests).** Es el primer y único toque de
+  plata de la Capa 2. Diseño confirmado antes de codear (tres bifurcaciones: cobro **editable** con
+  prefill a `monto()`, rechazo que **solo marca estado**, y alcance **motor + tests sin UI**).
+  - **Link de plata:** migración `pagos.presentacion_id` nullable con `nullOnDelete` —el único toque
+    aditivo al modelo de plata que D-025 previó—. Un pago `origen=financiador` cuelga del lote que
+    saldó; no entra en la fórmula (`pendienteInstitucion` lo cuenta con o sin el link, es
+    trazabilidad). Borrar el lote desasocia el pago, nunca lo evapora.
+  - **`Presentacion::fechaCobroEstimada()`:** deriva vía el `CalculadorVencimiento` de 2a
+    (`dias_fijos` ancla en `fecha_presentacion + plazo_dias`; `mes_vencido` en el período). Proyección
+    blanda, no se guarda; la fecha **real** vive en `fecha_cobro_real`. Se sumó la relación
+    `Presentacion::pagos()` y `Pago::presentacion()`.
+  - **Action `Presentaciones\GestionarPresentacion`** (vía única del circuito, espejo de
+    `ActualizarSesionAction`): `facturar` (nº + fecha → `facturado`, re-facturar corrige), `presentar`
+    (fecha → `presentado`), `registrarCobro` (**toca la plata**: crea el `Pago` `origen=financiador` a
+    nivel lote —`sesion_id` null— que baja `pendienteInstitucion`, marca `fecha_cobro_real` y
+    `cobrado`; monto editable → parcial deja el resto pendiente) y `rechazar` (solo estado, no reasigna
+    la plata). Guardas mínimas de orden (no presentar/cobrar sin facturar, no cobrar/rechazar
+    incoherente). Transiciones **sin auditar** (D-013): la entidad con sus fechas es el registro; el
+    cobro deja su rastro como `Pago`.
+  - **Tests (14 nuevos):** `GestionarPresentacionTest` (11: transiciones, guardas, cobro total/parcial,
+    invariante `saldo == deuda + pendiente` intacta) + `fechaCobroEstimada` en ambos esquemas y sin
+    ancla (3 en `PresentacionTest`).
+
+**Estado en que quedó:**
+
+- 2c completo. Suite **155 passed** (349 assertions). Commiteado junto con el CHANGELOG/ROADMAP/
+  BITÁCORA que traían el 2a/2b sin registrar.
+
+**Qué sigue (próxima sesión):**
+
+- **2d — Alertas y reporte** (junior + senior): "pendiente por obra social", presentadas fuera de
+  fecha (pasado `dia_limite_presentacion`), por cobrar con fecha estimada, vencidas sin cobrar. Y la
+  **UI del circuito** de 2c (armar/facturar/presentar/cobrar desde la ficha), que quedó afuera a
+  propósito.
+- Aparte: **IPROSS mes vencido** chico (fecha esperada sobre `deudaPaciente()`) y el **Bloque D** de
+  D-018 (UI de edición de sesión) que sigue pendiente.
+
+---
+
+## 2026-07-26 — Sesión 11: Circuito de obra social — plazos (2a) y entidad `Presentacion` (2b), D-025
+
+**Qué se hizo:**
+
+- Se cerró el diseño de la **Capa 2** del circuito de obra social (D-025, en modo mentor, commiteado
+  aparte): una entidad **`Presentacion`** que agrupa **sesiones** (no `Cargos`, que no existen —
+  D-014/D-023) para seguirle el circuito temporal a la facturación de OS —qué facturé, cuándo
+  presenté, cuándo debería cobrar, cuándo cobré—. La clave de diseño fue el **grano de los hechos**:
+  cinco de los seis que se siguen son por lote, no por sesión, así que la unidad de trabajo es el
+  lote `financiador × paciente × período`. IPROSS queda **afuera** del circuito (paga la familia, no
+  hay factura que presentar). El build se ordenó en cuatro capas: 2a plazos → 2b entidad → 2c
+  circuito+cobro → 2d alertas.
+- **2a — Plazos en el financiador (senior, con tests):** migración aditiva `esquema_pago`
+  (`dias_fijos | mes_vencido`), `plazo_dias`, `dia_limite_presentacion` (los tres que D-016 aplazó a
+  propósito). Service puro `App\Services\CalculadorVencimiento` que proyecta la fecha estimada de
+  cobro: `dias_fijos` ancla en la presentación (`+ plazo_dias`), `mes_vencido` en el período (fin del
+  mes siguiente, con normalización a inicio de mes para que un día 31 no desborde). Proyección
+  **blanda**: no se snapshotea (a diferencia del monto, que sí es plata y ya está congelado). Base
+  compartida OS + IPROSS. `CalculadorVencimientoTest` en ambos esquemas y bordes de fecha. Commiteado
+  (`ce092c4`).
+- **2b — Entidad `Presentacion` + link (senior, con tests):**
+  - **Migración `presentaciones`** con grano `financiador × paciente × período`; tabla **completa**
+    (incluye los campos del circuito que 2c va a cablear: `nro_factura` **sin `unique`**,
+    `fecha_facturacion/presentacion/cobro_real`, `estado_gestion` default `pendiente_facturacion`,
+    `periodo`) —partir el `create` por capa era churn—. `sesiones.presentacion_id` nullable con
+    **`nullOnDelete`**: borrar un lote **desagrupa** la sesión, nunca la destruye (la sesión es la
+    fuente de verdad de la plata). Aditiva pura: no toca `valor_snapshot` ni el saldo.
+  - **Modelo `Presentacion`** (relaciones `financiador`/`paciente`/`sesiones`, `ESTADOS_GESTION`) con
+    `monto()` **derivado** de `Σ parteInstitucion` de sus sesiones que generan saldo —mismo criterio
+    SQL que `pendienteInstitucion()`, para que el monto del lote no pueda divergir de lo que la cuenta
+    corriente considera pendiente (axioma 2)—.
+  - **Action `Presentaciones\ArmarPresentacion`:** crea el lote en `pendiente_facturacion` y linkea
+    las sesiones indicadas; corta con `InvalidArgumentException` si una sesión es de otro paciente
+    (atribuiría plata mal). No decide fechas ni transiciones (eso es 2c).
+  - **Tests (11):** armado + estado inicial, link, normalización del período a inicio de mes, tenant,
+    guard de paciente ajeno (y que no deja nada a medio armar), monto derivado (OS entero + prepaga
+    resto tras copago + sesión sin saldo ignorada), y el **guardrail**: armar un lote no mueve
+    `saldo()`, `deudaPaciente()` ni `pendienteInstitucion()`, y la invariante
+    `deuda + pendiente == saldo` queda intacta.
+
+**Estado en que quedó:**
+
+- 2a y 2b completos. Suite **141 passed** (322 assertions), Pint limpio, `migrate:fresh --seed` corre
+  con las migraciones nuevas. 2b commiteado (`bccd0c4`); CHANGELOG y BITÁCORA se dejan **sin
+  commitear** a propósito, para que entren en el commit de 2c.
+
+**Qué sigue (próxima sesión):**
+
+- **2c — Circuito de fechas + cobro (zona plata).** `pagos.presentacion_id` nullable, registrar
+  facturación (fecha + nº), presentación (fecha) y cobro (pago `origen=financiador` linkeado), las
+  transiciones de `estado_gestion` y la `fecha_cobro_estimada` derivada con el `CalculadorVencimiento`
+  del 2a. Toca el modelo de plata → va con tests de invariante.
+- Después: **2d** (alertas y reporte "pendiente por obra social") y el **IPROSS mes vencido** chico,
+  aparte del circuito de presentación.
+
+---
+
 ## 2026-07-25 — Sesión 10: Split paciente/institución sin `Cargo` (D-023)
 
 **Qué se hizo:**

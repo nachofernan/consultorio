@@ -207,14 +207,56 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     de `CuentaCorriente` y su invariante, y el pendiente institucional del tablero. Seeder rearmado
     con escenarios de las cuatro modalidades. Suite **114 passed**.
 - Decisión D-023 (split con atributos, sin `Cargo`; refina D-014/D-016).
+- **Circuito de facturación de obra social — Capa 2, pasos 2a + 2b** (D-025): el andamiaje del
+  seguimiento de presentaciones, todavía sin tocar la plata.
+  - *Plazos en el financiador (2a):* `esquema_pago` (`dias_fijos` | `mes_vencido`), `plazo_dias` y
+    `dia_limite_presentacion` (los tres nullable; los que D-016 había aplazado a propósito). Service
+    puro `CalculadorVencimiento` que proyecta la fecha estimada de cobro —`dias_fijos` ancla en la
+    presentación (`+ plazo_dias`), `mes_vencido` en el período (fin del mes siguiente)—. Es
+    proyección blanda: no se snapshotea, re-proyecta si cambia el plazo. Base compartida OS + IPROSS.
+    Tests del calculador en ambos esquemas y bordes de fecha.
+  - *Entidad `Presentacion` + link (2b):* tabla `presentaciones` (grano `financiador × paciente ×
+    período`, tabla completa, `nro_factura` **sin `unique`**) y `sesiones.presentacion_id` nullable
+    con `nullOnDelete` (borrar un lote desagrupa la sesión, no la destruye: la sesión es la fuente de
+    verdad de la plata). Modelo con `monto()` **derivado** de `Σ parteInstitucion` de las sesiones que
+    generan saldo (mismo criterio que `pendienteInstitucion`, para que no diverjan). Action
+    `Presentaciones\ArmarPresentacion`: crea el lote en `pendiente_facturacion`, linkea las sesiones
+    y corta si una es de otro paciente. **No mueve `saldo()` ni la invariante
+    `deuda + pendiente == saldo`.** 11 tests; suite **141 passed**.
+- Decisión D-025 (circuito de OS con entidad `Presentacion` que agrupa sesiones; IPROSS aparte;
+  cierra la abierta "lotes de facturación de obra social"; refina D-016/D-023).
+- **Circuito de facturación de obra social — Capa 2, paso 2c** (D-025): el circuito de fechas y el
+  **cobro** del lote —el primer y único toque de plata de la Capa 2—.
+  - *Link de plata:* `pagos.presentacion_id` nullable con `nullOnDelete` (el único toque aditivo al
+    modelo de plata que D-025 previó): un pago `origen=financiador` puede colgar del lote que saldó,
+    sin entrar en la fórmula del saldo —`pendienteInstitucion` lo cuenta con o sin el link; la columna
+    es trazabilidad—. Borrar un lote desasocia el pago, nunca lo evapora.
+  - *Fecha estimada de cobro derivada:* `Presentacion::fechaCobroEstimada()` proyecta vía el
+    `CalculadorVencimiento` de 2a (`dias_fijos` ancla en la presentación, `mes_vencido` en el período).
+    Proyección blanda, no se guarda; la fecha **real** vive en `fecha_cobro_real`.
+  - *Action `Presentaciones\GestionarPresentacion`* (vía única del circuito, espejo de
+    `ActualizarSesionAction`): `facturar` (nº + fecha → `facturado`), `presentar` (fecha →
+    `presentado`), `registrarCobro` (**toca la plata**: crea el `Pago` `origen=financiador` a nivel
+    lote —`sesion_id` null, la OS transfiere por la presentación— que baja `pendienteInstitucion`,
+    marca `fecha_cobro_real` y `cobrado`) y `rechazar` (solo marca estado, **no** reasigna ni da de
+    baja la plata: eso es una decisión aparte). Monto del cobro **editable** (prefill a `monto()`): un
+    cobro parcial deja el resto pendiente, como el circuito chico modela un pago parcial. Guardas
+    mínimas de orden (no se presenta/cobra sin facturar, no se cobra ni rechaza un lote incoherente).
+    Las transiciones **no se auditan** (D-013): la `Presentacion` con sus fechas es el registro del
+    circuito; el único evento de plata —el cobro— deja su rastro como `Pago`.
+  - **No mueve la invariante** `saldo == deudaPaciente + pendienteInstitucion`: el cobro es
+    `origen=financiador`, así que resta del pendiente sin desbalancear el saldo. 14 tests nuevos
+    (transiciones, guardas, cobro total/parcial, invariante intacta, `fechaCobroEstimada` en ambos
+    esquemas). Suite **155 passed**.
 
 ### Sin construir todavía
 
-- **Circuito de facturación de obra social — Capa 2** (D-016/D-023): estados de gestión
-  (`por_facturar → facturado → presentado → cobrado`), fechas, número de factura y vencimiento
-  estimado según el plazo del financiador; qué facturé y qué me falta facturar. `ValorSesion`
-  (versionado de aranceles, D-014). Estrategia de cache del saldo y los reportes que faltan (estado
-  de cuenta imprimible por paciente, pacientes desactualizados).
+- **Circuito de facturación de obra social — Capa 2, paso 2d** (D-025): las alertas y el reporte
+  "pendiente por obra social" (presentadas fuera de fecha pasado el `dia_limite_presentacion`, por
+  cobrar con fecha estimada, vencidas sin cobrar). Más el **IPROSS mes vencido** chico (fecha esperada
+  sobre `deudaPaciente()`, aparte del circuito de presentación). `ValorSesion` (versionado de
+  aranceles, D-014). Estrategia de cache del saldo y los reportes que faltan (estado de cuenta
+  imprimible por paciente, pacientes desactualizados).
 - **UI de edición de sesión — Bloque D de D-018:** cablear el motor del Bloque C a la vista —sección
   "Sesiones" en la ficha (fila por sesión con valor/pagado/pendiente/estado + editar estado /
   corregir valor / borrar) y panel de mover-turno en la agenda (que consume

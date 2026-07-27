@@ -77,11 +77,15 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         `Presentaciones\ArmarPresentacion` (crea el lote en `pendiente_facturacion`, linkea sesiones,
         guarda contra sesión de otro paciente). Tests: agrupa bien, monto derivado, no mueve el saldo
         ni la invariante. Las fechas del circuito y las transiciones de `estado_gestion` quedan para 2c.
-  - [ ] **2c — Circuito de fechas + cobro (zona plata).** Registrar facturación (fecha + nº),
-        presentación (fecha), cobro (pago `origen=financiador` con `presentacion_id` nullable) +
-        `estado_gestion` (`pendiente_facturacion → facturado → presentado → cobrado / rechazado`) +
-        `fecha_cobro_estimada` derivada. Tests: transiciones, el pago institucional baja
-        `pendienteInstitucion` y marca el lote cobrado, invariante intacta.
+  - [x] **2c — Circuito de fechas + cobro (zona plata).** `pagos.presentacion_id` nullable
+        (`nullOnDelete`), `Presentacion::fechaCobroEstimada()` derivada con el calculador de 2a, y la
+        Action `Presentaciones\GestionarPresentacion` (vía única del circuito): `facturar` /
+        `presentar` / `registrarCobro` (crea el pago `origen=financiador` a nivel lote que baja
+        `pendienteInstitucion` y marca `cobrado`; monto editable → cobro parcial deja el resto
+        pendiente) / `rechazar` (solo marca estado). Transiciones sin auditar (la entidad con sus
+        fechas es el registro). Tests: transiciones, guardas de orden, cobro total/parcial, **invariante
+        intacta**, fecha estimada en ambos esquemas. Suite **155 passed**. *La UI —armar/facturar/
+        presentar/cobrar desde la ficha— queda para junior, junto con 2d.*
   - [ ] **2d — Alertas y reporte.** "Pendientes de presentar fuera de fecha" (pasado
         `dia_limite_presentacion`), "por cobrar con fecha estimada", "vencidas sin cobrar" — el
         reporte "Pendiente por obra social" del README §11. Queries de alerta (senior) + vistas

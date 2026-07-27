@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Presentacion;
 use App\Models\Sesion;
@@ -64,4 +65,57 @@ it('relaciona sus sesiones, su financiador y su paciente', function () {
     expect($this->presentacion->sesiones()->count())->toBe(1)
         ->and($this->presentacion->financiador)->not->toBeNull()
         ->and($this->presentacion->paciente)->toBeInstanceOf(Paciente::class);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Presentacion: fecha estimada de cobro (D-025, paso 2c)
+|--------------------------------------------------------------------------
+|
+| Proyeccion blanda derivada con CalculadorVencimiento: 'dias_fijos' ancla en
+| la fecha de presentacion, 'mes_vencido' en el periodo. No se guarda; null si
+| falta el ancla que el esquema necesita.
+|
+*/
+
+it('la fecha estimada de cobro deriva por dias fijos desde la presentacion', function () {
+    $financiador = Financiador::factory()->create([
+        'esquema_pago' => 'dias_fijos',
+        'plazo_dias' => 30,
+    ]);
+    $presentacion = Presentacion::factory()->create([
+        'profesional_id' => $financiador->profesional_id,
+        'financiador_id' => $financiador->id,
+        'fecha_presentacion' => '2026-07-10',
+    ]);
+
+    expect($presentacion->fechaCobroEstimada()->toDateString())->toBe('2026-08-09');
+});
+
+it('la fecha estimada de cobro deriva por mes vencido desde el periodo', function () {
+    $financiador = Financiador::factory()->create([
+        'esquema_pago' => 'mes_vencido',
+    ]);
+    $presentacion = Presentacion::factory()->create([
+        'profesional_id' => $financiador->profesional_id,
+        'financiador_id' => $financiador->id,
+        'periodo' => '2026-07-15',
+    ]);
+
+    // Fin del mes siguiente al periodo, sin importar cuando se presento.
+    expect($presentacion->fechaCobroEstimada()->toDateString())->toBe('2026-08-31');
+});
+
+it('la fecha estimada de cobro es null sin ancla', function () {
+    $financiador = Financiador::factory()->create([
+        'esquema_pago' => 'dias_fijos',
+        'plazo_dias' => 30,
+    ]);
+    $presentacion = Presentacion::factory()->create([
+        'profesional_id' => $financiador->profesional_id,
+        'financiador_id' => $financiador->id,
+        'fecha_presentacion' => null, // dias_fijos sin presentacion: no hay ancla
+    ]);
+
+    expect($presentacion->fechaCobroEstimada())->toBeNull();
 });

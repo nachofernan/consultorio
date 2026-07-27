@@ -52,6 +52,7 @@ class Pago extends Model
         'profesional_id',
         'paciente_id',
         'sesion_id',
+        'presentacion_id',
         'origen',
         'monto',
         'fecha',
@@ -90,5 +91,17 @@ class Pago extends Model
     public function sesion(): BelongsTo
     {
         return $this->belongsTo(Sesion::class);
+    }
+
+    /**
+     * La presentacion (lote de obra social) que este pago salda, si es un cobro
+     * institucional linkeado (D-025, paso 2c). Null para los pagos del circuito chico o
+     * un cobro de financiador sin lote. Es trazabilidad: no entra en el calculo del saldo.
+     *
+     * @return BelongsTo<Presentacion, $this>
+     */
+    public function presentacion(): BelongsTo
+    {
+        return $this->belongsTo(Presentacion::class);
     }
 }
