@@ -3,6 +3,7 @@
 namespace App\Livewire\Pacientes;
 
 use App\Actions\Pagos\ActualizarPagoAction;
+use App\Actions\Presentaciones\ArmarPresentacion;
 use App\Actions\Sesiones\ActualizarSesionAction;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Paciente;
@@ -87,6 +88,12 @@ class Show extends Component
 
     /** Id del pago que se esta corrigiendo en el modal de pago; null = alta de pago. */
     public ?int $pagoEditandoId = null;
+
+    // --- Modal de armado de presentacion (lote de obra social, D-025) ---
+    public bool $mostrarPresentacion = false;
+
+    /** Ids de las sesiones elegibles tildadas para entrar en el lote nuevo. */
+    public array $sesionesParaPresentacion = [];
 
     /**
      * Orden de la tabla de sesiones. Vive en la URL a proposito: es estado de la vista, no
@@ -734,6 +741,63 @@ class Show extends Component
         session()->flash('ok', 'Pago eliminado.');
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Armado de una presentacion (lote de obra social, D-025 paso 2b)
+    |--------------------------------------------------------------------------
+    | Solo arma el lote desde la ficha; el circuito (facturar/presentar/cobrar/rechazar)
+    | se opera desde el reporte "Pendiente por obra social" (App\Livewire\ObraSocial\Reporte).
+    */
+
+    public function abrirPresentacion(): void
+    {
+        $this->sesionesParaPresentacion = [];
+        $this->resetValidation();
+        $this->mostrarPresentacion = true;
+    }
+
+    public function cerrarPresentacion(): void
+    {
+        $this->mostrarPresentacion = false;
+        $this->sesionesParaPresentacion = [];
+        $this->resetValidation();
+    }
+
+    /**
+     * Arma un lote nuevo con las sesiones elegibles tildadas, via {@see ArmarPresentacion}.
+     * El financiador es el institucional del paciente (pagador y, si no tiene, cobertura);
+     * el periodo toma el mes de la sesion mas antigua tildada —si el usuario mezcla meses,
+     * el Action igual normaliza a startOfMonth—. No decide plata: el lote nace en
+     * 'pendiente_facturacion' y su monto se deriva de la parte institucional ya congelada
+     * de las sesiones (axioma 2), esta pantalla solo agrupa. Las sesiones se resuelven por
+     * la relacion del paciente, asi que un id ajeno no entra al lote.
+     */
+    public function armarPresentacion(ArmarPresentacion $accion): void
+    {
+        $this->validate([
+            'sesionesParaPresentacion' => ['required', 'array', 'min:1'],
+            'sesionesParaPresentacion.*' => ['integer'],
+        ], [
+            'sesionesParaPresentacion.required' => 'Elegí al menos una sesión.',
+            'sesionesParaPresentacion.min' => 'Elegí al menos una sesión.',
+        ]);
+
+        $financiador = $this->paciente->pagadorFinanciador ?? $this->paciente->coberturaFinanciador;
+
+        if ($financiador === null) {
+            return;
+        }
+
+        $sesiones = $this->paciente->sesiones()->whereIn('id', $this->sesionesParaPresentacion)->get();
+
+        $periodo = $sesiones->sortBy('fecha_hora')->first()->fecha_hora;
+
+        $accion->ejecutar($financiador, $this->paciente, $periodo, $sesiones);
+
+        session()->flash('ok', 'Presentación armada.');
+        $this->cerrarPresentacion();
+    }
+
     public function render()
     {
         $cuenta = app(CuentaCorriente::class);
@@ -778,6 +842,20 @@ class Show extends Component
 
         $sesiones = $this->ordenar($sesiones, $pagadoPorSesion, $pendientePorSesion);
 
+        // Circuito de obra social (D-025): los lotes ya armados, read-only aca (se operan
+        // desde el reporte), y las sesiones sueltas que podrian entrar en un lote nuevo.
+        $presentaciones = $this->paciente->presentaciones()->orderByDesc('periodo')->get();
+
+        $financiadorInstitucional = $this->paciente->pagadorFinanciador ?? $this->paciente->coberturaFinanciador;
+
+        $sesionesElegibles = $this->paciente->sesiones()
+            ->generanSaldo()
+            ->whereNull('presentacion_id')
+            ->orderBy('fecha_hora')
+            ->get()
+            ->filter(fn (Sesion $s) => $s->parteInstitucion() > 0)
+            ->values();
+
         // La sesion que muestra el modal de detalle: se busca en la coleccion ya cargada
         // (con sus pagos), sin una query extra. Null salvo que el modal este abierto en modo ver.
         $sesionDetalle = $this->mostrarSesion && ! $this->sesionModalEdit && $this->sesionModalId !== null
@@ -798,6 +876,9 @@ class Show extends Component
             'pagadoPorSesion' => $pagadoPorSesion,
             'pendientePorSesion' => $pendientePorSesion,
             'excedentePorSesion' => $excedentePorSesion,
+            'presentaciones' => $presentaciones,
+            'financiadorInstitucional' => $financiadorInstitucional,
+            'sesionesElegibles' => $sesionesElegibles,
         ]);
     }
 }

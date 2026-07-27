@@ -5,6 +5,52 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-27 — Sesión 14: UI operativa del circuito de obra social (2e), D-027
+
+**Qué se hizo:**
+
+- Se cerró el diseño de **dónde vive cada acto** del circuito de OS (D-027, en el arranque, con tres
+  bifurcaciones resueltas por el usuario): **armar** el lote desde la ficha, **operar**
+  (facturar/presentar/cobrar/rechazar) desde el **reporte** —no desde la ficha, divergiendo del
+  "desde la ficha" literal del roadmap: el reporte es cross-paciente y evita ir ficha por ficha para
+  una tanda de cobros—, y sumarlo a `Show` como sección/parciales (no componente hijo, coherente con
+  D-023). El alcance **prepaga vs solo obra social** se dejó **abierto** a propósito.
+- **Construcción (junior, cableando Actions ya testeadas — axioma 3):**
+  - **Ficha (`Pacientes\Show`):** relación `Paciente::presentaciones()` (plumbing), sección nueva con
+    la lista **read-only** de lotes del paciente (parcial `show/presentaciones.blade.php`, link al
+    reporte) y el modal de armado (`show/modal-presentacion.blade.php`): checkboxes de las sesiones
+    elegibles (`generaSaldo` + `parteInstitucion() > 0` + `presentacion_id` null) → `armarPresentacion()`
+    llama a `ArmarPresentacion`. Financiador = pagador (fallback cobertura); período = mes de la
+    sesión más antigua tildada. Sesiones resueltas por la relación del paciente (id ajeno no entra).
+  - **Reporte (`ObraSocial\Reporte`):** botones por fila según `estado_gestion`
+    (facturar → presentar → cobrar → rechazar) con un modal único → `GestionarPresentacion`. El cobro
+    prefillea el monto con lo facturado, editable (cobro parcial). Las guardas de orden del Action
+    (`RuntimeException`) se atrapan como flash de error, igual que `Show::borrarSesion()`.
+  - **Test de cableado del cobro** (único punto de plata de la UI): el botón "Cobrar" crea el `Pago`
+    `origen=financiador` con el monto tipeado y baja `pendienteInstitucion` a 0. El resto del circuito
+    es orquestación cerrada de Actions ya cubiertas y no lleva test propio.
+- Verificado el camino de plata (el cobro) y el armado a mano antes de cerrar: el cobro valida monto
+  entero ≥ 1 y delega; el armado no mueve saldo (el lote nace en `pendiente_facturacion`, el monto se
+  deriva).
+
+**Estado en que quedó:**
+
+- Suite completa: **180 passed** (400 assertions), verde. El circuito de obra social queda completo
+  de **motor, lectura y operación**. Sin verificación visual todavía (la hace el usuario / su colega
+  online). Se commitea y se sube a GitHub para activarlo en el servidor y que lo revise una colega.
+- No se tocó el modelo de plata: la invariante `saldo() == deudaPaciente() + pendienteInstitucion()`
+  queda intacta.
+
+**Qué sigue (próxima sesión):**
+
+- **IPROSS mes vencido** chico (D-025, suelto): fecha esperada de cobro sobre `deudaPaciente()`
+  reusando `CalculadorVencimiento` (`esquema_pago = mes_vencido`). Fuera del circuito de presentación.
+- Cerrar el alcance **prepaga vs solo obra social** del armado (D-027, abierto) cuando la profesional
+  aporte si presenta ante prepagas.
+- Ajustes visuales que salgan de la revisión online.
+
+---
+
 ## 2026-07-26 — Sesión 13: Circuito de obra social — alertas y reporte (2d), D-026
 
 **Qué se hizo:**

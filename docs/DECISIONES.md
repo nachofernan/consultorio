@@ -790,6 +790,54 @@ estado.
 
 ---
 
+## D-027 · 2026-07-27 · UI operativa del circuito de OS: armar en la ficha, operar en el reporte
+
+- **Contexto:** D-026 dejó el circuito de obra social **completo de motor y de lectura** pero sin una
+  sola pantalla para operarlo (`ArmarPresentacion` y `GestionarPresentacion` ya existían y estaban
+  testeados, sin caller). La pregunta de diseño era **dónde vive cada acto**: el roadmap decía
+  literal "desde la ficha", pero el reporte "Pendiente por obra social" ya existe, es cross-paciente
+  y ya lista exactamente lo que hay que accionar.
+- **Decisión — se parte el circuito en dos hogares según el acto:**
+  - **Armar el lote → en la ficha** (`Pacientes\Show`, sección nueva + parciales). Es
+    inherentemente por-paciente: se eligen las sesiones. Elegibles = `generaSaldo()` +
+    `parteInstitucion() > 0` + `presentacion_id` null. Financiador del lote = `pagadorFinanciador`
+    (fallback `coberturaFinanciador`) —a quien se le debe la parte institucional (D-023)—. Período =
+    mes de la sesión más antigua tildada (el Action normaliza a `startOfMonth` igual).
+  - **Operar (facturar/presentar/cobrar/rechazar) → en el reporte** (`ObraSocial\Reporte`), **no en
+    la ficha**. Diverge del "desde la ficha" literal del roadmap a propósito: el reporte es
+    cross-paciente y ya grita "estos lotes están por cobrar/presentar" —operar ahí evita ir ficha por
+    ficha para marcar una tanda de cobros—. La ficha lista los lotes del paciente **read-only** con
+    link al reporte.
+  - **Estructura:** se suma a `Show` como sección/parciales, no como componente Livewire hijo
+    (coherente con D-023). El veto de D-023 a los hijos era por el acople de la tabla de sesiones al
+    **saldo vivo**; el circuito de presentaciones no tiene ese acople —el único movimiento de plata
+    (el cobro) pasa por el Action y el `pendienteInstitucion` se recalcula en `render()`—, así que no
+    lo reabre.
+  - **Plata:** el único toque es el cobro, que delega en `GestionarPresentacion::registrarCobro()`
+    (ya testeado). Se agrega **un test de cableado del cobro** (el botón crea el `Pago`
+    `origen=financiador` con el monto tipeado y baja `pendienteInstitucion`) porque su rotura
+    propagaría a plata; el resto del circuito es orquestación cerrada de Actions ya cubiertas. Las
+    guardas de orden del Action (`RuntimeException`) se atrapan como flash de error, igual que
+    `Show::borrarSesion()`.
+- **Abierto a propósito:** el armado acepta **cualquier financiador institucional** —obra social
+  *y* prepaga, las dos con `parteInstitucion > 0`—. Acotar a `tipo = obra_social` es un filtro de una
+  línea, pero se **deja abierto**: el modelo de plata trata igual a la prepaga del lado institucional,
+  y acotar dejaría el pendiente de una prepaga sin ningún lado donde accionarlo. Se revisa cuando
+  importe (ver Decisiones abiertas).
+- **Descartado:** operar el circuito desde la ficha (obliga a rebotar ficha por ficha para una tanda
+  de cobros); componente Livewire hijo para las presentaciones (superficie de eventos sin necesidad,
+  ver D-023).
+- **Consecuencia:** relación `Paciente::presentaciones()` (plumbing); `Show` gana el armado
+  (`abrirPresentacion`/`armarPresentacion`) + la lista read-only de lotes; `ObraSocial\Reporte` gana
+  el circuito (`facturar`/`presentar`/`cobrar`/`rechazar` con su modal). 1 test de cableado del cobro.
+  Suite completa: **180 passed** (400 assertions). No se tocó el modelo de plata: la invariante
+  `saldo() == deudaPaciente() + pendienteInstitucion()` queda intacta.
+- **Estado:** vigente. Cierra la UI operativa de D-025: el circuito de obra social queda completo de
+  **motor, lectura y operación**. Queda suelto el **IPROSS mes vencido** (fecha sobre
+  `deudaPaciente()`, sin presentación), otro acto.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:
@@ -804,6 +852,10 @@ Heredadas del README §15, se cierran acá cuando se resuelvan:
 - **Cuenta corriente:** ¿saldo cacheado en `pacientes` o siempre calculado? (Recomendado: cacheado
   + recálculo en eventos.)
 - **Frecuencia:** ¿enum cerrado o esquema flexible? (Diferida fuera del circuito chico por D-011.)
+- **Alcance del armado de presentaciones (D-027):** ¿el circuito de `Presentacion` se limita a
+  `financiador.tipo = obra_social`, o abarca también a la prepaga (hoy abierto: cualquier financiador
+  institucional con parte institucional pendiente puede armar lote)? Sin urgencia; se cierra cuando la
+  profesional aporte si presenta ante prepagas como ante obras sociales.
 - ~~**Representación del dinero:** ¿centavos en entero o decimal/`Money`?~~ **Cerrada por D-007:**
   pesos enteros, sin centavos.
 - ~~**Framework de tests:** PHPUnit (default) vs Pest.~~ **Cerrada por D-009:** Pest.

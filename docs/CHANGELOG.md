@@ -263,14 +263,27 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   - *UI de reporte:* `App\Livewire\ObraSocial\Reporte` (ruta `obra-social`, nav "Obra social"), solo
     renderiza el panorama. 26 tests nuevos (calculador, `Presentacion`, service y smoke del
     componente). No mueve la invariante `saldo == deudaPaciente + pendienteInstitucion`. Suite
-    **179 passed**. *Pendiente: la UI operativa del circuito —armar/facturar/presentar/cobrar desde
-    la ficha— queda como próximo paso.*
+    **179 passed**.
+- **UI operativa del circuito de obra social** (D-027): las pantallas que disparan el motor de
+  2b/2c, partidas en dos hogares según el acto.
+  - *Armar el lote — en la ficha* (`Pacientes\Show`, sección nueva): modal con las sesiones
+    elegibles del paciente (`generaSaldo` + parte institucional > 0 + sin lote todavía) → llama a
+    `ArmarPresentacion`. Financiador = el institucional del paciente (pagador, o cobertura si no
+    hay); período = el mes de la sesión más antigua tildada. Una lista **read-only** de los lotes ya
+    armados del paciente, con link al reporte. Relación `Paciente::presentaciones()` agregada.
+  - *Operar el circuito — en el reporte* (`ObraSocial\Reporte`): botones por fila según el estado
+    (facturar → presentar → cobrar → rechazar) con un modal → `GestionarPresentacion`. El cobro
+    prefillea el monto con lo facturado, editable (cobro parcial). Las guardas de orden del Action
+    (`RuntimeException`) se muestran como flash de error. Desde la ficha **no** se opera: se rebota
+    al reporte, que es cross-paciente y evita ir ficha por ficha.
+  - *Test de cableado del cobro* (el único punto de plata de la UI): el botón "Cobrar" crea el `Pago`
+    `origen=financiador` con el monto tipeado y baja `pendienteInstitucion`. Suite **180 passed**. No
+    se tocó el modelo de plata: la invariante queda intacta.
+- Decisión D-027 (UI operativa del circuito de OS: armar en la ficha, operar en el reporte; el
+  alcance prepaga vs solo obra social queda abierto).
 
 ### Sin construir todavía
 
-- **UI operativa del circuito de obra social** (parada en 2c / D-026): armar el lote desde sesiones,
-  facturar, presentar y cobrar desde la ficha del paciente. Arrastra el corte diferido de
-  `Pacientes\Show` (D-021/D-022). Es trabajo de `junior`.
 - **IPROSS mes vencido** chico (D-025, aparte del circuito de presentación): fecha esperada de cobro
   sobre `deudaPaciente()` reusando `financiador.esquema_pago = mes_vencido`. `ValorSesion` (versionado
   de aranceles, D-014). Estrategia de cache del saldo y los reportes que faltan (estado de cuenta

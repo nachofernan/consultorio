@@ -59,7 +59,7 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       el listado de pacientes y en la ficha (con detalle de sesiones/pagos). *Split (D-023):*
       `deudaPaciente()` + `pendienteInstitucion()`, con la invariante `deuda + pendiente == saldo`,
       visibles en la ficha y el tablero. Falta la estrategia de cache (decisión abierta).
-- [ ] **Circuito de obra social (Capa 2 — D-025)** — entidad `Presentacion` que agrupa sesiones para
+- [x] **Circuito de obra social (Capa 2 — D-025)** — entidad `Presentacion` que agrupa sesiones para
       el seguimiento temporal de la facturación de OS (facturé / presenté / cuándo vence / cuándo
       entró) + alerta de presentar fuera de fecha. **No toca `saldo()` ni el congelamiento**: el monto
       del lote es `Σ Sesion::parteInstitucion()`, ya congelado (D-023); la invariante
@@ -91,9 +91,13 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         fuera de fecha" (pasado `dia_limite_presentacion`, estrenado acá anclado al mes siguiente),
         "por cobrar" y "vencidas sin cobrar"—. Derivaciones `Presentacion::montoCobrado()/pendiente()`
         y `CalculadorVencimiento::fechaLimitePresentacion()`. UI de reporte (`ObraSocial\Reporte`, ruta
-        `obra-social`, nav "Obra social"). Suite **179 passed**. *Pendiente: la **UI operativa** del
-        circuito —armar/facturar/presentar/cobrar desde la ficha, parada en 2c— queda como próximo
-        paso junior (arrastra el corte de `Pacientes\Show`, D-021/D-022).*
+        `obra-social`, nav "Obra social"). Suite **179 passed**.
+  - [x] **2e — UI operativa del circuito** (D-027). Las pantallas que disparan `ArmarPresentacion` y
+        `GestionarPresentacion`, partidas en dos hogares: **armar** el lote desde la ficha
+        (`Pacientes\Show`, sección nueva + lista read-only de lotes) y **operar**
+        (facturar/presentar/cobrar/rechazar) desde el reporte (`ObraSocial\Reporte`), que es
+        cross-paciente. El único toque de plata (el cobro) delega en el Action ya testeado y lleva un
+        test de cableado. El alcance prepaga vs solo obra social queda abierto. Suite **180 passed**.
 - [ ] **IPROSS — vencimiento mes vencido (chico, aparte de D-025).** Fecha esperada de cobro sobre
       `deudaPaciente()` reusando el calculador de 2a (`financiador.esquema_pago = mes_vencido`). Fuera
       del circuito de presentación: la familia paga, no hay factura ni documentación (D-016/D-025).

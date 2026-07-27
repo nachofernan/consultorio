@@ -3,10 +3,12 @@
 use App\Livewire\ObraSocial\Reporte;
 use App\Models\Financiador;
 use App\Models\Paciente;
+use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Models\Profesional;
 use App\Models\Sesion;
 use App\Models\User;
+use App\Services\CuentaCorriente;
 use Livewire\Livewire;
 
 /*
@@ -58,4 +60,60 @@ it('muestra el vacío cuando no hay nada pendiente', function () {
         ->test(Reporte::class)
         ->assertOk()
         ->assertSee('No hay nada pendiente de obras sociales.');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Cableado del cobro: el único punto de plata de este componente
+|--------------------------------------------------------------------------
+|
+| El resto del circuito (facturar, presentar, rechazar) es orquestación cerrada de
+| GestionarPresentacion, ya testeada como Action. El cobro es el único paso donde un
+| monto/fecha mal cableados por la UI registrarían plata mal, así que se prueba que
+| el botón "Cobrar" del componente crea el Pago institucional correcto y baja el
+| pendiente del paciente.
+|
+*/
+
+it('el cobro disparado desde el componente crea el pago institucional y baja el pendiente', function () {
+    $profesional = Profesional::factory()->create();
+    $user = User::factory()->create(['profesional_id' => $profesional->id]);
+    $financiador = Financiador::factory()->create([
+        'profesional_id' => $profesional->id,
+        'tipo' => 'obra_social',
+    ]);
+    $paciente = Paciente::factory()->create(['profesional_id' => $profesional->id]);
+    $presentacion = Presentacion::factory()->create([
+        'profesional_id' => $profesional->id,
+        'financiador_id' => $financiador->id,
+        'paciente_id' => $paciente->id,
+        'estado_gestion' => 'presentado',
+        'fecha_facturacion' => now()->subDays(10),
+        'fecha_presentacion' => now()->subDays(5),
+    ]);
+    Sesion::factory()->conEstado('realizada', 10000)->create([
+        'profesional_id' => $profesional->id,
+        'paciente_id' => $paciente->id,
+        'presentacion_id' => $presentacion->id,
+        'copago_snapshot' => 0,
+    ]);
+
+    $cc = app(CuentaCorriente::class);
+    expect($cc->pendienteInstitucion($paciente))->toBe(10000);
+
+    Livewire::actingAs($user)
+        ->test(Reporte::class)
+        ->call('abrirCobrar', $presentacion->id)
+        ->set('monto_cobro', '10000')
+        ->set('fecha_cobro', now()->format('Y-m-d'))
+        ->set('medio_cobro', 'transferencia')
+        ->call('cobrar')
+        ->assertHasNoErrors();
+
+    $pago = Pago::where('presentacion_id', $presentacion->id)->first();
+
+    expect($pago)->not->toBeNull()
+        ->and($pago->origen)->toBe('financiador')
+        ->and($pago->monto)->toBe(10000)
+        ->and($cc->pendienteInstitucion($paciente))->toBe(0);
 });

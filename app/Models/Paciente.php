@@ -176,4 +176,16 @@ class Paciente extends Model
     {
         return $this->hasMany(Pago::class);
     }
+
+    /**
+     * Los lotes de facturacion de obra social armados para este paciente (D-025). Simple
+     * plumbing de Eloquent -no deriva plata-: el monto de cada lote sale de
+     * {@see Presentacion::monto()}.
+     *
+     * @return HasMany<Presentacion, $this>
+     */
+    public function presentaciones(): HasMany
+    {
+        return $this->hasMany(Presentacion::class);
+    }
 }
