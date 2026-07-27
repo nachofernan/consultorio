@@ -70,10 +70,13 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         calculador de vencimiento estimado (service puro: `dias_fijos` ancla en la presentación,
         `mes_vencido` en el período). Tests del calculador en ambos esquemas y bordes de fecha. Base
         compartida OS + IPROSS.
-  - [ ] **2b — Entidad `Presentacion` + link.** Migración `presentaciones` + `sesiones.presentacion_id`
-        nullable + modelo/relaciones + Action "armar presentación con estas sesiones de (financiador,
-        paciente, período)". `nro_factura` **sin `unique`** por ahora. Tests: agrupa bien, monto
-        derivado = `Σ parteInstitucion`, no mueve el saldo ni la invariante.
+  - [x] **2b — Entidad `Presentacion` + link.** Migración `presentaciones` (tabla completa, grano
+        `financiador × paciente × período`, `nro_factura` **sin `unique`**) + `sesiones.presentacion_id`
+        nullable con `nullOnDelete` (desagrupa, no destruye la sesión) + modelo/relaciones +
+        `Presentacion::monto()` derivado (`Σ parteInstitucion` de las que generan saldo) + Action
+        `Presentaciones\ArmarPresentacion` (crea el lote en `pendiente_facturacion`, linkea sesiones,
+        guarda contra sesión de otro paciente). Tests: agrupa bien, monto derivado, no mueve el saldo
+        ni la invariante. Las fechas del circuito y las transiciones de `estado_gestion` quedan para 2c.
   - [ ] **2c — Circuito de fechas + cobro (zona plata).** Registrar facturación (fecha + nº),
         presentación (fecha), cobro (pago `origen=financiador` con `presentacion_id` nullable) +
         `estado_gestion` (`pendiente_facturacion → facturado → presentado → cobrado / rechazado`) +

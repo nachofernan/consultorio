@@ -79,6 +79,7 @@ class Sesion extends Model
         'duracion_minutos',
         'estado',
         'repone_sesion_id',
+        'presentacion_id',
         'valor_snapshot',
         'copago_snapshot',
         'observaciones',
@@ -312,5 +313,18 @@ class Sesion extends Model
     public function pagos(): HasMany
     {
         return $this->hasMany(Pago::class);
+    }
+
+    /**
+     * La presentacion (lote de facturacion de obra social) que agrupa esta sesion, si
+     * esta incluida en alguno (D-025). Null = todavia no presentada (particular, o
+     * realizada aun sin armar el lote). Que la sesion pertenezca a un lote no cambia su
+     * plata: el monto del lote se deriva de {@see parteInstitucion()}, ya congelada.
+     *
+     * @return BelongsTo<Presentacion, $this>
+     */
+    public function presentacion(): BelongsTo
+    {
+        return $this->belongsTo(Presentacion::class);
     }
 }
