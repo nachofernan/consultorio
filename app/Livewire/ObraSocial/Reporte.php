@@ -54,7 +54,7 @@ class Reporte extends Component
 
         $this->presentacionId = $presentacion->id;
         $this->accionActiva = 'facturar';
-        $this->nro_factura = $presentacion->nro_factura ?? '';
+        $this->nro_factura = $presentacion->factura?->numero ?? '';
         $this->fecha_facturacion = now()->format('Y-m-d');
         $this->resetValidation();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Pacientes;
 
+use App\Actions\Facturas\EmitirFactura;
 use App\Actions\Pagos\ActualizarPagoAction;
 use App\Actions\Presentaciones\ArmarPresentacion;
 use App\Actions\Sesiones\ActualizarSesionAction;
@@ -94,6 +95,18 @@ class Show extends Component
 
     /** Ids de las sesiones elegibles tildadas para entrar en el lote nuevo. */
     public array $sesionesParaPresentacion = [];
+
+    // --- Modal de emision de factura al paciente (particular / copago, D-028) ---
+    public bool $mostrarFactura = false;
+
+    /** Ids de las sesiones facturables tildadas para entrar en la factura nueva. */
+    public array $sesionesParaFactura = [];
+
+    public string $numero_factura = '';
+
+    public string $fecha_factura = '';
+
+    public string $tipo_factura = '';
 
     /**
      * Orden de la tabla de sesiones. Vive en la URL a proposito: es estado de la vista, no
@@ -798,6 +811,71 @@ class Show extends Component
         $this->cerrarPresentacion();
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Emision de una factura al paciente (comprobante fiscal, D-028)
+    |--------------------------------------------------------------------------
+    | El eje FISCAL, gemelo del armado de presentacion pero para la parte del paciente
+    | (particular / copago). Es un satelite de seguimiento: no toca la plata, solo agrupa
+    | sesiones bajo un comprobante. La factura de obra social se emite desde el reporte
+    | (via GestionarPresentacion::facturar), no desde aca.
+    */
+
+    public function abrirFactura(): void
+    {
+        $this->sesionesParaFactura = [];
+        $this->numero_factura = '';
+        $this->fecha_factura = now()->format('Y-m-d');
+        $this->tipo_factura = '';
+        $this->resetValidation();
+        $this->mostrarFactura = true;
+    }
+
+    public function cerrarFactura(): void
+    {
+        $this->mostrarFactura = false;
+        $this->sesionesParaFactura = [];
+        $this->resetValidation();
+    }
+
+    /**
+     * Emite la factura al paciente con las sesiones facturables tildadas, via
+     * {@see EmitirFactura}. numero es opcional (se puede registrar antes de tener el nro de
+     * AFIP, D-028). No decide plata: la factura deriva su monto de la parte del paciente ya
+     * congelada (axioma 2). Las sesiones se resuelven por la relacion del paciente, asi que
+     * un id ajeno no entra al comprobante.
+     */
+    public function emitirFactura(EmitirFactura $accion): void
+    {
+        $datos = $this->validate([
+            'sesionesParaFactura' => ['required', 'array', 'min:1'],
+            'sesionesParaFactura.*' => ['integer'],
+            'numero_factura' => ['nullable', 'string', 'max:100'],
+            'fecha_factura' => ['required', 'date'],
+            'tipo_factura' => ['nullable', 'string', 'max:20'],
+        ], [
+            'sesionesParaFactura.required' => 'Elegí al menos una sesión.',
+            'sesionesParaFactura.min' => 'Elegí al menos una sesión.',
+        ], [
+            'numero_factura' => 'número',
+            'fecha_factura' => 'fecha',
+            'tipo_factura' => 'tipo',
+        ]);
+
+        $sesiones = $this->paciente->sesiones()->whereIn('id', $this->sesionesParaFactura)->get();
+
+        $accion->ejecutar(
+            $this->paciente,
+            Carbon::parse($datos['fecha_factura']),
+            $datos['numero_factura'] !== '' ? $datos['numero_factura'] : null,
+            $sesiones,
+            $datos['tipo_factura'] !== '' ? $datos['tipo_factura'] : null,
+        );
+
+        session()->flash('ok', 'Factura registrada.');
+        $this->cerrarFactura();
+    }
+
     public function render()
     {
         $cuenta = app(CuentaCorriente::class);
@@ -856,6 +934,18 @@ class Show extends Component
             ->filter(fn (Sesion $s) => $s->parteInstitucion() > 0)
             ->values();
 
+        // Facturas (comprobantes) emitidas al paciente y las sesiones facturables sueltas
+        // (con parte del paciente y todavia sin comprobante) para el modal de emision (D-028).
+        $facturas = $this->paciente->facturas()->orderByDesc('fecha_emision')->get();
+
+        $sesionesFacturables = $this->paciente->sesiones()
+            ->generanSaldo()
+            ->whereNull('factura_id')
+            ->orderBy('fecha_hora')
+            ->get()
+            ->filter(fn (Sesion $s) => $s->partePaciente() > 0)
+            ->values();
+
         // La sesion que muestra el modal de detalle: se busca en la coleccion ya cargada
         // (con sus pagos), sin una query extra. Null salvo que el modal este abierto en modo ver.
         $sesionDetalle = $this->mostrarSesion && ! $this->sesionModalEdit && $this->sesionModalId !== null
@@ -879,6 +969,8 @@ class Show extends Component
             'presentaciones' => $presentaciones,
             'financiadorInstitucional' => $financiadorInstitucional,
             'sesionesElegibles' => $sesionesElegibles,
+            'facturas' => $facturas,
+            'sesionesFacturables' => $sesionesFacturables,
         ]);
     }
 }

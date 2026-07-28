@@ -80,6 +80,7 @@ class Sesion extends Model
         'estado',
         'repone_sesion_id',
         'presentacion_id',
+        'factura_id',
         'valor_snapshot',
         'copago_snapshot',
         'observaciones',
@@ -326,5 +327,19 @@ class Sesion extends Model
     public function presentacion(): BelongsTo
     {
         return $this->belongsTo(Presentacion::class);
+    }
+
+    /**
+     * La factura (comprobante fiscal) que agrupa esta sesion, si se facturo (D-028). Es el
+     * eje FISCAL, separado del logistico de la presentacion: una sesion de obra social lleva
+     * las dos. Null = todavia no facturada. Que la sesion se facture no cambia su plata: la
+     * factura es un satelite de seguimiento, deriva su monto de {@see partePaciente()} /
+     * {@see parteInstitucion()}, ya congeladas.
+     *
+     * @return BelongsTo<Factura, $this>
+     */
+    public function factura(): BelongsTo
+    {
+        return $this->belongsTo(Factura::class);
     }
 }

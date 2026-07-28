@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\ObraSocial\Reporte;
+use App\Models\Factura;
 use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Pago;
@@ -83,12 +84,18 @@ it('el cobro disparado desde el componente crea el pago institucional y baja el 
         'tipo' => 'obra_social',
     ]);
     $paciente = Paciente::factory()->create(['profesional_id' => $profesional->id]);
+    $factura = Factura::factory()->create([
+        'profesional_id' => $profesional->id,
+        'financiador_id' => $financiador->id,
+        'paciente_id' => null,
+        'fecha_emision' => now()->subDays(10),
+    ]);
     $presentacion = Presentacion::factory()->create([
         'profesional_id' => $profesional->id,
         'financiador_id' => $financiador->id,
         'paciente_id' => $paciente->id,
         'estado_gestion' => 'presentado',
-        'fecha_facturacion' => now()->subDays(10),
+        'factura_id' => $factura->id,
         'fecha_presentacion' => now()->subDays(5),
     ]);
     Sesion::factory()->conEstado('realizada', 10000)->create([

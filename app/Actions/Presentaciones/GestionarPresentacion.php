@@ -3,6 +3,7 @@
 namespace App\Actions\Presentaciones;
 
 use App\Actions\Sesiones\ActualizarSesionAction;
+use App\Models\Factura;
 use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Services\CuentaCorriente;
@@ -38,22 +39,48 @@ use RuntimeException;
 class GestionarPresentacion
 {
     /**
-     * Marca el lote como facturado: guarda el nro de factura y la fecha, y avanza el
-     * estado a 'facturado'. Sin guarda de origen —facturar es el primer paso del circuito
-     * y volver a llamarlo corrige un nro/fecha mal cargados (no mueve plata: es
-     * seguimiento)—. No congela ni deriva monto: el monto del lote ya sale de sus sesiones
-     * ({@see Presentacion::monto()}).
+     * Factura el lote: crea la {@see Factura} (comprobante fiscal, receptor = el financiador
+     * del lote, D-028), le linkea las MISMAS sesiones que agrupa el lote (eje fiscal sobre el
+     * eje logistico) y avanza el estado a 'facturado'. No mueve plata: la factura es un
+     * satelite que deriva su monto de las sesiones ya congeladas, igual que
+     * {@see Presentacion::monto()}.
      *
-     * Cubierto por: GestionarPresentacionTest ('facturar carga nro y fecha y avanza a
-     * facturado', 're-facturar corrige el nro sin romper el circuito').
+     * Re-facturar (el lote ya tiene factura) corrige nro/fecha mal cargados SOBRE la misma
+     * factura, sin crear una segunda ni re-linkear: es seguimiento, no un evento nuevo.
+     *
+     * Cubierto por: GestionarPresentacionTest ('facturar crea la factura, linkea las sesiones
+     * y avanza a facturado', 're-facturar corrige el nro sin duplicar la factura').
      */
     public function facturar(Presentacion $presentacion, CarbonInterface $fecha, string $nroFactura): Presentacion
     {
-        $presentacion->update([
-            'nro_factura' => $nroFactura,
-            'fecha_facturacion' => $fecha,
-            'estado_gestion' => 'facturado',
+        // Se mira el atributo factura_id, no la relacion ->factura: re-facturar reusa la
+        // misma instancia del lote, cuya relacion quedaria cacheada en null tras el primer
+        // facturar y crearia una segunda factura.
+        if ($presentacion->factura_id === null) {
+            $factura = Factura::create([
+                'profesional_id' => $presentacion->profesional_id,
+                'financiador_id' => $presentacion->financiador_id,
+                'numero' => $nroFactura,
+                'fecha_emision' => $fecha,
+            ]);
+
+            $presentacion->sesiones()->update(['factura_id' => $factura->id]);
+
+            $presentacion->update([
+                'factura_id' => $factura->id,
+                'estado_gestion' => 'facturado',
+            ]);
+
+            return $presentacion;
+        }
+
+        // Re-facturar: corrige nro/fecha sobre la misma factura (se recarga para que apliquen
+        // los casts), sin crear una segunda ni re-linkear sesiones.
+        $presentacion->factura()->first()->update([
+            'numero' => $nroFactura,
+            'fecha_emision' => $fecha,
         ]);
+        $presentacion->update(['estado_gestion' => 'facturado']);
 
         return $presentacion;
     }
@@ -64,7 +91,7 @@ class GestionarPresentacion
      * ({@see Presentacion::fechaCobroEstimada()}): recien con esta fecha hay estimacion de
      * cobro en ese esquema.
      *
-     * Guarda: no se puede presentar lo que no se facturo (fecha_facturacion null →
+     * Guarda: no se puede presentar lo que no se facturo (sin factura linkeada →
      * RuntimeException). El circuito real es facturar → presentar; presentar sin factura
      * es un dato incoherente, no un caso valido.
      *
@@ -73,7 +100,7 @@ class GestionarPresentacion
      */
     public function presentar(Presentacion $presentacion, CarbonInterface $fecha): Presentacion
     {
-        if ($presentacion->fecha_facturacion === null) {
+        if ($presentacion->factura_id === null) {
             throw new RuntimeException('No se puede presentar un lote que todavía no se facturó.');
         }
 
@@ -113,7 +140,7 @@ class GestionarPresentacion
         CarbonInterface $fecha,
         string $medioPago = 'transferencia',
     ): Pago {
-        if ($presentacion->fecha_facturacion === null) {
+        if ($presentacion->factura_id === null) {
             throw new RuntimeException('No se puede registrar un cobro de un lote que todavía no se facturó.');
         }
 

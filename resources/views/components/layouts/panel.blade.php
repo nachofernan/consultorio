@@ -27,6 +27,7 @@
                         <a href="{{ route('agenda.index') }}" class="{{ request()->routeIs('agenda.*') ? $linkActivo : $linkInactivo }}">Agenda</a>
                         <a href="{{ route('pacientes.index') }}" class="{{ request()->routeIs('pacientes.*') ? $linkActivo : $linkInactivo }}">Pacientes</a>
                         <a href="{{ route('obra-social.reporte') }}" class="{{ request()->routeIs('obra-social.*') ? $linkActivo : $linkInactivo }}">Obra social</a>
+                        <a href="{{ route('facturas.index') }}" class="{{ request()->routeIs('facturas.*') ? $linkActivo : $linkInactivo }}">Facturas</a>
                         <a href="{{ route('financiadores.index') }}" class="{{ request()->routeIs('financiadores.*') ? $linkActivo : $linkInactivo }}">Financiadores</a>
                     </nav>
                 </div>

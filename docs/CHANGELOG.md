@@ -281,6 +281,26 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     se tocó el modelo de plata: la invariante queda intacta.
 - Decisión D-027 (UI operativa del circuito de OS: armar en la ficha, operar en el reporte; el
   alcance prepaga vs solo obra social queda abierto).
+- **Facturación como satélite** (D-028): entidad `Factura` **única para todos** los receptores —el
+  paciente (particular / copago) o el financiador (parte institucional)—, para que el profesional
+  tenga un registro de las facturas emitidas como lo tiene de los cobros. **No toca la plata, ni el
+  saldo, ni AFIP** (el número se carga a mano).
+  - *Modelo y migraciones:* tabla `facturas` (receptor `paciente_id`/`financiador_id`, `numero` sin
+    `unique`, `fecha_emision`, `tipo` nullable, `observaciones`), `sesiones.factura_id`
+    (`nullOnDelete`). `Factura::monto()` **derivado** de la parte del receptor de sus sesiones
+    (`partePaciente`/`parteInstitucion`), como la presentación.
+  - *Integración con obra social:* `nro_factura`/`fecha_facturacion` se **mudaron** de
+    `presentaciones` a la factura; la presentación ganó `factura_id`; `GestionarPresentacion::facturar()`
+    ahora crea la factura y le linkea las sesiones del lote (re-facturar corrige sin duplicar). Los
+    guards de `presentar`/`cobrar` miran `factura_id`.
+  - *Alta:* Action `EmitirFactura` (particular, desde la ficha, gemelo de `ArmarPresentacion`).
+  - *UI:* página `/facturas` (nav "Facturas") con listado cross-paciente + bandeja **"por facturar"**
+    (pacientes con `solicita_factura` y sesiones sin comprobante); sección "Facturas" + modal en la
+    ficha.
+  - *Tests* de la parte sagrada en verde: `FacturaTest` (monto por receptor), `EmitirFacturaTest`
+    (linkeo + **invariante intacta**), `GestionarPresentacionTest` (factura creada / no duplicada).
+- Decisión D-028 (facturación como satélite; entidad `Factura` única; abierto: doble factura de
+  prepaga).
 
 ### Sin construir todavía
 

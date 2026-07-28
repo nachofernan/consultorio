@@ -66,8 +66,7 @@ class Presentacion extends Model
         'financiador_id',
         'paciente_id',
         'periodo',
-        'nro_factura',
-        'fecha_facturacion',
+        'factura_id',
         'fecha_presentacion',
         'fecha_cobro_real',
         'estado_gestion',
@@ -83,7 +82,6 @@ class Presentacion extends Model
     {
         return [
             'periodo' => 'date',
-            'fecha_facturacion' => 'date',
             'fecha_presentacion' => 'date',
             'fecha_cobro_real' => 'date',
         ];
@@ -194,6 +192,21 @@ class Presentacion extends Model
     public function financiador(): BelongsTo
     {
         return $this->belongsTo(Financiador::class);
+    }
+
+    /**
+     * El comprobante fiscal emitido para este lote (D-028). Null mientras el lote esta en
+     * 'pendiente_facturacion'; lo crea y linkea {@see GestionarPresentacion::facturar()}. El
+     * nro de factura y la fecha de facturacion viven en la factura, no en el lote: la
+     * presentacion es el circuito temporal, la factura es el comprobante. Su
+     * {@see Factura::monto()} coincide con {@see monto()} (ambas Σ parteInstitucion de las
+     * mismas sesiones).
+     *
+     * @return BelongsTo<Factura, $this>
+     */
+    public function factura(): BelongsTo
+    {
+        return $this->belongsTo(Factura::class);
     }
 
     /**

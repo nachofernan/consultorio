@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Presentaciones\GestionarPresentacion;
+use App\Models\Factura;
 use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Pago;
@@ -51,22 +52,31 @@ function sesionCobrable(Presentacion $presentacion, int $valor): Sesion
     ]);
 }
 
-it('facturar carga nro y fecha y avanza a facturado', function () {
+it('facturar crea la factura, linkea las sesiones y avanza a facturado', function () {
+    $sesion = sesionCobrable($this->presentacion, 10000);
+
     $this->gestionar->facturar($this->presentacion, now(), 'A-0001-00012345');
 
     $p = $this->presentacion->fresh();
     expect($p->estado_gestion)->toBe('facturado')
-        ->and($p->nro_factura)->toBe('A-0001-00012345')
-        ->and($p->fecha_facturacion)->not->toBeNull();
+        ->and($p->factura_id)->not->toBeNull()
+        ->and($p->factura->numero)->toBe('A-0001-00012345')
+        ->and($p->factura->financiador_id)->toBe($this->financiador->id)
+        ->and($p->factura->fecha_emision)->not->toBeNull()
+        ->and($sesion->fresh()->factura_id)->toBe($p->factura_id);
 });
 
-it('re-facturar corrige el nro sin romper el circuito', function () {
+it('re-facturar corrige el nro sin duplicar la factura', function () {
     $this->gestionar->facturar($this->presentacion, now(), 'MAL');
+    $facturaId = $this->presentacion->fresh()->factura_id;
+
     $this->gestionar->facturar($this->presentacion, now(), 'BIEN');
 
     $p = $this->presentacion->fresh();
-    expect($p->nro_factura)->toBe('BIEN')
-        ->and($p->estado_gestion)->toBe('facturado');
+    expect($p->factura_id)->toBe($facturaId)
+        ->and($p->factura->numero)->toBe('BIEN')
+        ->and($p->estado_gestion)->toBe('facturado')
+        ->and(Factura::count())->toBe(1);
 });
 
 it('presentar carga la fecha y avanza a presentado', function () {

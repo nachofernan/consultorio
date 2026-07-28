@@ -103,7 +103,7 @@
                                     </a>
                                 </td>
                                 <td class="px-4 py-3 text-gray-600">{{ ucfirst($fila['periodo']->translatedFormat('M Y')) }}</td>
-                                <td class="px-4 py-3 text-gray-600">{{ $fila['presentacion']->nro_factura ?? '—' }}</td>
+                                <td class="px-4 py-3 text-gray-600">{{ $fila['presentacion']->factura?->numero ?? '—' }}</td>
                                 <td class="px-4 py-3 text-right text-gray-900">${{ number_format($fila['monto'], 0, ',', '.') }}</td>
                                 <td class="px-4 py-3 text-right font-medium text-amber-600">${{ number_format($fila['pendiente'], 0, ',', '.') }}</td>
                                 <td class="px-4 py-3 text-gray-600">

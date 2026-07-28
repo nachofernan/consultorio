@@ -188,4 +188,16 @@ class Paciente extends Model
     {
         return $this->hasMany(Presentacion::class);
     }
+
+    /**
+     * Las facturas emitidas a este paciente como receptor (particular / copago / IPROSS),
+     * D-028. No incluye las facturas de la parte institucional (esas tienen financiador_id).
+     * Simple plumbing: el monto de cada factura sale de {@see Factura::monto()}.
+     *
+     * @return HasMany<Factura, $this>
+     */
+    public function facturas(): HasMany
+    {
+        return $this->hasMany(Factura::class);
+    }
 }

@@ -98,6 +98,17 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         (facturar/presentar/cobrar/rechazar) desde el reporte (`ObraSocial\Reporte`), que es
         cross-paciente. El único toque de plata (el cobro) delega en el Action ya testeado y lleva un
         test de cableado. El alcance prepaga vs solo obra social queda abierto. Suite **180 passed**.
+- [x] **Facturación (satélite — D-028).** Entidad `Factura` **única para todos** (particular *y* obra
+      social), fina, de seguimiento: **no toca plata, ni el saldo, ni AFIP**. Tabla `facturas`
+      (`numero` sin `unique`, `fecha_emision`, `tipo`, receptor `paciente_id`/`financiador_id` como en
+      D-024, `observaciones`); agrupa **sesiones** vía `sesiones.factura_id` (`nullOnDelete`, patrón de
+      2b); `monto()` **derivado** de la parte del receptor (`partePaciente`/`parteInstitucion`).
+      Integra con OS: se **movieron** `nro_factura`/`fecha_facturacion` de `presentaciones` a la
+      factura, la presentación ganó `factura_id`, y `GestionarPresentacion::facturar()` crea la factura
+      y linkea las sesiones del lote. UI: página `/facturas` (listado cross-paciente + bandeja **"por
+      facturar"**) + alta desde la ficha. Tests de la parte sagrada en verde (monto por receptor,
+      invariante intacta, factura no duplicada). Abierto: doble factura de prepaga (columna simple hoy,
+      pivot si aparece).
 - [ ] **IPROSS — vencimiento mes vencido (chico, aparte de D-025).** Fecha esperada de cobro sobre
       `deudaPaciente()` reusando el calculador de 2a (`financiador.esquema_pago = mes_vencido`). Fuera
       del circuito de presentación: la familia paga, no hay factura ni documentación (D-016/D-025).
@@ -108,6 +119,12 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       (D-023):* "me deben" abierto en pacientes vs **pendiente de instituciones**. Falta: estado de
       cuenta imprimible por paciente y "pacientes desactualizados".
 - [ ] **Importador de Excel/CSV** — onboarding desde planilla.
+- [ ] **Manual de uso (estilo B).** Página nueva **dentro del proyecto** (ruta Blade, tipo
+      `/manual` o `/ayuda`), **estática** pero con pinta de real: usa los mismos componentes/Tailwind
+      de las pantallas reales y **datos de ejemplo escritos a mano** (fichas, montos, un lote de OS),
+      sin depender de una base sembrada (se descartó el tenant demo vivo por frágil). Documenta el
+      sistema **como existe**, así que se escribe **después de cerrar facturación** (D-028) para no
+      documentar algo que va a cambiar. Rol **junior** una vez definido el índice de secciones.
 
 ## Fase 2 — Agenda
 

@@ -58,8 +58,7 @@ it('arma el lote con financiador, paciente y periodo en pendiente_facturacion', 
         ->and($presentacion->financiador_id)->toBe($this->financiador->id)
         ->and($presentacion->paciente_id)->toBe($this->paciente->id)
         ->and($presentacion->estado_gestion)->toBe('pendiente_facturacion')
-        ->and($presentacion->nro_factura)->toBeNull()
-        ->and($presentacion->fecha_facturacion)->toBeNull();
+        ->and($presentacion->factura_id)->toBeNull();
 });
 
 it('linkea las sesiones indicadas al lote', function () {

@@ -54,8 +54,10 @@
     @include('livewire.pacientes.show.sesiones')
     @include('livewire.pacientes.show.pagos')
     @include('livewire.pacientes.show.presentaciones')
+    @include('livewire.pacientes.show.facturas')
 
     @include('livewire.pacientes.show.modal-sesion')
     @include('livewire.pacientes.show.modal-pago')
     @include('livewire.pacientes.show.modal-presentacion')
+    @include('livewire.pacientes.show.modal-factura')
 </div>

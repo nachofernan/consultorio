@@ -2,6 +2,7 @@
 
 use App\Livewire\Agenda\Index as AgendaIndex;
 use App\Livewire\Auth\Login;
+use App\Livewire\Facturas\Index as FacturasIndex;
 use App\Livewire\Financiadores\Form as FinanciadorForm;
 use App\Livewire\Financiadores\Index as FinanciadoresIndex;
 use App\Livewire\ObraSocial\Reporte as ObraSocialReporte;
@@ -31,6 +32,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/pacientes/{paciente}', PacienteShow::class)->name('pacientes.ficha');
 
     Route::get('/obra-social', ObraSocialReporte::class)->name('obra-social.reporte');
+
+    Route::get('/facturas', FacturasIndex::class)->name('facturas.index');
 
     Route::get('/financiadores', FinanciadoresIndex::class)->name('financiadores.index');
     Route::get('/financiadores/crear', FinanciadorForm::class)->name('financiadores.crear');

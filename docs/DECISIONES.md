@@ -838,6 +838,66 @@ estado.
 
 ---
 
+## D-028 · 2026-07-27 · Facturación como satélite: entidad `Factura` para todos; la OS deja de tener la factura pegada al lote
+
+- **Contexto:** hoy "facturar" **solo existe pegado a la presentación de obra social** —`nro_factura`
+  y `fecha_facturacion` son campos del lote (D-025)—. El paciente **particular** que pide factura (o
+  el de prepaga que la necesita para el reintegro) no tiene dónde registrarla. Asimetría rara que
+  saltó el usuario: la OS deja rastro de la factura emitida, el particular no, y *"un profesional que
+  tiene un registro de cobros tiene que tener un registro de las facturas que hizo"*. Dos anclas del
+  modelo actual mandan sobre la forma: **no hay entidad `Cargo`** (D-023) —se factura **sesiones**,
+  igual que la presentación— y la factura **no toca plata** (README §98: "la factura es manual y no
+  cambia el valor"). Es un **satélite** de seguimiento, no el centro del sistema, y **no** pega a AFIP.
+- **Decisión — entidad `Factura` de primera pero fina, única para todos (particular y OS):**
+  - **Tabla `facturas`:** `id`, `profesional_id`, `paciente_id` (nullable), `financiador_id`
+    (nullable) —el **receptor**, exactamente uno seteado, mismo patrón que `pagos` (D-024)—, `numero`
+    (string nullable, el nro de AFIP que se carga a mano; **sin `unique`**, igual que `nro_factura` en
+    2b), `fecha_emision` (date), `tipo` (string nullable — A/B/C/otro, opcional), `observaciones` (text
+    nullable).
+  - **Agrupa sesiones** vía `sesiones.factura_id` nullable `nullOnDelete` (borrar la factura
+    **desagrupa**, no destruye la sesión — mismo patrón exacto que `presentacion_id` en 2b).
+  - **`monto` derivado, no guardado** (axioma 2 + precedente de `Presentacion::monto()`): `Σ` de la
+    **parte del receptor** de sus sesiones que generan saldo — `Sesion::partePaciente()` si el receptor
+    es paciente, `Sesion::parteInstitucion()` si es financiador. El snapshot ya está congelado (D-023),
+    así que el derivado es estable.
+  - **Integración con el circuito de OS ("metela dentro de presentaciones o buscá el modo"):** la
+    presentación **deja de tener** `nro_factura`/`fecha_facturacion` y gana `factura_id` (nullable).
+    `GestionarPresentacion::facturar()` pasa a **crear la `Factura`** (receptor = financiador) y linkear
+    las sesiones del lote (setea `factura_id` en las mismas que ya tienen `presentacion_id`). Así OS y
+    particular viven en la **misma tabla** → un **único registro de facturas**. `estado_gestion =
+    facturado` significa "tiene factura linkeada". Una sesión de OS lleva **las dos** columnas
+    (`presentacion_id` = el lote temporal, `factura_id` = el comprobante fiscal): no es redundante, son
+    ejes distintos.
+  - **Lo que habilita:** listado de facturas emitidas (cross-paciente) + una bandeja **"por facturar"**
+    (particulares con `solicita_factura` y sesiones sin factura). El `solicita_factura` de la ficha
+    (README §179), que hoy no lleva a ningún lado, por fin acciona algo.
+- **Descartado:**
+  - **Reusar/renombrar `Presentacion` para particulares:** "presentación" es OS-específico (se
+    *presenta* documentación a la obra social); un particular no presenta nada. Entidad aparte.
+  - **Facturar cargos:** no existe `Cargo` (D-023). Se facturan sesiones.
+  - **Guardar el `monto`:** se deriva como todo lo demás (axioma 2).
+  - **Pivot `factura_sesion` (N:N):** YAGNI. Una sesión pertenece a lo sumo a **una** factura
+    (columna simple). **Limitación conocida:** la prepaga podría querer *dos* facturas por sesión
+    (copago al paciente + parte institucional a la prepaga). Se **difiere**; si aparece de verdad, se
+    migra a pivot. Anotado en Decisiones abiertas.
+- **Consecuencia (a construir):** migración `facturas` + `sesiones.factura_id`; migración que **mueve**
+  `nro_factura`/`fecha_facturacion` de `presentaciones` a la factura y agrega `presentaciones.factura_id`.
+  Modelo `Factura` + relaciones + `monto()` derivado. `GestionarPresentacion::facturar()` adaptado
+  (crea factura en vez de setear campos). UI: listado + alta desde la ficha + bandeja "por facturar"
+  (estilo del reporte de OS). Tests: monto derivado por receptor, **no toca `saldo()` ni la
+  invariante** `saldo() == deudaPaciente() + pendienteInstitucion()`, facturar OS crea la factura y
+  linkea las sesiones del lote.
+- **Estado:** vigente — **construido**. Migraciones (`facturas`, `sesiones.factura_id`, mudanza de
+  `presentaciones`), modelo `Factura` con `monto()` derivado por receptor, Action `EmitirFactura`,
+  `GestionarPresentacion::facturar()` adaptado (crea/linkea la factura, guards por `factura_id`), UI
+  (página `/facturas` con listado + bandeja "por facturar", alta desde la ficha). Tests de la parte
+  sagrada en verde: `FacturaTest` (monto por receptor), `EmitirFacturaTest` (linkeo + **invariante
+  intacta**), `GestionarPresentacionTest` (factura creada/no duplicada). Un cabo abierto: la doble
+  factura de prepaga (columna simple, pivot si aparece). Satélite: no modifica saldo, invariante ni
+  congelamiento.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:
@@ -856,6 +916,10 @@ Heredadas del README §15, se cierran acá cuando se resuelvan:
   `financiador.tipo = obra_social`, o abarca también a la prepaga (hoy abierto: cualquier financiador
   institucional con parte institucional pendiente puede armar lote)? Sin urgencia; se cierra cuando la
   profesional aporte si presenta ante prepagas como ante obras sociales.
+- **Doble factura por sesión de prepaga (D-028):** hoy `sesiones.factura_id` es columna simple → una
+  sesión pertenece a lo sumo a una factura. La prepaga podría necesitar dos (copago al paciente +
+  parte institucional a la prepaga). Difierido; si aparece de verdad, se migra a un pivot
+  `factura_sesion`.
 - ~~**Representación del dinero:** ¿centavos en entero o decimal/`Money`?~~ **Cerrada por D-007:**
   pesos enteros, sin centavos.
 - ~~**Framework de tests:** PHPUnit (default) vs Pest.~~ **Cerrada por D-009:** Pest.
