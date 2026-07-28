@@ -39,6 +39,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/financiadores/crear', FinanciadorForm::class)->name('financiadores.crear');
     Route::get('/financiadores/{financiador}/editar', FinanciadorForm::class)->name('financiadores.editar');
 
+    Route::view('/manual', 'manual')->name('manual');
+
     Route::post('/logout', function () {
         Auth::logout();
 

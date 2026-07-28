@@ -32,15 +32,18 @@
                     </nav>
                 </div>
 
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
+                <div class="flex items-center gap-1">
+                    <a href="{{ route('manual') }}" class="{{ request()->routeIs('manual') ? $linkActivo : $linkInactivo }}">Ayuda</a>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
                     <button
                         type="submit"
                         class="rounded-md px-3 py-1.5 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
                     >
                         Cerrar sesión
                     </button>
-                </form>
+                    </form>
+                </div>
             </div>
         </header>
 

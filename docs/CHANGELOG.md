@@ -301,6 +301,14 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     (linkeo + **invariante intacta**), `GestionarPresentacionTest` (factura creada / no duplicada).
 - Decisión D-028 (facturación como satélite; entidad `Factura` única; abierto: doble factura de
   prepaga).
+- **Manual de uso (estilo B):** página estática `/manual` (link *Ayuda* en la barra) con el layout
+  `panel` real y datos de ejemplo escritos a mano (sin base sembrada). Diez secciones que calcan el
+  sistema como existe, con capturas-maqueta que reusan los mismos componentes/Tailwind de las
+  pantallas reales (`resources/views/manual.blade.php`, ruta `Route::view`).
+- **README puesto al día:** las secciones §0/§7/§8/§9/§10/§14/§15 reflejaban el modelo *planeado*
+  (con `Cargo`, `aplicaciones_pago`, `valores_sesion`, `turnos_recurrentes`) y ahora describen el
+  modelo **construido** (split derivado, `Presentacion`, `Factura`, saldo partido, auditoría), con
+  una nota de divergencia arriba y las decisiones abiertas/cerradas actualizadas.
 
 ### Sin construir todavía
 

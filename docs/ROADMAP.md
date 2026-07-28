@@ -119,12 +119,12 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       (D-023):* "me deben" abierto en pacientes vs **pendiente de instituciones**. Falta: estado de
       cuenta imprimible por paciente y "pacientes desactualizados".
 - [ ] **Importador de Excel/CSV** — onboarding desde planilla.
-- [ ] **Manual de uso (estilo B).** Página nueva **dentro del proyecto** (ruta Blade, tipo
-      `/manual` o `/ayuda`), **estática** pero con pinta de real: usa los mismos componentes/Tailwind
-      de las pantallas reales y **datos de ejemplo escritos a mano** (fichas, montos, un lote de OS),
-      sin depender de una base sembrada (se descartó el tenant demo vivo por frágil). Documenta el
-      sistema **como existe**, así que se escribe **después de cerrar facturación** (D-028) para no
-      documentar algo que va a cambiar. Rol **junior** una vez definido el índice de secciones.
+- [x] **Manual de uso (estilo B).** Página estática `/manual` (link *Ayuda* en la barra) con el
+      layout `panel` real y **datos de ejemplo escritos a mano** (fichas, montos, un lote de OS),
+      sin base sembrada. Diez secciones que calcan el sistema como existe (bienvenida → tablero →
+      pacientes/ficha → sesiones y cobros → las cuatro modalidades → circuito de OS → facturas →
+      financiadores → agenda → cómo se calcula el saldo), con capturas-maqueta que reusan los mismos
+      componentes/Tailwind de las pantallas reales. Se escribió después de cerrar facturación (D-028).
 
 ## Fase 2 — Agenda
 

@@ -5,6 +5,46 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-28 — Sesión 15: Manual de uso (estilo B) + README al día
+
+**Qué se hizo:**
+
+- **Manual de uso (estilo B, junior).** Se definió el índice de secciones (paso previo que el
+  roadmap dejaba pendiente) y se construyó la página estática `/manual` (link *Ayuda* en la barra
+  del layout `panel`). Es una vista Blade pura (`Route::view('/manual', 'manual')`), **sin base
+  sembrada**: todos los datos de las capturas están escritos a mano en el propio archivo. Reusa los
+  mismos componentes/Tailwind de las pantallas reales (tarjetas KPI, tablas, badges, `<x-icono>`)
+  para que la maqueta se vea como el producto. Diez secciones con navegación lateral por anclas:
+  bienvenida → tablero → pacientes/ficha → sesiones y cobros → las cuatro modalidades → circuito de
+  OS → facturas → financiadores → agenda → cómo se calcula el saldo. Documenta el sistema **como
+  existe hoy** (por eso se escribió después de cerrar facturación, D-028).
+- **README puesto al día.** Estaba describiendo el modelo *planeado* y contradecía lo construido:
+  decía "sin modelos del dominio todavía", y §7/§8/§9/§10 hablaban de `Cargo`, `aplicaciones_pago`,
+  `valores_sesion` y `turnos_recurrentes` —todo descartado/simplificado (D-014/D-023/D-018/D-017)—.
+  Se reescribieron §0 (estado real + `migrate --seed` + link al manual), §7 (glosario: cobertura vs
+  pagador, `Cargo`/`Aplicación` marcados como *concepto, no entidad*, `Presentacion` y `Factura`
+  sumados), §8 (modelo de datos entero, diagrama incluido, verificado contra las migraciones reales:
+  pacientes, sesiones, pagos, financiadores, presentaciones, facturas, registros_auditoria), §9
+  (reglas: split por copago en vez de doble cargo, sin aplicaciones, facturación desacoplada), §10
+  (flujos), §14 y §15 (decisiones cerradas vs abiertas). Se sumó una **nota de divergencia** arriba
+  apuntando a `docs/DECISIONES.md` como fuente de verdad.
+
+**Estado en que quedó:**
+
+- Bloque de documentación cerrado. `php artisan view:cache` compila limpio (incluida la vista nueva);
+  ruta `manual` registrada. **No se tocó código de dominio ni la plata**: la invariante queda intacta,
+  no se corrió la suite (nada que romper). Sin verificación visual del manual todavía (la hace el
+  usuario). Sin commitear al momento de escribir esto.
+- CHANGELOG y ROADMAP actualizados (manual tachado como hecho).
+
+**Qué sigue (próxima sesión):**
+
+- Revisión visual del manual por el usuario y ajustes de redacción/orden si hicieran falta.
+- Sigue pendiente el **IPROSS mes vencido** chico (D-025) y los campos `frecuencia` / "último aumento"
+  en la ficha (Fase 1). El importador de Excel es el próximo bloque grande de adopción.
+
+---
+
 ## 2026-07-27 — Sesión 14: UI operativa del circuito de obra social (2e), D-027
 
 **Qué se hizo:**

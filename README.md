@@ -1,14 +1,16 @@
 # Sistema de gestión de pacientes y cobros para profesionales de la salud
 
 > **Nombre provisional:** *Consultorio* (a definir — ver *Decisiones abiertas*).
-> **Estado:** base técnica montada (Laravel 12 + Livewire 4 + Tailwind 4). Sin modelos del dominio todavía — arrancando desde los cimientos.
+> **Estado:** núcleo financiero funcionando de punta a punta (Laravel 12 + Livewire 4 + Tailwind 4). Pacientes, sesiones, pagos, cuenta corriente, circuito de obra social, facturación y tablero, con la agenda liviana como soporte. Suite en verde (~180 tests).
 > **Vertical inicial:** psicología (consultorio unipersonal). Pensado para escalar a otros profesionales de la salud que hoy administran todo en Excel.
+
+> ⚠️ **Nota sobre el modelo de datos.** Este README describe el sistema **como está construido hoy**. El diseño *real* difiere del plan original en dos puntos grandes, ya decididos y registrados en `docs/DECISIONES.md`: **no existe la entidad `Cargo` ni la tabla `aplicaciones_pago`** (el "debe" se deriva de las sesiones realizadas y el "haber" de los pagos — D-014/D-023), y **no existe `valores_sesion`** (el arancel vive en el paciente y la sesión lo congela — D-018/D-019). Las secciones §8 y §9 reflejan el modelo vigente; si algo choca con `docs/DECISIONES.md`, manda la decisión más reciente.
 
 ---
 
 ## 0. Estado del proyecto y cómo levantarlo
 
-Este repo es el **esqueleto base**: Laravel instalado y configurado, sin ninguna entidad del dominio construida. La lógica de negocio (pacientes, sesiones, cargos, pagos) se construye desde acá, en pasos chicos, siguiendo el `CLAUDE.md`.
+El **núcleo financiero está construido y probado**: pacientes con multi-tenant, sesiones con congelamiento de valor, pagos, cuenta corriente con saldo partido paciente/institución, el circuito completo de obra social (presentaciones, facturación, cobro y alertas), facturas de seguimiento, el tablero de cobros y una agenda liviana. Se sigue trabajando en pasos chicos siguiendo el `CLAUDE.md`.
 
 **Requisitos:** PHP 8.2+, Composer 2, Node 18+. En Windows, XAMPP ya trae PHP y la base.
 
@@ -18,13 +20,15 @@ Este repo es el **esqueleto base**: Laravel instalado y configurado, sin ninguna
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate        # crea las tablas base sobre SQLite
+php artisan migrate --seed  # crea las tablas sobre SQLite y siembra datos de ejemplo
 npm install
-npm run dev                # Vite en watch (assets)
-php artisan serve          # http://127.0.0.1:8000
+npm run dev                 # Vite en watch (assets)
+php artisan serve           # http://127.0.0.1:8000
 ```
 
-La base de datos de desarrollo es **SQLite** (`database/database.sqlite`, se crea sola). No hace falta configurar MariaDB/MySQL para trabajar.
+La base de datos de desarrollo es **SQLite** (`database/database.sqlite`, se crea sola). No hace falta configurar MariaDB/MySQL para trabajar. El seeder deja un profesional de ejemplo (`cata@cata.com` / `password`) con pacientes de las cuatro modalidades.
+
+Hay un **manual de uso** dentro de la propia app, en la ruta `/manual` (link *Ayuda* en la barra): documenta cada pantalla con capturas-maqueta y datos de ejemplo.
 
 **Documentación viva:** ver `docs/` — decisiones (`DECISIONES.md`), roadmap (`ROADMAP.md`), changelog (`CHANGELOG.md`) y bitácora (`BITACORA.md`). Las reglas de cómo se trabaja el proyecto están en `CLAUDE.md`.
 
@@ -88,8 +92,8 @@ Esta tabla es la que justifica gran parte del modelo de datos que sigue.
 ## 5. Alcance del MVP y qué queda fuera
 
 **MVP (primero y con prioridad): núcleo financiero.**
-Pacientes → Sesiones → Cargos → Pagos → Cuenta corriente → Reportes.
-Con esto solo ya se resuelve el 80% del dolor.
+Pacientes → Sesiones → Pagos → Cuenta corriente → Reportes (sin entidad `Cargo`: el "debe" se deriva).
+Con esto solo ya se resuelve el 80% del dolor. **Ya construido y en verde.**
 
 **Fase siguiente:** agenda (turnos, recurrencias, feriados, recuperaciones).
 
@@ -118,21 +122,23 @@ Aunque el primer usuario real sea único, **todas las tablas del dominio llevan 
 
 Definiciones que Claude Code debe respetar en todo el código (nombres de modelos, variables, vistas):
 
-- **Paciente**: persona atendida. Tiene una **cobertura** (modalidad de pago) vigente.
+- **Paciente**: persona atendida. Tiene una **cobertura** (quién lo cubre) y un **pagador** (quién efectivamente paga), que pueden diferir.
 - **Financiador**: institución que paga o co-paga (obra social, prepaga, IPROSS). Los particulares no tienen financiador.
-- **Cobertura**: la modalidad de pago del paciente (particular / obra_social / prepaga / ipross).
-- **Sesión**: un turno atendido o previsto. Tiene un estado y, si corresponde, **congela** el valor vigente al momento de realizarse.
-- **Arancel / Valor de sesión**: el importe de la sesión de un paciente. Se versiona (historial de aumentos).
-- **Cargo**: una obligación de cobro generada por una sesión. Indica **quién debe pagar** (el paciente o un financiador) y **cuánto**. Es el "debe" de la cuenta corriente.
-- **Pago**: dinero efectivamente recibido. Es el "haber". Un pago puede aplicarse a varios cargos.
-- **Aplicación de pago**: la asignación de un pago (o parte de él) a un cargo puntual. Permite cobros mensuales agrupados y pagos parciales.
-- **Cuenta corriente**: la diferencia entre cargos y pagos de un paciente. Saldo 0 = al día; saldo > 0 = deuda.
-- **Presentación / Lote de facturación**: agrupación de cargos de obra social que se facturan y presentan juntos en un período.
+- **Cobertura / Pagador**: dos ejes independientes del paciente (D-016). La **cobertura** (`cobertura_financiador_id`) es quién lo afilia; el **pagador** (`pagador_financiador_id`) es quién paga. Ej.: IPROSS cubre pero paga la familia. El `tipo_cobertura` (particular / obra_social / prepaga / ipross) se deriva de la cobertura.
+- **Sesión**: un turno atendido o previsto. Tiene un estado y, al pasar a `realizada`, **congela** el valor vigente del paciente (`valor_snapshot`) y su copago (`copago_snapshot`).
+- **Arancel**: el importe de la sesión de un paciente. Vive en el paciente (`pacientes.arancel`), no en una tabla de versiones. Los cambios se auditan en `registros_auditoria`; el "valor vigente" es el arancel actual y el "último aumento" sale de la auditoría.
+- **Cargo**: *concepto, no entidad.* El "debe" **no** se materializa en una tabla: se **deriva** de las sesiones que generan saldo (`realizada`/`recuperada`), partido entre `partePaciente()` y `parteInstitucion()` según el copago congelado (D-014/D-023).
+- **Pago**: dinero efectivamente recibido (el "haber"). Tiene `origen` (`paciente` | `financiador`) y puede o no colgar de una sesión (`sesion_id` nullable); un anticipo suelto suma igual. No hay tabla de aplicaciones: un pago parcial o un cobro agrupado se modelan como varios `Pago`.
+- **Cuenta corriente**: `Σ sesiones_que_cobran − Σ pagos` de un paciente. Saldo 0 = al día; > 0 = deuda; < 0 = a favor. Se parte en `deudaPaciente()` + `pendienteInstitucion()`, con la invariante `deuda + pendiente == saldo`.
+- **Presentación**: lote de **sesiones** de obra social de un mismo `financiador × paciente × período` que se facturan, presentan y cobran juntas. Su `monto()` se deriva de `Σ parteInstitucion` de sus sesiones. Es la entidad que le sigue el circuito temporal a la plata que tarda (D-025).
+- **Factura**: comprobante de **seguimiento**, único para particular y obra social (D-028). Agrupa sesiones y deriva su monto; **no toca el saldo ni AFIP**.
 - **Arancel de referencia**: valor mínimo recomendado configurable, usado para detectar pacientes con valores desactualizados.
 
 ---
 
 ## 8. Modelo de datos
+
+> **El "debe" no es una tabla.** El diseño construido **no tiene** entidad `Cargo` ni `aplicaciones_pago` ni `valores_sesion` (D-014/D-023). El "debe" se **deriva** de las sesiones que generan saldo; el copago parte cada sesión entre paciente e institución. El diagrama refleja el esquema real.
 
 ### 8.1 Diagrama de entidades
 
@@ -140,100 +146,86 @@ Definiciones que Claude Code debe respetar en todo el código (nombres de modelo
 erDiagram
     PROFESIONAL ||--o{ PACIENTE : atiende
     PROFESIONAL ||--o{ FINANCIADOR : configura
-    PACIENTE }o--o| FINANCIADOR : "cubierto por"
-    PACIENTE ||--o{ VALOR_SESION : "historial de aranceles"
+    PACIENTE }o--o| FINANCIADOR : "cobertura / pagador"
     PACIENTE ||--o{ SESION : tiene
-    SESION ||--o{ CARGO : genera
-    CARGO }o--o| FINANCIADOR : "responsable (si aplica)"
-    PAGO ||--o{ APLICACION_PAGO : distribuye
-    CARGO ||--o{ APLICACION_PAGO : recibe
     PACIENTE ||--o{ PAGO : "abona (particular)"
-    FINANCIADOR ||--o{ PAGO : "abona (institución)"
+    SESION ||--o{ PAGO : "cancela (nullable)"
+    SESION }o--o| PRESENTACION : "agrupa (obra social)"
+    SESION }o--o| FACTURA : "agrupa (comprobante)"
+    PRESENTACION }o--|| FINANCIADOR : "se factura a"
+    PRESENTACION ||--o{ PAGO : "cobro institucional"
+    REGISTRO_AUDITORIA }o--|| PACIENTE : "audita campos"
 ```
 
 ### 8.2 Entidades (detalle)
 
 #### `profesionales`
-El tenant. En el MVP hay uno solo, pero el FK va en todas las tablas.
-- `id`, `nombre`, `email`, datos de contacto/fiscales
-- `arancel_referencia` (valor mínimo recomendado, para alertas)
-- settings varios (política de no-show, etc.)
+El tenant. En el MVP hay uno solo, pero el `profesional_id` va en **todas** las tablas del dominio (axioma 4), con global scope.
+- `id`, `nombre`, `email`, datos de contacto
+- *(Futuro)* `arancel_referencia`, settings (política de no-show). Aún no construidos.
 
 #### `financiadores`
-Obras sociales, prepagas e IPROSS. Configurables por profesional.
+Obras sociales, prepagas e IPROSS. Configurables por profesional. CRUD Livewire propio.
 - `id`, `profesional_id`, `nombre`
 - `tipo`: `obra_social` | `prepaga` | `ipross` | `otro`
-- `modalidad_cobro`: `paga_institucion` (obra social) | `paga_familia` (IPROSS) | `copago` (prepaga)
-- `plazo_pago_dias` (ej. 60) o `esquema_pago`: `mes_vencido` | `dias_fijos`
-- `requiere_facturacion`: bool
-- `dia_limite_presentacion` / `fecha_corte`: para calcular cuándo hay que presentar
+- `esquema_pago`: `dias_fijos` | `mes_vencido` (nullable) — cómo se calcula la fecha estimada de cobro.
+- `plazo_dias`: nullable (usado por `dias_fijos`: presentación + N días).
+- `dia_limite_presentacion`: nullable (día del mes hasta el que hay que presentar; ancla la alerta "por presentar fuera de fecha").
+- `activo`: bool (baja lógica; no se borra).
 - `observaciones`
 
 #### `pacientes`
-- `id`, `profesional_id`, `nombre`, `apellido`, contacto
-- `estado`: `activo` | `pausado` | `en_alta` | `inactivo`
-- `tipo_cobertura`: `particular` | `obra_social` | `prepaga` | `ipross`
-- `financiador_id` (nullable — null si es particular)
-- `frecuencia`: `semanal` | `quincenal` | `mensual` | `bisemanal` (2x semana)
-- `forma_pago`: `transferencia` | `efectivo`
-- `solicita_factura`: bool (default false)
-- `observaciones`: text
-- `fecha_alta` (inicio de tratamiento)
-- **Derivados** (no se guardan, se calculan): `valor_actual`, `fecha_ultimo_aumento`, `saldo`.
+- `id`, `profesional_id`, `nombre`, `apellido`, `telefono`, `email`
+- `estado`: `activo` | `pausado` | `en_alta` | `inactivo` (baja lógica)
+- `tipo_cobertura`: `particular` | `obra_social` | `prepaga` | `ipross` — **se deriva** de la cobertura.
+- `cobertura_financiador_id` / `pagador_financiador_id`: nullable — dos ejes independientes (D-016). Quién cubre vs quién paga (ej. IPROSS cubre, paga la familia).
+- `arancel`: nullable — el valor vigente de la sesión (D-018). Sus cambios se auditan.
+- `copago`: nullable — solo prepaga; lo que paga el paciente, el resto la institución (D-023).
+- `forma_pago`: `transferencia` | `efectivo` (default de la ficha; el medio real vive en cada pago).
+- `duracion_sesion_min`: duración habitual, para prellenar el alta de turnos.
+- `solicita_factura`: bool. `observaciones`: text. `fecha_alta`: date.
+- **Derivados** (no se guardan): `valorVigente()`, "último aumento" (de la auditoría), `saldo` y su split.
 
-> Se modela `financiador_id` en el paciente (no un enum suelto) para poder configurar plazos y reglas por institución.
-
-#### `valores_sesion` (historial de aranceles)
-Versiona el valor de cada paciente. Resuelve "valor actual" y "fecha del último aumento" sin perder historia.
-- `id`, `paciente_id`
-- `valor_total`: importe total de la sesión
-- `copago`: nullable (solo prepaga — lo que paga el paciente; el resto lo paga la institución)
-- `vigente_desde`: date
-- El **valor actual** es el registro con `vigente_desde` más reciente. El **último aumento** es su fecha.
+> `frecuencia` (semanal/quincenal/…) sigue **diferida** (D-011): no está en el esquema todavía.
 
 #### `sesiones`
-- `id`, `paciente_id`, `profesional_id`
-- `fecha_hora`
-- `estado`: `programada` | `realizada` | `cancelada` | `ausente` — contesta **una** pregunta: ¿pasó y cobra? (D-020)
-- `repone_sesion_id`: nullable. El eje **logístico**, separado del estado: esta sesión repone a aquella. Reemplaza a los viejos estados `recuperada`/`reprogramada`, que eran el mismo comportamiento financiero con otra etiqueta.
-- `valor_total_snapshot`, `copago_snapshot`: **se congelan** al pasar a `realizada` (no se recalculan si después cambia el arancel). Antes de eso la sesión igual tiene precio: se deriva del arancel del paciente (D-019).
-- `genera_cargo`: bool derivado, override manual posible (ver reglas).
-- `motivo`: nullable (para canceladas)
+- `id`, `paciente_id`, `profesional_id`, `fecha_hora`, `duracion_minutos` (default 50)
+- `estado`: `programada` | `realizada` | `cancelada` | `ausente` — contesta **una** pregunta: ¿pasó y cobra? (D-020). La regla de qué estados generan saldo vive centralizada en el modelo `Sesion`, no en la columna.
+- `repone_sesion_id`: nullable. Eje **logístico** separado del estado: esta sesión repone a aquella. Reemplaza a los viejos `recuperada`/`reprogramada` (D-020).
+- `valor_snapshot`, `copago_snapshot`: **se congelan** al pasar a `realizada` (axioma 5; no se recalculan si después cambia el arancel). Antes, la sesión muestra su valor previsto derivado del arancel del paciente (D-019). Enteros de pesos (D-007).
+- `presentacion_id`: nullable (`nullOnDelete`) — a qué lote de obra social pertenece.
+- `factura_id`: nullable (`nullOnDelete`) — a qué comprobante pertenece.
 - `observaciones`
-
-#### `cargos` (el "debe")
-Una obligación de cobro. Una sesión de prepaga genera **dos** cargos (paciente + financiador).
-- `id`, `sesion_id`, `paciente_id`, `profesional_id`
-- `responsable`: `paciente` | `financiador`
-- `financiador_id`: nullable (solo si responsable = financiador)
-- `monto`
-- `estado`: `pendiente` | `cobrado_parcial` | `cobrado` | `anulado`
-- **Campos de gestión (solo cargos de financiador / obra social):**
-  - `estado_gestion`: `pendiente_facturacion` | `facturado` | `presentado` | `cobrado` | `rechazado`
-  - `fecha_facturacion`, `nro_factura`
-  - `fecha_presentacion`
-  - `fecha_estimada_cobro` (calculada: presentación + plazo del financiador)
-  - `fecha_cobro_real`
-- **Derivado:** `saldo` = `monto` − suma de aplicaciones de pago.
+- **Derivados:** `generaSaldo()`, `partePaciente()`, `parteInstitucion()` (según el copago congelado).
 
 #### `pagos` (el "haber")
-Dinero recibido. Puede cubrir varias sesiones.
-- `id`, `profesional_id`, `fecha`, `monto`
-- `medio`: `transferencia` | `efectivo`
-- `origen`: `paciente` | `financiador`
-- `paciente_id` / `financiador_id` (según origen)
-- `referencia`: nro de operación / comprobante (nullable)
+Dinero recibido. **No hay tabla de aplicaciones** (D-014): un pago que cubre varias sesiones son varios registros; un pago parcial, dos registros con la misma `sesion_id`.
+- `id`, `profesional_id`, `paciente_id`, `fecha`, `monto` (entero, D-007)
+- `sesion_id`: nullable (`nullOnDelete`) — sin sesión = anticipo / saldo a favor. Suma al saldo igual.
+- `origen`: `paciente` | `financiador` (D-023) — un cobro de obra social es un pago `financiador` a nivel lote.
+- `presentacion_id`: nullable (`nullOnDelete`) — si es el cobro de un lote de OS, cuelga de él (trazabilidad).
+- `medio_pago`: `transferencia` | `efectivo` (nullable). `observaciones`.
 
-#### `aplicaciones_pago` (pivot pago ↔ cargo)
-Distribuye un pago entre uno o varios cargos. Es lo que permite:
-- pago por sesión individual,
-- pago mensual agrupado ("me pagó todo junio junto"),
-- pagos parciales / deuda arrastrada.
+#### `presentaciones` (circuito de obra social — D-025)
+Lote de **sesiones** de un mismo `financiador × paciente × período` que se factura, presenta y cobra junto. No materializa plata: su monto se deriva.
+- `id`, `profesional_id`, `financiador_id`, `paciente_id`
+- `periodo`: date (normalizado al primer día del mes)
+- `estado_gestion`: `pendiente_facturacion` → `facturado` → `presentado` → `cobrado` / `rechazado`
+- `nro_factura` (sin `unique`), `fecha_facturacion`, `fecha_presentacion`, `fecha_cobro_real`, `factura_id`
+- **Derivados:** `monto()` (`Σ parteInstitucion` de sus sesiones), `montoCobrado()`, `pendiente()`, `fechaCobroEstimada()`, `fechaLimitePresentacion()`.
 
-Campos: `id`, `pago_id`, `cargo_id`, `monto_aplicado`.
+#### `facturas` (comprobante de seguimiento — D-028)
+Registro de comprobantes emitidos, **único** para particular y obra social. Fino: **no toca plata, ni el saldo, ni AFIP**.
+- `id`, `profesional_id`
+- `paciente_id` **o** `financiador_id` (exactamente uno, según receptor — patrón de D-024, validado en el borde)
+- `numero` (sin `unique`), `fecha_emision`, `tipo` (A/B/C, nullable), `observaciones`
+- Agrupa sesiones vía `sesiones.factura_id`. **Derivado:** `monto()` (la parte del receptor de sus sesiones).
 
-#### (Fase agenda) `turnos_recurrentes`
-Plantilla de recurrencia que genera sesiones `programada` a futuro (día, hora, frecuencia). La agenda se materializa en `sesiones`.
+#### `registros_auditoria` (append-only — D-013)
+Tabla polimórfica que registra los cambios de **campos de seguimiento** (arancel, estado, forma de pago, copago, cobertura, valor/estado de sesión): quién, a qué, qué campo, valor anterior/nuevo, cuándo. Sin `updated_at`. Se audita por campo explícito desde cada Action, sin Observers. Los campos de contacto no se auditan.
+
+#### Agenda: sin `turnos_recurrentes`
+La plantilla viva de recurrencia se **descartó** (D-017): la repetición es **alta en lote** (el Action `AgendarSesionesEnSerie` materializa N sesiones `programada`). La agenda se apoya sobre `sesiones`, no al lado.
 
 ---
 
@@ -241,18 +233,18 @@ Plantilla de recurrencia que genera sesiones `programada` a futuro (día, hora, 
 
 Estas reglas son el corazón del sistema. Deben implementarse de forma centralizada (services / actions), no dispersas en controllers.
 
-1. **Congelamiento de valor.** El valor de una sesión se snapshotea al pasar a `realizada`. Si después cambia el arancel del paciente, las sesiones ya realizadas **no** se recalculan. Una sesión que todavía no congeló igual muestra su precio previsto, derivado del arancel vigente (D-019).
-2. **Generación de cargos.** Solo generan cargo las sesiones en estado `realizada`. `programada`, `cancelada` y `ausente` **no** generan cargo. Que una sesión reponga a otra no cambia nada de esto (D-020).
+1. **Congelamiento de valor.** El valor de una sesión se snapshotea al pasar a `realizada` (junto con el copago). Si después cambia el arancel del paciente, las sesiones ya realizadas **no** se recalculan. Una sesión que todavía no congeló igual muestra su precio previsto, derivado del arancel vigente (D-019).
+2. **Qué genera saldo.** Solo generan saldo las sesiones que `generaSaldo()` (`realizada`/`recuperada`). `programada`, `cancelada` y `ausente` **no**. Que una sesión reponga a otra no cambia esto (D-020). No hay entidad `Cargo`: el "debe" se deriva de estas sesiones (D-014).
 3. **Cancelación con anticipación → no se cobra.** Es el caso explícito del profesional.
-4. **Ausencia (no-show)** sin aviso: política **configurable** (por defecto no genera cargo; se puede marcar como cobrable por paciente o global).
-5. **Reprogramación.** La sesión original queda `cancelada` (sin cargo) y se crea una nueva que traza a ella vía `repone_sesion_id`.
-6. **Recuperación.** Una sesión que compensa a otra perdida por feriado/vacaciones traza a la original vía `repone_sesion_id`. Su estado es el que corresponda: si se hizo es `realizada` y cobra como cualquier otra.
-7. **Prepaga = doble cargo.** Una sesión de prepaga genera un cargo `paciente` por el `copago` y un cargo `financiador` por el resto (`valor_total − copago`).
-8. **Obra social = circuito de gestión.** El cargo de obra social recorre `pendiente_facturacion → facturado → presentado → cobrado`. La `fecha_estimada_cobro` se calcula según el `plazo`/`esquema` del financiador.
-9. **IPROSS = familia, mes vencido.** El cargo es al paciente/familia, pero con vencimiento el mes siguiente.
-10. **Un pago, varios cargos.** Vía `aplicaciones_pago`. El saldo de cada cargo y la cuenta corriente del paciente se recalculan a partir de las aplicaciones.
-11. **Cuenta corriente.** `saldo_paciente = Σ cargos_responsable_paciente − Σ pagos_aplicados`. Al día = 0; deuda = > 0. Se recomienda cachear el saldo por performance, pero la fuente de verdad son cargos + aplicaciones.
-12. **Aranceles individuales.** Cada aumento se registra por paciente en `valores_sesion`. No hay aumentos globales automáticos (aunque puede ofrecerse un asistente de aumento masivo opcional).
+4. **Ausencia (no-show)** sin aviso: política **configurable** (por defecto no genera saldo). *Aún no implementada como setting.*
+5. **Reprogramación / recuperación.** La logística se traza con `repone_sesion_id`, independiente del estado (D-020): una sesión que se hizo es `realizada` y cobra como cualquier otra, reponga o no a otra.
+6. **Split paciente / institución (D-023).** Cada sesión se parte según **quién paga** (`partePaciente()` / `parteInstitucion()`), usando el `copago_snapshot`: particular/IPROSS todo al paciente, obra social todo a la institución, prepaga el copago al paciente y el resto a la institución. **No hay doble cargo**: es una sesión que recibe pagos de dos orígenes.
+7. **Obra social = circuito de gestión (D-025).** Las sesiones se agrupan en una `Presentacion` que recorre `pendiente_facturacion → facturado → presentado → cobrado` (o `rechazado`). La fecha estimada de cobro se deriva según el `esquema_pago`/`plazo_dias` del financiador; el cobro es un `Pago` `origen=financiador` a nivel lote.
+8. **IPROSS = familia, mes vencido.** El saldo es del paciente/familia, pero con vencimiento el mes siguiente. Fuera del circuito de presentación (no hay factura que presentar).
+9. **Un pago, varias sesiones (D-014).** Sin `aplicaciones_pago`: un cobro agrupado son varios `Pago`; un parcial, dos registros con la misma sesión. El saldo se recalcula sobre las filas de `Pago`.
+10. **Cuenta corriente (axioma 2).** `saldo = Σ sesiones_que_cobran − Σ pagos`, partido en `deudaPaciente() + pendienteInstitucion()` con la invariante `deuda + pendiente == saldo`. La fuente de verdad son las sesiones y los pagos; el cache (si se agrega) es una proyección. *Estrategia de cache aún abierta.*
+11. **Aranceles individuales.** El arancel vive en el paciente y cada cambio se **audita** (D-018); no hay aumentos globales automáticos.
+12. **Facturación desacoplada (D-028).** Emitir una `Factura` es seguimiento: **no** mueve el saldo. El cobro (el `Pago`) es un acto aparte.
 
 ---
 
@@ -260,22 +252,22 @@ Estas reglas son el corazón del sistema. Deben implementarse de forma centraliz
 
 **Registrar una sesión realizada (particular)**
 1. El profesional marca la sesión como `realizada`.
-2. El sistema snapshotea el valor vigente y genera un cargo `pendiente` al paciente.
-3. La cuenta corriente del paciente refleja la deuda.
+2. El sistema snapshotea el valor vigente (y el copago). La sesión pasa a generar saldo.
+3. La cuenta corriente del paciente refleja la deuda (derivada, no un `Cargo`).
 
-**Cobrar (pago mensual agrupado)**
-1. El profesional registra un pago por transferencia de $X.
-2. Selecciona a qué cargos pendientes se aplica (o el sistema aplica FIFO por antigüedad).
-3. Los cargos pasan a `cobrado`/`cobrado_parcial`; el saldo se actualiza.
+**Cobrar (pago agrupado o parcial)**
+1. El profesional registra uno o más `Pago` (uno por sesión, o un anticipo suelto).
+2. Un cobro que cubre varias sesiones son varios registros; un parcial deja el resto pendiente.
+3. El saldo se recalcula sobre las sesiones y los pagos. No hay estado de cargo que mover.
 
 **Sesión de prepaga**
-1. Al marcarla `realizada` se generan dos cargos: copago (paciente) y resto (prepaga).
-2. Se cobran por separado, cada uno con su circuito.
+1. Al marcarla `realizada` se congela el copago. La sesión queda partida: `partePaciente()` = copago, `parteInstitucion()` = resto.
+2. El copago se cobra como pago `origen=paciente`; la parte de la prepaga sigue su circuito institucional.
 
 **Gestión de obra social**
-1. Sesiones realizadas del mes → cargos de financiador `pendiente_facturacion`.
-2. Se facturan y presentan (se cargan fechas) → `presentado`, con `fecha_estimada_cobro`.
-3. Cuando ingresa el pago → `cobrado`, con `fecha_cobro_real`.
+1. Se arma una `Presentacion` con las sesiones realizadas del mes (desde la ficha).
+2. Se factura y presenta (se cargan nº y fechas) → `presentado`, con fecha estimada de cobro derivada.
+3. Cuando ingresa el pago → `cobrado` (un `Pago` `origen=financiador`), con `fecha_cobro_real`. El circuito se opera desde el reporte de obra social.
 
 ---
 
@@ -319,8 +311,8 @@ Vistas que responden directamente a los dolores del profesional:
 
 ## 14. Roadmap por fases
 
-**Fase 1 — Núcleo financiero (MVP)**
-Pacientes, financiadores, valores/aumentos, sesiones, cargos, pagos, aplicaciones, cuenta corriente, tablero y reportes. Importador de Excel.
+**Fase 1 — Núcleo financiero (MVP)** — *casi completa.*
+Pacientes, financiadores, sesiones (con congelamiento), pagos, cuenta corriente con split, circuito de obra social, facturación, tablero y reportes. **Falta:** importador de Excel, estado de cuenta imprimible, IPROSS mes vencido, campos `frecuencia`/"último aumento" en la ficha. Ver `docs/ROADMAP.md`.
 
 **Fase 2 — Agenda**
 Turnos recurrentes, materialización de sesiones, feriados/vacaciones, recuperaciones y reprogramaciones enganchadas al circuito de cobros.
@@ -336,8 +328,9 @@ Recordatorios (WhatsApp/Telegram), facturación electrónica AFIP, conciliación
 ## 15. Decisiones abiertas
 
 - **Nombre del producto.** *Consultorio* es provisional. Otras direcciones: algo que comunique "control de cobros" más que "agenda".
-- **Política de no-show:** ¿global o por paciente? ¿cobra o no cobra por defecto?
-- **Lotes de facturación de obra social:** ¿modelar una entidad `presentaciones` que agrupe cargos, o manejar las fechas cargo por cargo en el MVP y agrupar después?
-- **Aplicación de pagos:** ¿manual (el profesional elige a qué cargos) o automática FIFO por antigüedad, con override manual? (Recomendado: automática con override.)
-- **Cuenta corriente:** ¿saldo cacheado en `pacientes` o siempre calculado on-the-fly? (Recomendado: cacheado + recálculo en eventos.)
-- **Frecuencia:** ¿enum cerrado o esquema flexible para casos raros?
+- **Política de no-show:** ¿global o por paciente? ¿cobra o no cobra por defecto? (Aún no implementada como setting.)
+- **Cuenta corriente:** ¿saldo cacheado en `pacientes` o siempre calculado on-the-fly? Hoy se calcula on-the-fly (~32 pacientes sobran); el cache es el punto a decidir si el volumen lo pide.
+- **Frecuencia del paciente:** enum vs esquema flexible; el campo sigue diferido (D-011).
+- **Alcance del circuito de OS ante prepagas:** si se presenta lote ante prepagas o solo ante obras sociales (D-027, abierto).
+
+**Cerradas** (ver `docs/DECISIONES.md`): lotes de facturación de obra social → entidad `Presentacion` (D-025). Aplicación de pagos → **sin** tabla de aplicaciones; parciales y agrupados son varios `Pago` (D-014). Doble cargo de prepaga → split por copago, sin entidad `Cargo` (D-023). Facturación → entidad `Factura` satélite (D-028).
