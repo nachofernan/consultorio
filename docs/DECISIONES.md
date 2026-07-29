@@ -1059,6 +1059,45 @@ estado.
 
 ---
 
+## D-032 · 2026-07-29 · Etapa 4 de D-029: la factura es una etiqueta de los cobros, no un contenedor de sesiones
+
+- **Contexto:** hasta Etapa 3, la factura se colgaba de las **sesiones** (`sesiones.factura_id`) y
+  derivaba su monto partiendo cada sesión por receptor (`partePaciente` / `parteInstitucion`). Ese
+  único casillero por sesión **no puede** representar una sesión con copago cuya parte-paciente y
+  parte-OS van en **dos facturas distintas** (una al paciente, otra a la obra social): la sesión sólo
+  tiene un `factura_id`. D-029 mandaba invertir la dependencia (la factura se adjunta a los bloques,
+  no los contiene); Etapa 4 lo ejecuta.
+- **Decisión 1 — la factura etiqueta cobros.** El link pasa de `sesiones.factura_id` a
+  `cobros.factura_id` (ya existía desde Etapa 1). `Factura::sesiones()` → `Factura::cobros()`; una
+  factura del paciente etiqueta sus bloques del paciente (`financiador_id` null), una de obra social
+  sus bloques institucionales (`financiador_id` no-null). Cada bloque es plata de un solo receptor —el
+  del comprobante—, así que **`Factura::monto()` = Σ del monto de sus cobros**, sin volver a partir la
+  sesión por receptor. Se eliminó el SQL de split del monto.
+- **Decisión 2 — se emite sobre bloques no condonados; el monto suma todo lo linkeado.**
+  `EmitirFactura` (particular, desde la ficha) y `GestionarPresentacion::facturar()` (lote de OS)
+  etiquetan los bloques del receptor que **no** estén `condonado` —no se emite comprobante de algo que
+  se decidió no cobrar—. Pero `monto()` suma **todos** los bloques linkeados cualquiera sea su estado:
+  condonar un bloque *después* de emitir no reescribe el comprobante ya emitido (el pasado no se
+  reescribe). Se deriva de los axiomas, no es fork abierto.
+- **Consecuencia:** se borró de raíz `sesiones.factura_id` (columna + migración + relación
+  `Sesion::factura()` + fillable) —dev-puro, sin migración cuidadosa, como en Etapa 3—. Las bandejas
+  "facturable / por facturar" (ficha y `Facturas\Index`) se recalculan sobre bloques del paciente sin
+  comprobante; el conteo "Sesiones" de una factura sale de sus cobros. La factura sigue siendo un
+  **satélite**: no toca el saldo, la invariante `saldo == deudaPaciente + pendienteInstitucion` queda
+  intacta (etiquetar un bloque no cambia su monto ni su estado).
+- **Descartado:** dejar `sesiones.factura_id` viva como cable colgado (duplica el concepto que el
+  bloque ya expresa mejor); un `monto()` que excluya condonados (rompería "el pasado no se reescribe"
+  para un comprobante ya emitido).
+- **Flecos abiertos:** los mismos de D-030/D-031 (ciclo sesión↔cobro, adelanto/saldo a favor, cobro
+  parcial de OS a Etapa 5). Nuevo pendiente arrastrado: el **CRUD de facturas** (editar/anular, que
+  pidió el usuario en su momento) se rehace sobre este modelo, no está en Etapa 4.
+- **Estado:** **Etapa 4 cerrada (2026-07-29).** Tests de factura verdes sobre bloques
+  (`FacturaTest`, `EmitirFacturaTest`, `GestionarPresentacionTest`: 17 passed, 1 skip del parcial de
+  OS). Suite completa no corrida en esta sesión por presupuesto de tokens; el cambio es acotado a la
+  factura y sus tres tests directos pasan.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

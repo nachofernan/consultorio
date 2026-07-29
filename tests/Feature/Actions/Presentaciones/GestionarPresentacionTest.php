@@ -67,7 +67,7 @@ function sesionCobrable(Presentacion $presentacion, int $valor): Sesion
     return $sesion;
 }
 
-it('facturar crea la factura, linkea las sesiones y avanza a facturado', function () {
+it('facturar crea la factura, etiqueta los bloques institucionales y avanza a facturado', function () {
     $sesion = sesionCobrable($this->presentacion, 10000);
 
     $this->gestionar->facturar($this->presentacion, now(), 'A-0001-00012345');
@@ -77,8 +77,12 @@ it('facturar crea la factura, linkea las sesiones y avanza a facturado', functio
         ->and($p->factura_id)->not->toBeNull()
         ->and($p->factura->numero)->toBe('A-0001-00012345')
         ->and($p->factura->financiador_id)->toBe($this->financiador->id)
-        ->and($p->factura->fecha_emision)->not->toBeNull()
-        ->and($sesion->fresh()->factura_id)->toBe($p->factura_id);
+        ->and($p->factura->fecha_emision)->not->toBeNull();
+
+    // El bloque institucional de la sesion quedo etiquetado con la factura del lote (D-029 Etapa 4).
+    $bloque = Cobro::where('sesion_id', $sesion->id)->whereNotNull('financiador_id')->first();
+    expect($bloque->factura_id)->toBe($p->factura_id)
+        ->and($p->factura->monto())->toBe(10000);
 });
 
 it('re-facturar corrige el nro sin duplicar la factura', function () {

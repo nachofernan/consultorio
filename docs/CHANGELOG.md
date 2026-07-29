@@ -327,6 +327,13 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     prepaga con copago (dos bloques con los montos del split), obra social (un bloque a la
     institución), la suma iguala la deuda, sesión sin valor no siembra nada, y los dos enganches
     (realizada siembra / programada no; `cancel → realizar` no duplica).
+- **La factura es una etiqueta de los cobros — Etapa 4 de D-029 (D-032):** el link se invirtió de
+  `sesiones.factura_id` a `cobros.factura_id`. Una factura al paciente etiqueta sus bloques del paciente,
+  una de obra social sus bloques institucionales; `Factura::monto()` = **Σ del monto de sus bloques**
+  (se acabó el split por receptor). `EmitirFactura` y `GestionarPresentacion::facturar` etiquetan los
+  bloques del receptor (no los condonados). Se **borró de raíz** `sesiones.factura_id` (columna,
+  migración, relación `Sesion::factura()`). Sigue siendo satélite: no mueve el saldo. Tests de factura
+  verdes sobre bloques (17 passed, 1 skip del parcial de OS).
 - **La cobranza se opera sobre cobros; `Pago` se borra — Etapa 3 de D-029 (D-031):** cobrar dejó de
   ser "crear un pago de monto libre" y pasó a mover el estado de un bloque (`cobro`) vía la Action nueva
   `RegistrarCobro`: `pendiente → cobrado` (medio + fecha), `condonado` (baja sin plata) o `revertir`

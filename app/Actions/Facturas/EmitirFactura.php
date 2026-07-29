@@ -2,6 +2,7 @@
 
 namespace App\Actions\Facturas;
 
+use App\Models\Cobro;
 use App\Models\Factura;
 use App\Models\Paciente;
 use App\Models\Sesion;
@@ -16,25 +17,30 @@ use InvalidArgumentException;
  * (receptor = financiador) la crea {@see \App\Actions\Presentaciones\GestionarPresentacion::facturar()},
  * que ademas le cuelga el circuito temporal; aca no hay circuito: el particular no presenta.
  *
- * NO toca la plata: la factura es un satelite de seguimiento, deriva su monto de la parte del
- * paciente ya congelada ({@see Factura::monto()}), y linkear una sesion no cambia su
- * valor_snapshot ni el saldo (la invariante queda intacta). Vive en app/Actions (axioma 3):
- * dominio testeable sin HTTP ni Livewire.
+ * NO toca la plata: la factura es un satelite de seguimiento, deriva su monto de la Σ de los
+ * bloques que etiqueta ({@see Factura::monto()}), y adjuntar el comprobante a un bloque no
+ * cambia su monto ni su estado ni el saldo (la invariante queda intacta). Vive en app/Actions
+ * (axioma 3): dominio testeable sin HTTP ni Livewire.
  */
 class EmitirFactura
 {
     /**
-     * Crea la factura del $paciente y le incluye $sesiones. numero es nullable (se puede
-     * registrar la intencion de facturar antes de tener el nro de AFIP, D-028). Devuelve la
-     * factura ya con sus sesiones linkeadas.
+     * Crea la factura del $paciente y le etiqueta los BLOQUES DEL PACIENTE (financiador_id null)
+     * de las $sesiones indicadas (D-029, Etapa 4). numero es nullable (se puede registrar la
+     * intencion de facturar antes de tener el nro de AFIP, D-028). Devuelve la factura ya con sus
+     * cobros linkeados.
      *
-     * Guarda contra atribuir mal el comprobante: toda sesion debe pertenecer al $paciente
-     * (una sesion ajena facturaria la plata de otro; misma guarda que ArmarPresentacion).
-     * No filtra por estado ni por parte del paciente: si el caller incluye una sesion sin
-     * saldo, {@see Factura::monto()} la ignora sola.
+     * Etiqueta solo la parte del paciente porque una factura a particular es del paciente: los
+     * bloques institucionales de esas mismas sesiones van en la factura de la obra social
+     * ({@see \App\Actions\Presentaciones\GestionarPresentacion::facturar()}), no aca. Y salta los
+     * bloques 'condonado': no se emite un comprobante fiscal de algo que se decidio no cobrar.
      *
-     * Cubierto por: EmitirFacturaTest ('emite la factura al paciente con sus sesiones
-     * linkeadas', 'rechaza una sesion de otro paciente', 'no mueve el saldo ni la invariante').
+     * Guarda contra atribuir mal el comprobante: toda sesion debe pertenecer al $paciente (una
+     * sesion ajena facturaria la plata de otro; misma guarda que ArmarPresentacion).
+     *
+     * Cubierto por: EmitirFacturaTest ('emite la factura al paciente con sus bloques del paciente
+     * linkeados', 'no etiqueta el bloque institucional de una sesion con copago', 'rechaza una
+     * sesion de otro paciente', 'no mueve el saldo ni la invariante').
      *
      * @param  Collection<int, Sesion>  $sesiones
      */
@@ -63,7 +69,10 @@ class EmitirFactura
             'observaciones' => $observaciones,
         ]);
 
-        Sesion::whereIn('id', $sesiones->pluck('id'))
+        Cobro::query()
+            ->whereIn('sesion_id', $sesiones->pluck('id'))
+            ->whereNull('financiador_id')
+            ->where('estado', '!=', 'condonado')
             ->update(['factura_id' => $factura->id]);
 
         return $factura;

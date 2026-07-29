@@ -16,11 +16,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * tenga un solo registro de las facturas que hizo. Simetrica con el registro de cobros.
  *
  * NO es una maquina de plata: no toca {@see \App\Services\CuentaCorriente::saldo()} ni el
- * congelamiento, no pega a AFIP (el numero se carga a mano). Agrupa {@see sesiones()} que YA
- * tienen su valor congelado (D-023) y deriva su {@see monto()} de la parte del receptor de
- * esas sesiones —no lo guarda—, igual que la presentacion deriva el suyo (D-025). La
- * invariante saldo == deudaPaciente + pendienteInstitucion queda intacta: linkear una sesion
- * a una factura no cambia su valor_snapshot.
+ * congelamiento, no pega a AFIP (el numero se carga a mano). Es una ETIQUETA que se le pega a
+ * los {@see cobros()} (bloques de imputacion, D-029 invierte D-028: el bloque existe primero,
+ * el comprobante se le adjunta) y deriva su {@see monto()} de la Σ de esos bloques ya
+ * congelados —no lo guarda—. La invariante saldo == deudaPaciente + pendienteInstitucion queda
+ * intacta: adjuntar un comprobante a un bloque no cambia su monto ni su estado.
  *
  * Se crea por dos vias: {@see \App\Actions\Facturas\EmitirFactura} para el particular desde
  * la ficha, y {@see \App\Actions\Presentaciones\GestionarPresentacion::facturar()} para el
@@ -63,33 +63,24 @@ class Factura extends Model
     }
 
     /**
-     * El monto facturado: Σ de la PARTE DEL RECEPTOR de sus sesiones que generan saldo.
-     * Si el receptor es el financiador, la parte institucional
-     * ({@see Sesion::parteInstitucion()}); si es el paciente, su parte
-     * ({@see Sesion::partePaciente()}). Derivado, no guardado (axioma 2): la plata ya esta
-     * congelada en la sesion (D-023), la factura solo la agrupa. Pesos enteros (D-007).
+     * El monto facturado: Σ del monto de los COBROS (bloques) que este comprobante etiqueta
+     * (D-029, Etapa 4). Cada bloque ya es plata de un solo receptor —el del propio comprobante—
+     * y ya viene congelado (axioma 5), asi que sumar sus montos ES el monto de la factura, sin
+     * volver a partir la sesion por receptor. Derivado, no guardado (axioma 2). Pesos enteros
+     * (D-007).
      *
-     * Filtra por generanSaldo con el mismo criterio que la cuenta corriente para que el
-     * monto facturado no pueda divergir de lo que se le debe (una sesion sin saldo no suma).
-     * El SQL replica exacto partePaciente / parteInstitucion sobre los snapshots.
+     * Suma TODOS sus bloques, cualquiera sea su estado: la factura es el registro de lo que se
+     * emitio, y condonar un bloque despues no reescribe el comprobante ya emitido (el pasado no
+     * se reescribe). EmitirFactura / facturar() ya no le pegan bloques condonados, asi que en la
+     * practica lo linkeado es pendiente + cobrado.
      *
-     * Cubierto por: FacturaTest ('el monto de una factura a particular suma la parte del
-     * paciente', 'el monto de una factura a financiador suma la parte institucional', 'una
-     * sesion sin saldo no suma al monto de la factura').
+     * Cubierto por: FacturaTest ('el monto de una factura a particular suma sus bloques del
+     * paciente', 'el monto de una factura a financiador suma sus bloques institucionales', 'un
+     * bloque de otra factura no suma').
      */
     public function monto(): int
     {
-        $sesiones = $this->sesiones()->generanSaldo();
-
-        if ($this->financiador_id !== null) {
-            return (int) $sesiones
-                ->selectRaw('COALESCE(SUM(valor_snapshot - COALESCE(copago_snapshot, valor_snapshot)), 0) as total')
-                ->value('total');
-        }
-
-        return (int) $sesiones
-            ->selectRaw('COALESCE(SUM(COALESCE(copago_snapshot, valor_snapshot)), 0) as total')
-            ->value('total');
+        return (int) $this->cobros()->sum('monto');
     }
 
     /**
@@ -131,14 +122,16 @@ class Factura extends Model
     }
 
     /**
-     * Las sesiones que agrupa este comprobante (eje fiscal, sesiones.factura_id). Para una
-     * factura de obra social son las mismas que agrupa su presentacion (eje logistico); son
-     * ejes distintos sobre las mismas sesiones, no redundantes.
+     * Los COBROS (bloques de imputacion) que este comprobante etiqueta (D-029 invierte D-028:
+     * el bloque existe primero, la factura se le adjunta via cobros.factura_id). Son bloques de
+     * un solo receptor —el del comprobante—: los del paciente (financiador_id null) para una
+     * factura a particular, los institucionales (financiador_id no-null) para una de obra
+     * social. De aca sale {@see monto()}.
      *
-     * @return HasMany<Sesion, $this>
+     * @return HasMany<Cobro, $this>
      */
-    public function sesiones(): HasMany
+    public function cobros(): HasMany
     {
-        return $this->hasMany(Sesion::class);
+        return $this->hasMany(Cobro::class);
     }
 }

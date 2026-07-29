@@ -5,6 +5,31 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-29 — Sesión 19: La factura es etiqueta de los cobros (Etapa 4 de D-029)
+
+**Qué se hizo:**
+
+- **Inversión del link factura↔plata (D-032):** la factura dejó de colgarse de las sesiones
+  (`sesiones.factura_id`) y pasó a etiquetar los **cobros** (`cobros.factura_id`, que ya existía desde
+  Etapa 1). `Factura::sesiones()` → `Factura::cobros()`; `Factura::monto()` = Σ del monto de sus bloques
+  (fuera el SQL de split por receptor —cada bloque ya es plata de un solo receptor—).
+- **Emisión sobre bloques:** `EmitirFactura` (particular) etiqueta los bloques del paciente
+  (`financiador_id` null, no condonados) de las sesiones elegidas; `GestionarPresentacion::facturar`
+  etiqueta los institucionales del lote. El monto suma todo lo linkeado (condonar después no reescribe
+  el comprobante).
+- **Se borró de raíz `sesiones.factura_id`:** columna + migración + relación `Sesion::factura()` +
+  fillable (dev-puro). Bandejas "facturable / por facturar" (ficha + `Facturas\Index`) recalculadas
+  sobre bloques del paciente sin comprobante; conteo "Sesiones" de la factura desde sus cobros.
+
+**Estado:** Etapa 4 cerrada. `FacturaTest`, `EmitirFacturaTest`, `GestionarPresentacionTest` verdes
+(17 passed, 1 skip = parcial de OS, diferido a Etapa 5). Suite completa no corrida por presupuesto de
+tokens; cambio acotado a la factura.
+
+**Qué sigue:** Etapa 5 — el circuito de obra social como etiqueta + resolver el cobro parcial de OS
+(cómo se **parte** un bloque). Detrás, el CRUD de facturas (editar/anular) sobre el modelo nuevo.
+
+---
+
 ## 2026-07-29 — Sesión 18: La cobranza se opera sobre cobros; `Pago` se borra (Etapa 3 de D-029)
 
 **Qué se hizo:**

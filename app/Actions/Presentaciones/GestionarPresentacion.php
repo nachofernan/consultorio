@@ -50,16 +50,17 @@ class GestionarPresentacion
 
     /**
      * Factura el lote: crea la {@see Factura} (comprobante fiscal, receptor = el financiador
-     * del lote, D-028), le linkea las MISMAS sesiones que agrupa el lote (eje fiscal sobre el
-     * eje logistico) y avanza el estado a 'facturado'. No mueve plata: la factura es un
-     * satelite que deriva su monto de las sesiones ya congeladas, igual que
-     * {@see Presentacion::monto()}.
+     * del lote, D-028), le etiqueta los BLOQUES INSTITUCIONALES (financiador_id no-null, D-029
+     * Etapa 4) de las sesiones del lote —la parte del paciente de esas sesiones va en su factura
+     * a particular, no aca— y avanza el estado a 'facturado'. No mueve plata: la factura deriva
+     * su monto de la Σ de esos bloques ya congelados, igual que {@see Presentacion::monto()}.
      *
      * Re-facturar (el lote ya tiene factura) corrige nro/fecha mal cargados SOBRE la misma
      * factura, sin crear una segunda ni re-linkear: es seguimiento, no un evento nuevo.
      *
-     * Cubierto por: GestionarPresentacionTest ('facturar crea la factura, linkea las sesiones
-     * y avanza a facturado', 're-facturar corrige el nro sin duplicar la factura').
+     * Cubierto por: GestionarPresentacionTest ('facturar crea la factura, etiqueta los bloques
+     * institucionales y avanza a facturado', 're-facturar corrige el nro sin duplicar la
+     * factura').
      */
     public function facturar(Presentacion $presentacion, CarbonInterface $fecha, string $nroFactura): Presentacion
     {
@@ -74,7 +75,11 @@ class GestionarPresentacion
                 'fecha_emision' => $fecha,
             ]);
 
-            $presentacion->sesiones()->update(['factura_id' => $factura->id]);
+            Cobro::query()
+                ->whereIn('sesion_id', $presentacion->sesiones()->select('id'))
+                ->whereNotNull('financiador_id')
+                ->where('estado', '!=', 'condonado')
+                ->update(['factura_id' => $factura->id]);
 
             $presentacion->update([
                 'factura_id' => $factura->id,

@@ -759,17 +759,19 @@ class Show extends Component
             ->filter(fn (Sesion $s) => $s->parteInstitucion() > 0)
             ->values();
 
-        // Facturas (comprobantes) emitidas al paciente y las sesiones facturables sueltas
-        // (con parte del paciente y todavia sin comprobante) para el modal de emision (D-028).
+        // Facturas (comprobantes) emitidas al paciente y las sesiones facturables sueltas para el
+        // modal de emision (D-028): las que tienen un bloque del paciente (financiador null, no
+        // condonado) todavia sin comprobante (D-029, Etapa 4). El bloque solo existe si la sesion
+        // se realizo, asi que whereHas ya filtra las que no generan saldo.
         $facturas = $this->paciente->facturas()->orderByDesc('fecha_emision')->get();
 
         $sesionesFacturables = $this->paciente->sesiones()
-            ->generanSaldo()
-            ->whereNull('factura_id')
+            ->whereHas('cobros', fn ($q) => $q
+                ->whereNull('financiador_id')
+                ->where('estado', '!=', 'condonado')
+                ->whereNull('factura_id'))
             ->orderBy('fecha_hora')
-            ->get()
-            ->filter(fn (Sesion $s) => $s->partePaciente() > 0)
-            ->values();
+            ->get();
 
         // La sesion que muestra el modal de detalle: se busca en la coleccion ya cargada
         // (con sus cobros), sin una query extra. Null salvo que el modal este abierto en modo ver.
