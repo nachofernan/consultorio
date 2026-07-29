@@ -317,6 +317,20 @@ class Sesion extends Model
     }
 
     /**
+     * Los cobros (bloques de imputacion) en que se divide la deuda de esta sesion (D-029).
+     * Una sesion realizada arma sus cobros por defecto al realizarse
+     * ({@see \App\Actions\Cobros\GenerarCobrosDeSesion}): uno al paciente, y —si hay parte
+     * institucional— otro a la institucion. La suma de sus montos iguala la deuda de la
+     * sesion. ETAPA 1: existen pero todavia no alimentan el saldo (Etapa 2).
+     *
+     * @return HasMany<Cobro, $this>
+     */
+    public function cobros(): HasMany
+    {
+        return $this->hasMany(Cobro::class);
+    }
+
+    /**
      * La presentacion (lote de facturacion de obra social) que agrupa esta sesion, si
      * esta incluida en alguno (D-025). Null = todavia no presentada (particular, o
      * realizada aun sin armar el lote). Que la sesion pertenezca a un lote no cambia su

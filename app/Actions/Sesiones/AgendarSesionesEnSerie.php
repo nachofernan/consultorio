@@ -2,6 +2,7 @@
 
 namespace App\Actions\Sesiones;
 
+use App\Actions\Cobros\GenerarCobrosDeSesion;
 use App\Models\Paciente;
 use App\Models\Sesion;
 use Carbon\CarbonInterface;
@@ -52,6 +53,13 @@ class AgendarSesionesEnSerie
      * agendados. La relacion paciente se fija a mano en la sesion recien hecha para que el
      * congelamiento no dispare una query por ocurrencia.
      *
+     * D-029 (Etapa 1): una sesion que nace 'realizada' arma ademas sus cobros por defecto
+     * via {@see GenerarCobrosDeSesion::ejecutar()} (la deuda dividida en bloques de
+     * imputacion). Solo cuando genera saldo: una 'programada' con override de valor no debe
+     * nada todavia. Los cobros aun no alimentan el saldo (Etapa 2). Cubierto por: tests de
+     * GenerarCobrosDeSesionTest ('crear una sesion realizada arma sus cobros por defecto',
+     * 'crear una sesion programada no arma cobros').
+     *
      * Cubierto por: tests de AgendarSesionesEnSerieTest ('crea la cantidad de sesiones
      * pedida', 'las espacia segun la frecuencia', 'todas nacen programada sin generar
      * saldo', 'les pone la duracion indicada', 'quedan en el profesional del paciente',
@@ -97,6 +105,14 @@ class AgendarSesionesEnSerie
                 }
 
                 $sesion->save();
+
+                // Una sesion que nace 'realizada' arma sus cobros por defecto (D-029): la
+                // deuda recien congelada se divide en bloques de imputacion (paciente /
+                // institucion). Solo cuando genera saldo: un turno 'programada' con override
+                // de valor no debe nada todavia, asi que no arma cobros.
+                if ($generaSaldo) {
+                    (new GenerarCobrosDeSesion)->ejecutar($sesion);
+                }
 
                 return $sesion;
             });

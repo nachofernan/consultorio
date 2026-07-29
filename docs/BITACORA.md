@@ -5,6 +5,52 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-28 — Sesión 16: Cobro como bloque de imputación libre (Etapa 1 de D-029)
+
+**Qué se hizo:**
+
+- Arranque de la reconstrucción grande de D-029. El encuadre —corregido con el usuario— es que el
+  **cobro es un bloque de imputación libre**: la deuda de una sesión se parte en 1 o N cobros
+  imputados a quien sea, y **nada** obliga a un reparto fijo. El Action **siembra un default
+  razonable** (el "hueco seguro" que sugiere la ficha), no una estructura forzada; todo es
+  editable/partible en etapas siguientes.
+- **Migración + modelo (senior):** tabla `cobros` (multi-tenant) con `sesion_id` nullable (deja
+  lugar al adelanto sin adjudicar, sin modelarlo aún), `financiador_id` nullable (`null` = lo paga
+  el paciente), `monto` en pesos enteros (D-007, mismo tipo que `valor_snapshot`), `estado`
+  (`pendiente | cobrado | condonado`), las etiquetas `factura_id`/`presentacion_id` y
+  `medio_pago`/`fecha_cobro` (solo al cobrar). Modelo `Cobro` con relaciones + `Sesion::cobros()`.
+- **Action `GenerarCobrosDeSesion`:** planta el default a partir del split ya congelado
+  (`partePaciente`/`parteInstitucion`, D-023): un bloque por cada parte con monto > 0, todos
+  `pendiente`, suma = deuda de la sesión. Enganchado en los dos puntos donde la sesión pasa a
+  `realizada` y congela valor (`AgendarSesionesEnSerie`, `ActualizarSesionAction::cambiarEstado`),
+  atado al mismo umbral que el congelamiento para no duplicar en `cancel → realizar`.
+- **Tests (`GenerarCobrosDeSesionTest`, 11 casos, verde):** particular/prepaga/obra social, suma =
+  deuda, sesión sin valor no siembra, y los dos enganches. Suite completa: **197 passed**.
+
+**Estado en que quedó:**
+
+- Etapa 1 cerrada y commiteada (solo los archivos de la etapa; los ~18 de UI sueltos quedaron
+  afuera). **Nada lee `cobros` para el saldo todavía**: `CuentaCorriente`, `Pago`, `Factura` y
+  `Presentacion` intactos. Los cobros se crean y se testean, nada más.
+- **Dos puntos de diseño señalados para las próximas etapas** (no resueltos acá, van a Etapa 2+):
+  1. **`financiador_id` de la parte institución = cobertura vs pagador.** Se usó `cobertura_financiador_id`
+     (encuadre de D-029), pero `parteInstitucion()` se deriva del **pagador** (D-023). Si divergen,
+     el bloque apunta a una institución distinta de la que originó el monto (o a `null` si hay
+     pagador institucional sin cobertura). Decidir en Etapa 2 si el bloque debe apuntar al pagador.
+  2. **Obra social pura → `partePaciente() == 0`:** se evitó sembrar un bloque de $0; solo se crea
+     un cobro por cada parte > 0. Suma = deuda siempre.
+
+**Qué sigue (próxima sesión):**
+
+- **Etapa 2:** reescribir `CuentaCorriente` para derivar el saldo y el split de los `cobros` (en vez
+  de `copago_snapshot`), con la invariante `saldo() == Σ cobros`. Antes conviene cerrar las cuatro
+  sub-decisiones abiertas de D-029 (forma del bloque ya resuelta como tabla; atribución del pago
+  parcial de OS; cupo de cobertura; mecánica de la presentación-etiqueta).
+- Después: degradar `Presentacion` a etiqueta opcional, invertir la dependencia de `Factura`
+  (adjuntar a cobros), y rehacer el CRUD de facturas sobre el modelo nuevo.
+
+---
+
 ## 2026-07-28 — Sesión 15: Manual de uso (estilo B) + README al día
 
 **Qué se hizo:**

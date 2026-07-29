@@ -2,6 +2,7 @@
 
 namespace App\Actions\Sesiones;
 
+use App\Actions\Cobros\GenerarCobrosDeSesion;
 use App\Actions\Pacientes\ActualizarPacienteAction;
 use App\Models\RegistroAuditoria;
 use App\Models\Sesion;
@@ -40,6 +41,14 @@ class ActualizarSesionAction
      * transicion misma (axioma 1). {@see RegistroAuditoria::registrar()} ignora el
      * no-cambio, asi que reafirmar el mismo estado no deja rastro.
      *
+     * D-029 (Etapa 1): al cruzar FRESCO a un estado que cobra, ademas de congelar arma los
+     * cobros por defecto de la sesion via {@see GenerarCobrosDeSesion::ejecutar()} (la deuda
+     * dividida en bloques de imputacion). Atado al mismo umbral que el congelamiento para
+     * que un cancel->realizar (que ya tenia valor) no duplique cobros. Los cobros todavia no
+     * alimentan el saldo (Etapa 2). Cubierto por: tests de GenerarCobrosDeSesionTest ('la
+     * transicion de programada a realizada arma sus cobros', 'un cancel y despues realizar
+     * no duplica los cobros').
+     *
      * Cubierto por: tests de ActualizarSesionActionTest ('programada a realizada congela
      * el arancel y sube el saldo del paciente', 'realizada a cancelada libera el saldo',
      * 'una sesion cancelada con un pago deja al paciente a favor', 'un cancel y despues
@@ -51,13 +60,26 @@ class ActualizarSesionAction
 
         $sesion->estado = $nuevoEstado;
 
-        if ($sesion->generaSaldo() && $sesion->valor_snapshot === null) {
+        // Marca el cruce FRESCO a un estado que cobra: la sesion pasa a generar saldo y
+        // todavia no tiene valor congelado. Es el mismo umbral que dispara el congelamiento
+        // (axioma 5) y el que arma los cobros por defecto (D-029), atados para que un
+        // cancel->realizar (que no recongela porque el valor ya estaba) tampoco duplique cobros.
+        $reciencongelada = $sesion->generaSaldo() && $sesion->valor_snapshot === null;
+
+        if ($reciencongelada) {
             $sesion->congelarValor($valor);
         }
 
         $sesion->save();
 
         RegistroAuditoria::registrar($sesion, 'estado', $estadoAnterior, $nuevoEstado);
+
+        // Una sesion que recien cruza a 'realizada' arma sus cobros por defecto (D-029): la
+        // deuda recien congelada se divide en bloques (paciente / institucion). ETAPA 1: los
+        // cobros se crean pero todavia no alimentan el saldo (Etapa 2).
+        if ($reciencongelada) {
+            (new GenerarCobrosDeSesion)->ejecutar($sesion);
+        }
 
         return $sesion;
     }

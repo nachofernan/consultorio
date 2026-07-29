@@ -301,6 +301,35 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     (linkeo + **invariante intacta**), `GestionarPresentacionTest` (factura creada / no duplicada).
 - Decisión D-028 (facturación como satélite; entidad `Factura` única; abierto: doble factura de
   prepaga).
+- **Cobro como bloque de imputación libre — Etapa 1 de D-029:** primer ladrillo del corazón nuevo
+  del sistema. La deuda de una sesión realizada se parte en **1 o N cobros**, cada uno imputado a
+  quien sea (paciente o una institución), con su propio monto y estado
+  (`pendiente | cobrado | condonado`). El bloque es **libre**: nada obliga a un reparto fijo, todo
+  es editable/partible después (esa flexibilidad es de etapas siguientes). La factura y el lote de
+  OS pasan a ser **etiquetas** que se le pegan al cobro (`factura_id`/`presentacion_id`), no
+  contenedores.
+  - *Modelo y migración:* tabla `cobros` (multi-tenant vía `BelongsToProfesional`) con `sesion_id`
+    nullable (deja lugar al "adelanto / plata sin adjudicar", sin modelarlo aún), `financiador_id`
+    nullable (`null` = lo paga el paciente), `monto` en pesos enteros (D-007), `estado`, las dos
+    etiquetas y `medio_pago`/`fecha_cobro` (que se llenan solo al cobrar). Modelo `Cobro` con sus
+    relaciones y `Sesion::cobros()`.
+  - *El Action siembra un default, no una estructura fija:* `GenerarCobrosDeSesion` planta el "hueco
+    seguro" que sugiere la ficha —el reparto por defecto según la cobertura del paciente (partición
+    ya congelada en `partePaciente`/`parteInstitucion`, D-023)— cuando una sesión pasa a `realizada`.
+    Un bloque por cada parte con monto > 0, todos `pendiente`, y la suma iguala exacto la deuda de la
+    sesión. Es un punto de partida sugerido; el usuario reparte distinto después.
+  - *Enganche:* cuelga de los dos puntos donde una sesión cruza a `realizada` y congela su valor
+    (`AgendarSesionesEnSerie` y `ActualizarSesionAction::cambiarEstado`), atado al mismo umbral que
+    el congelamiento para no duplicar en un `cancel → realizar`.
+  - *Todavía no toca la plata:* `CuentaCorriente`, `Pago`, `Factura` y `Presentacion` siguen igual;
+    nada lee `cobros` para el saldo (eso es Etapa 2). Los cobros se crean y se testean, nada más.
+  - *Tests* del núcleo en verde (`GenerarCobrosDeSesionTest`, 11 casos): particular (un bloque),
+    prepaga con copago (dos bloques con los montos del split), obra social (un bloque a la
+    institución), la suma iguala la deuda, sesión sin valor no siembra nada, y los dos enganches
+    (realizada siembra / programada no; `cancel → realizar` no duplica).
+- Decisión D-029 (la plata se modela como deuda de sesión ÷ bloques de imputación libres; el
+  primitivo `Cobro`; Etapa 1 construida, `CuentaCorriente` y el circuito de OS/factura se rehacen
+  sobre él en etapas siguientes).
 - **Manual de uso (estilo B):** página estática `/manual` (link *Ayuda* en la barra) con el layout
   `panel` real y datos de ejemplo escritos a mano (sin base sembrada). Diez secciones que calcan el
   sistema como existe, con capturas-maqueta que reusan los mismos componentes/Tailwind de las
