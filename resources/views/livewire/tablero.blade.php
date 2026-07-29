@@ -51,7 +51,7 @@
         </div>
         <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
-                <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                     <tr>
                         <th class="px-4 py-3">Paciente</th>
                         <th class="px-4 py-3 text-right">Debe</th>

@@ -2,9 +2,9 @@
 {{-- Solo los anticipos (pagos sin sesión imputada, D-022): son los únicos que no tienen
      una fila donde vivir. Cada uno se puede asociar a una sesión desde su select.
      Recibe $anticipos y $sesiones (para el select de asociación). --}}
-<div>
-    <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-base font-semibold text-gray-900">Pagos sin asociar</h2>
+<div class="mb-8">
+    <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Pagos sin asociar</h2>
         <button
             type="button"
             wire:click="abrirAnticipo"
@@ -16,7 +16,7 @@
 
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     <th class="px-4 py-3">Fecha</th>
                     <th class="px-4 py-3">Monto</th>
@@ -32,7 +32,7 @@
                         <td class="px-4 py-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
                         <td class="px-4 py-3 text-gray-600">
                             <div class="flex items-center gap-2">
-                                <select wire:model="sesionParaAnticipo.{{ $p->id }}" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                <select wire:model="sesionParaAnticipo.{{ $p->id }}" class="rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                                     <option value="">Asociar a sesión…</option>
                                     @foreach ($sesiones as $s)
                                         <option value="{{ $s->id }}">{{ $s->fecha_hora->format('d/m/Y') }} — ${{ number_format((int) $s->valorPrevisto(), 0, ',', '.') }}</option>

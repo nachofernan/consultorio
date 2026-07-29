@@ -8,6 +8,50 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /*
+    | Paleta cálida (Capa 1 del rediseño). Se redefine la escala neutra `gray-*` de Tailwind
+    | con tonos sepia/piedra: como cada vista ya usa `gray-*`, todo el sistema se entibia sin
+    | tocar una sola plantilla. El fondo pasa de blanco frío a crema papel; el negro puro a un
+    | casi-negro cálido. Revertir el look = borrar este bloque.
+    |
+    | Referencia de tono: el crema y el terracota del estilo Claude.
+    */
+
+    /*
+    | Sistema de superficies, ordenadas por luz (de la más clara a la más profunda):
+    |   white (tarjeta)  >  lienzo (página)  >  gray-50 (cajita/hr recesado)  >  gray-100 ...
+    | La página es un crema claro; las tarjetas blancas flotan encima (borde + sombra); y las
+    | cajitas internas, blockquotes y divisores se HUNDEN en un tan más marcado, para que se
+    | despeguen tanto de la página como de las tarjetas. Los bordes (gray-200) quedan más
+    | oscuros que cualquier superficie, para que el hairline se vea sobre todas.
+    */
+    --color-lienzo: #f6f3ec; /* fondo de la página (body) — crema claro */
+
+    /* Neutros cálidos — reemplazan el gris azulado por sepia/piedra. */
+    --color-gray-50: #ece6d9; /* cajita/hr recesado: el tan que se hunde */
+    --color-gray-100: #e5ddcd; /* hovers, chips, fondos suaves */
+    --color-gray-200: #dad2c1; /* bordes hairline, divisores */
+    --color-gray-300: #c9c1ad; /* bordes marcados, inputs */
+    --color-gray-400: #aca592; /* iconos, texto deshabilitado */
+    --color-gray-500: #8c8676; /* texto secundario */
+    --color-gray-600: #6d6757; /* texto de apoyo */
+    --color-gray-700: #524d40; /* texto fuerte */
+    --color-gray-800: #38342b; /* títulos */
+    --color-gray-900: #2a271f; /* texto principal (casi-negro cálido) */
+
+    /* Acento terracota (arcilla Claude). Nuevo — se usa con cuentagotas: nav activa, links,
+       algún número clave. Las clases `*-terracota-*` quedan disponibles para la Capa 2. */
+    --color-terracota-50: #fbf3ef;
+    --color-terracota-100: #f6e2d8;
+    --color-terracota-200: #edc6b4;
+    --color-terracota-300: #e0a488;
+    --color-terracota-400: #d47f5b;
+    --color-terracota-500: #c96442;
+    --color-terracota-600: #b5502f;
+    --color-terracota-700: #963f26;
+    --color-terracota-800: #793424;
+    --color-terracota-900: #632d20;
 }
 
 /* Evita el flash de los elementos con x-show antes de que Alpine los evalue. */

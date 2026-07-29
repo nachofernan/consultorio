@@ -24,7 +24,10 @@
         $card = 'rounded-xl border border-gray-200 bg-white p-5 shadow-sm';
         $kpiRotulo = 'text-xs font-medium uppercase tracking-wide text-gray-500';
         $tablaWrap = 'overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm';
-        $th = 'bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500';
+        $th = 'border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600';
+        // Subtítulo de sección: separador entre bloques (borde inferior) + tick ladrillo al
+        // frente (terracota-600). El tick sale del pseudo ::before, sin markup extra por bloque.
+        $subtitulo = 'mb-5 flex items-center gap-3 border-b border-gray-200 pb-2.5 text-xl font-semibold text-gray-900 before:block before:h-5 before:w-1 before:rounded-full before:bg-terracota-600 before:content-[""]';
     @endphp
 
     <div class="mb-8">
@@ -56,7 +59,7 @@
 
             {{-- ============================================================= BIENVENIDA --}}
             <section id="bienvenida" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Bienvenida</h2>
+                <h2 class="{{ $subtitulo }}">Bienvenida</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         Este sistema tiene <span class="font-medium text-gray-900">un solo objetivo</span>:
@@ -92,7 +95,7 @@
 
             {{-- ============================================================= TABLERO --}}
             <section id="tablero" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Inicio · el tablero</h2>
+                <h2 class="{{ $subtitulo }}">Inicio · el tablero</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         Es la primera pantalla que ves al entrar (<span class="font-medium text-gray-900">Inicio</span>).
@@ -149,7 +152,7 @@
 
             {{-- ============================================================= PACIENTES --}}
             <section id="pacientes" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Pacientes y la ficha</h2>
+                <h2 class="{{ $subtitulo }}">Pacientes y la ficha</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         En <span class="font-medium text-gray-900">Pacientes</span> tenés el listado completo, con
@@ -207,7 +210,7 @@
 
             {{-- ============================================================= SESIONES --}}
             <section id="sesiones" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Sesiones y cobros</h2>
+                <h2 class="{{ $subtitulo }}">Sesiones y cobros</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         La tabla de <span class="font-medium text-gray-900">Sesiones</span> es el centro de la ficha.
@@ -292,7 +295,7 @@
 
             {{-- ============================================================= MODALIDADES --}}
             <section id="modalidades" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Las cuatro modalidades</h2>
+                <h2 class="{{ $subtitulo }}">Las cuatro modalidades</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         Lo que hace especial a este dominio es que <span class="font-medium text-gray-900">no todos
@@ -343,7 +346,7 @@
 
             {{-- ============================================================= OBRA SOCIAL --}}
             <section id="obra-social" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Circuito de obra social</h2>
+                <h2 class="{{ $subtitulo }}">Circuito de obra social</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         Las obras sociales no te pagan sesión por sesión: agrupás las sesiones de un paciente en un
@@ -438,7 +441,7 @@
 
             {{-- ============================================================= FACTURAS --}}
             <section id="facturas" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Facturas</h2>
+                <h2 class="{{ $subtitulo }}">Facturas</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         <span class="font-medium text-gray-900">Facturas</span> es el registro de los comprobantes que
@@ -468,7 +471,7 @@
 
             {{-- ============================================================= FINANCIADORES --}}
             <section id="financiadores" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Financiadores</h2>
+                <h2 class="{{ $subtitulo }}">Financiadores</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         Acá configurás las <span class="font-medium text-gray-900">instituciones</span> que pagan o
@@ -488,7 +491,7 @@
 
             {{-- ============================================================= AGENDA --}}
             <section id="agenda" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Agenda</h2>
+                <h2 class="{{ $subtitulo }}">Agenda</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         La <span class="font-medium text-gray-900">Agenda</span> es una vista semanal de tus turnos.
@@ -506,7 +509,7 @@
 
             {{-- ============================================================= SALDO --}}
             <section id="saldo" class="scroll-mt-8">
-                <h2 class="text-xl font-semibold text-gray-900">Cómo se calcula el saldo</h2>
+                <h2 class="{{ $subtitulo }}">Cómo se calcula el saldo</h2>
                 <div class="mt-3 space-y-4 text-sm leading-relaxed text-gray-600">
                     <p>
                         Vale la pena entender esto una vez, porque es la regla de oro de todo el sistema:

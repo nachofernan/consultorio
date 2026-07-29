@@ -38,13 +38,13 @@
             type="search"
             wire:model.live.debounce.300ms="buscar"
             placeholder="Buscar por nombre o apellido…"
-            class="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
+            class="w-full max-w-sm rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
         >
     </div>
 
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     <th class="px-6 py-4">Paciente</th>
                     <th class="px-6 py-4">Contacto</th>
@@ -59,7 +59,7 @@
                          celda, y las acciones del final quedan fuera de el. Es el destino
                          obvio al hacer clic en un paciente; el link "Ver ficha" del final
                          sobraba. --}}
-                    <tr wire:key="paciente-{{ $paciente->id }}" class="hover:bg-gray-50">
+                    <tr wire:key="paciente-{{ $paciente->id }}" class="hover:bg-gray-50/60">
                         <td class="px-6 py-4">
                             <a href="{{ route('pacientes.ficha', $paciente) }}" class="block font-medium text-gray-900 hover:underline" wire:navigate>
                                 {{ $paciente->apellido }}, {{ $paciente->nombre }}
@@ -95,7 +95,7 @@
                             <div class="flex items-center justify-end gap-3">
                                 <a
                                     href="{{ route('pacientes.editar', $paciente) }}"
-                                    class="font-medium text-gray-700 hover:text-gray-900"
+                                    class="font-medium text-gray-700 hover:text-gray-900 hover:underline"
                                     wire:navigate
                                 >
                                     Editar
@@ -104,7 +104,7 @@
                                     <button
                                         type="button"
                                         wire:click="activar({{ $paciente->id }})"
-                                        class="text-gray-500 hover:text-gray-900"
+                                        class="text-gray-500 hover:text-gray-900 hover:underline"
                                     >
                                         Activar
                                     </button>
@@ -113,7 +113,7 @@
                                         type="button"
                                         wire:click="archivar({{ $paciente->id }})"
                                         wire:confirm="¿Archivar a {{ $paciente->apellido }}, {{ $paciente->nombre }}? Queda inactivo, no se borra."
-                                        class="text-gray-500 hover:text-gray-900"
+                                        class="text-gray-500 hover:text-gray-900 hover:underline"
                                     >
                                         Archivar
                                     </button>

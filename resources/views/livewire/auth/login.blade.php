@@ -12,7 +12,7 @@
                     wire:model="email"
                     wire:loading.attr="disabled"
                     wire:target="autenticar"
-                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:bg-gray-50 disabled:opacity-60"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:bg-gray-50 disabled:opacity-60"
                     autofocus
                 >
                 @error('email')
@@ -28,7 +28,7 @@
                     wire:model="password"
                     wire:loading.attr="disabled"
                     wire:target="autenticar"
-                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:bg-gray-50 disabled:opacity-60"
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 disabled:bg-gray-50 disabled:opacity-60"
                 >
                 @error('password')
                     <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

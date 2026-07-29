@@ -4,8 +4,8 @@
      obra social (parte institucional) se emiten desde el reporte, no acá. Recibe
      $facturas y $sesionesFacturables (para el modal de emisión). --}}
 <div class="mb-8">
-    <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-base font-semibold text-gray-900">Facturas</h2>
+    <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Facturas</h2>
         <button
             type="button"
             wire:click="abrirFactura"
@@ -17,7 +17,7 @@
 
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     <th class="px-4 py-3">Fecha</th>
                     <th class="px-4 py-3">Número</th>

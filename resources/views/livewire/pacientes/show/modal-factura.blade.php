@@ -23,13 +23,13 @@
                     <div class="col-span-2">
                         <label class="mb-1 block text-xs font-medium text-gray-600">Número</label>
                         <input type="text" wire:model="numero_factura" placeholder="B-0001-00000001"
-                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
                         @error('numero_factura') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Fecha</label>
                         <input type="date" wire:model="fecha_factura"
-                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
                         @error('fecha_factura') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
@@ -37,7 +37,7 @@
                 <div class="mb-4">
                     <label class="mb-1 block text-xs font-medium text-gray-600">Tipo <span class="text-gray-400">(opcional)</span></label>
                     <input type="text" wire:model="tipo_factura" placeholder="A / B / C"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
                     @error('tipo_factura') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
 

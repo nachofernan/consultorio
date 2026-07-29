@@ -109,7 +109,7 @@
                         <label class="mb-1 block text-xs font-medium text-gray-600">Paciente</label>
                         <select
                             wire:model.live="paciente_id"
-                            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
+                            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
                         >
                             <option value="">Elegí un paciente…</option>
                             @foreach ($pacientes as $paciente)
@@ -122,12 +122,12 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Fecha</label>
-                            <input type="date" wire:model="fecha" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="date" wire:model="fecha" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('fecha') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Hora</label>
-                            <input type="time" wire:model="hora" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="time" wire:model="hora" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('hora') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -136,7 +136,7 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
-                            <input type="number" min="5" max="600" wire:model="duracion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="number" min="5" max="600" wire:model="duracion" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('duracion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
@@ -145,7 +145,7 @@
                                  Se completa solo cuando estos turnos valen otra cosa. --}}
                             <input type="number" min="0" wire:model="valor"
                                 placeholder="{{ $arancelElegido !== null ? number_format($arancelElegido, 0, ',', '.') : 'Sin arancel' }}"
-                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('valor') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                             <p class="mt-1 text-xs text-gray-400">Vacío = arancel del paciente.</p>
                         </div>
@@ -161,7 +161,7 @@
                             <div class="mt-3 grid grid-cols-2 gap-3">
                                 <div>
                                     <label class="mb-1 block text-xs font-medium text-gray-600">Frecuencia</label>
-                                    <select wire:model="frecuencia" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                    <select wire:model="frecuencia" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                                         @foreach ($frecuencias as $f)
                                             <option value="{{ $f }}">{{ ucfirst($f) }}</option>
                                         @endforeach
@@ -169,7 +169,7 @@
                                 </div>
                                 <div>
                                     <label class="mb-1 block text-xs font-medium text-gray-600">Cantidad</label>
-                                    <input type="number" min="1" max="52" wire:model="cantidad" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                    <input type="number" min="1" max="52" wire:model="cantidad" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                                     @error('cantidad') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                                 </div>
                             </div>
@@ -211,12 +211,12 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Fecha</label>
-                            <input type="date" wire:model="fecha_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="date" wire:model="fecha_edicion" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('fecha_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Hora</label>
-                            <input type="time" wire:model="hora_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="time" wire:model="hora_edicion" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('hora_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -224,12 +224,12 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Duración (min)</label>
-                            <input type="number" min="5" max="600" wire:model="duracion_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="number" min="5" max="600" wire:model="duracion_edicion" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('duracion_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Valor</label>
-                            <input type="number" min="0" wire:model="valor_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            <input type="number" min="0" wire:model="valor_edicion" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @error('valor_edicion') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                             <p class="mt-1 text-xs text-gray-400">
                                 {{ $sesionEditando?->valor_snapshot !== null ? 'Fijado en este turno.' : 'Previsto según el arancel.' }}
@@ -248,7 +248,7 @@
                 <div class="border-t border-gray-100 px-5 py-4">
                     <label class="mb-1 block text-xs font-medium text-gray-600">Cambiar estado</label>
                     <div class="flex items-center gap-2">
-                        <select wire:model="estado_edicion" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        <select wire:model="estado_edicion" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                             @foreach (\App\Models\Sesion::ESTADOS as $e)
                                 <option value="{{ $e }}">{{ $estadoSesionLabel[$e] }}</option>
                             @endforeach

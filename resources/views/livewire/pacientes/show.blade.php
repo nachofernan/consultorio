@@ -32,7 +32,7 @@
             'cancelada' => 'bg-gray-100 text-gray-400 ring-gray-500/20',
             'ausente' => 'bg-rose-50 text-rose-700 ring-rose-600/20',
         ];
-        $inputBase = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500';
+        $inputBase = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500';
         $labelBase = 'mb-1 block text-xs font-medium text-gray-600';
     @endphp
 

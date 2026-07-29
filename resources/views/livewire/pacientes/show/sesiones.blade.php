@@ -4,8 +4,8 @@
      desplegable de pagos (D-021/D-022). Recibe $sesiones, $paciente, los mapas de estado
      de sesión y los arrays $pendientePorSesion / $pagadoPorSesion / $excedentePorSesion. --}}
 <div class="mb-8">
-    <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-base font-semibold text-gray-900">Sesiones</h2>
+    <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Sesiones</h2>
         <button
             type="button"
             wire:click="abrirNuevaSesion"
@@ -17,7 +17,7 @@
 
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     {{-- Encabezados ordenables. El orden vive en la URL, así que el link
                          queda compartible y sobrevive al refresh. --}}
@@ -59,7 +59,7 @@
                         <td class="px-4 py-3">
                             @if ($filaEditando === $s->id && $campoEditando === 'estado')
                                 <div class="flex items-center gap-1">
-                                    <select wire:model="valorInline" class="rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                    <select wire:model="valorInline" class="rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                                         @foreach (\App\Models\Sesion::ESTADOS as $e)
                                             <option value="{{ $e }}">{{ $estadoSesionLabel[$e] }}</option>
                                         @endforeach
@@ -89,7 +89,7 @@
                         <td class="px-4 py-3">
                             @if ($filaEditando === $s->id && $campoEditando === 'valor')
                                 <div class="flex items-center gap-1">
-                                    <input type="number" wire:model="valorInline" class="w-24 rounded-lg border border-gray-300 px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                                    <input type="number" wire:model="valorInline" class="w-24 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                                     <button type="button" wire:click="guardarCelda" title="Guardar" class="rounded p-1 text-emerald-600 transition hover:bg-emerald-50">
                                         <x-icono name="check" />
                                     </button>
@@ -167,7 +167,7 @@
                                     type="button"
                                     wire:click="abrirDetalleSesion({{ $s->id }})"
                                     title="Ver todos los detalles de la sesión"
-                                    class="text-xs font-medium text-gray-500 transition hover:text-gray-900"
+                                    class="text-xs font-medium text-gray-500 transition hover:text-gray-900 hover:underline"
                                 >
                                     Ver más
                                 </button>

@@ -12,9 +12,9 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
     </head>
-    <body class="min-h-screen bg-gray-50 font-sans text-gray-900 antialiased">
+    <body class="min-h-screen bg-lienzo font-sans text-gray-900 antialiased">
         @php
-            $linkActivo = 'rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-900';
+            $linkActivo = 'rounded-md bg-terracota-50 px-3 py-1.5 text-sm font-medium text-terracota-700';
             $linkInactivo = 'rounded-md px-3 py-1.5 text-sm text-gray-600 transition hover:bg-gray-100 hover:text-gray-900';
         @endphp
 

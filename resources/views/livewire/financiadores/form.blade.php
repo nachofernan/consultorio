@@ -15,14 +15,14 @@
                 <div>
                     <label for="nombre" class="mb-1 block text-sm font-medium text-gray-700">Nombre</label>
                     <input type="text" id="nombre" wire:model="nombre" autofocus
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('nombre') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
                     <label for="tipo" class="mb-1 block text-sm font-medium text-gray-700">Tipo</label>
                     <select id="tipo" wire:model="tipo"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                         <option value="obra_social">Obra social</option>
                         <option value="prepaga">Prepaga</option>
                         <option value="ipross">IPROSS</option>
@@ -35,7 +35,7 @@
             <div class="mt-4">
                 <label for="observaciones" class="mb-1 block text-sm font-medium text-gray-700">Observaciones <span class="text-gray-400">(opcional)</span></label>
                 <textarea id="observaciones" wire:model="observaciones" rows="3"
-                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
                 @error('observaciones') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
 
@@ -59,7 +59,7 @@
                 <div>
                     <label for="esquema_pago" class="mb-1 block text-sm font-medium text-gray-700">Esquema de pago</label>
                     <select id="esquema_pago" wire:model.live="esquema_pago"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                         <option value="">Sin definir</option>
                         <option value="dias_fijos">A días fijos de la presentación</option>
                         <option value="mes_vencido">A mes vencido (fin del mes siguiente)</option>
@@ -70,14 +70,14 @@
                 <div x-show="$wire.esquema_pago === 'dias_fijos'" x-cloak>
                     <label for="plazo_dias" class="mb-1 block text-sm font-medium text-gray-700">Plazo en días</label>
                     <input type="number" id="plazo_dias" wire:model="plazo_dias" min="1" max="365"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('plazo_dias') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 <div x-show="$wire.esquema_pago !== ''" x-cloak>
                     <label for="dia_limite_presentacion" class="mb-1 block text-sm font-medium text-gray-700">Día límite de presentación <span class="text-gray-400">(opcional)</span></label>
                     <input type="number" id="dia_limite_presentacion" wire:model="dia_limite_presentacion" min="1" max="31"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('dia_limite_presentacion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>

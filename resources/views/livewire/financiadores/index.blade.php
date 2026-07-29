@@ -38,13 +38,13 @@
             type="search"
             wire:model.live.debounce.300ms="buscar"
             placeholder="Buscar por nombre…"
-            class="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
+            class="w-full max-w-sm rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"
         >
     </div>
 
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     <th class="px-4 py-3">Financiador</th>
                     <th class="px-4 py-3">Tipo</th>
@@ -54,7 +54,7 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse ($financiadores as $financiador)
-                    <tr wire:key="financiador-{{ $financiador->id }}" class="hover:bg-gray-50 {{ $financiador->activo ? '' : 'opacity-60' }}">
+                    <tr wire:key="financiador-{{ $financiador->id }}" class="hover:bg-gray-50/60 {{ $financiador->activo ? '' : 'opacity-60' }}">
                         <td class="px-4 py-3">
                             <div class="font-medium text-gray-900">{{ $financiador->nombre }}</div>
                             @if ($financiador->observaciones)
@@ -77,7 +77,7 @@
                             <div class="flex items-center justify-end gap-3">
                                 <a
                                     href="{{ route('financiadores.editar', $financiador) }}"
-                                    class="font-medium text-gray-700 hover:text-gray-900"
+                                    class="font-medium text-gray-700 hover:text-gray-900 hover:underline"
                                 >
                                     Editar
                                 </a>
@@ -86,7 +86,7 @@
                                         type="button"
                                         wire:click="archivar({{ $financiador->id }})"
                                         wire:confirm="¿Archivar «{{ $financiador->nombre }}»? Queda inactivo, no se borra."
-                                        class="text-gray-500 hover:text-gray-900"
+                                        class="text-gray-500 hover:text-gray-900 hover:underline"
                                     >
                                         Archivar
                                     </button>
@@ -94,7 +94,7 @@
                                     <button
                                         type="button"
                                         wire:click="activar({{ $financiador->id }})"
-                                        class="text-gray-500 hover:text-gray-900"
+                                        class="text-gray-500 hover:text-gray-900 hover:underline"
                                     >
                                         Activar
                                     </button>

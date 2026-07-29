@@ -21,8 +21,8 @@
         ];
     @endphp
 
-    <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-base font-semibold text-gray-900">Obra social</h2>
+    <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Obra social</h2>
         @if ($financiadorInstitucional !== null)
             <button
                 type="button"
@@ -40,7 +40,7 @@
 
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     <th class="px-4 py-3">Período</th>
                     <th class="px-4 py-3">Financiador</th>

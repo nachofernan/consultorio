@@ -78,7 +78,7 @@
 
             <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
-                    <thead class="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                    <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                         <tr>
                             <th class="px-4 py-3">Paciente</th>
                             <th class="px-4 py-3">Período</th>
@@ -154,7 +154,7 @@
          sesion de la ficha (D-021). Estado (cual presentacion, que accion) vive en el componente. --}}
     @if ($accionActiva && $presentacionActiva)
         @php
-            $inputBase = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500';
+            $inputBase = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500';
             $labelBase = 'mb-1 block text-xs font-medium text-gray-600';
         @endphp
         <div class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-gray-900/40 p-4 pt-16">

@@ -15,28 +15,28 @@
                 <div>
                     <label for="nombre" class="mb-1 block text-sm font-medium text-gray-700">Nombre</label>
                     <input type="text" id="nombre" wire:model="nombre" autofocus
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('nombre') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
                     <label for="apellido" class="mb-1 block text-sm font-medium text-gray-700">Apellido</label>
                     <input type="text" id="apellido" wire:model="apellido"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('apellido') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
                     <label for="telefono" class="mb-1 block text-sm font-medium text-gray-700">Teléfono <span class="text-gray-400">(opcional)</span></label>
                     <input type="text" id="telefono" wire:model="telefono"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('telefono') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 <div>
                     <label for="email" class="mb-1 block text-sm font-medium text-gray-700">Email <span class="text-gray-400">(opcional)</span></label>
                     <input type="email" id="email" wire:model="email"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('email') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>
@@ -70,7 +70,7 @@
                 <div>
                     <label for="cobertura_financiador_id" class="mb-1 block text-sm font-medium text-gray-700">Cobertura <span class="text-gray-400">(opcional)</span></label>
                     <select id="cobertura_financiador_id" wire:model="cobertura_financiador_id"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                         <option value="">Sin cobertura (particular)</option>
                         @foreach ($financiadores as $financiador)
                             <option value="{{ $financiador->id }}">{{ $financiador->nombre }} · {{ $tipoLabel[$financiador->tipo] ?? $financiador->tipo }}</option>
@@ -82,7 +82,7 @@
                 <div>
                     <label for="pagador_financiador_id" class="mb-1 block text-sm font-medium text-gray-700">Pagador habitual <span class="text-gray-400">(opcional)</span></label>
                     <select id="pagador_financiador_id" wire:model="pagador_financiador_id"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                         <option value="">Particular (paga el paciente)</option>
                         @foreach ($financiadores as $financiador)
                             <option value="{{ $financiador->id }}">{{ $financiador->nombre }} · {{ $tipoLabel[$financiador->tipo] ?? $financiador->tipo }}</option>
@@ -96,7 +96,7 @@
                 <div>
                     <label for="estado" class="mb-1 block text-sm font-medium text-gray-700">Estado</label>
                     <select id="estado" wire:model="estado"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                         <option value="activo">Activo</option>
                         <option value="pausado">Pausado</option>
                         <option value="en_alta">En alta</option>
@@ -108,7 +108,7 @@
                 <div>
                     <label for="forma_pago" class="mb-1 block text-sm font-medium text-gray-700">Forma de pago <span class="text-gray-400">(opcional)</span></label>
                     <select id="forma_pago" wire:model="forma_pago"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                         <option value="">—</option>
                         <option value="transferencia">Transferencia</option>
                         <option value="efectivo">Efectivo</option>
@@ -121,7 +121,7 @@
                     <div class="relative">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-gray-400">$</span>
                         <input type="number" id="arancel" wire:model="arancel" min="0" step="1000" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 py-2 pl-7 pr-3 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            class="w-full rounded-lg border border-gray-300 bg-white py-2 pl-7 pr-3 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     </div>
                     <p class="mt-1 text-xs text-gray-400">Es el valor vigente: se congela en cada sesión al realizarse. Vacío = se ingresa a mano en cada alta.</p>
                     @error('arancel') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
@@ -132,7 +132,7 @@
                     <div class="relative">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-gray-400">$</span>
                         <input type="number" id="copago" wire:model="copago" min="0" step="1000" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 py-2 pl-7 pr-3 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                            class="w-full rounded-lg border border-gray-300 bg-white py-2 pl-7 pr-3 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     </div>
                     <p class="mt-1 text-xs text-gray-400">La parte que paga el paciente; el resto lo paga la prepaga. Se usa solo si el pagador es una prepaga.</p>
                     @error('copago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
@@ -141,7 +141,7 @@
                 <div>
                     <label for="fecha_alta" class="mb-1 block text-sm font-medium text-gray-700">Fecha de alta <span class="text-gray-400">(opcional)</span></label>
                     <input type="date" id="fecha_alta" wire:model="fecha_alta"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
                     @error('fecha_alta') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
@@ -156,7 +156,7 @@
             <div class="mt-4">
                 <label for="observaciones" class="mb-1 block text-sm font-medium text-gray-700">Observaciones <span class="text-gray-400">(opcional)</span></label>
                 <textarea id="observaciones" wire:model="observaciones" rows="3"
-                    class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
+                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500"></textarea>
                 @error('observaciones') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
         </div>
