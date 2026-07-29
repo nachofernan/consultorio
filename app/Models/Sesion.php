@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Cobros\GenerarCobrosDeSesion;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Concerns\BelongsToProfesional;
 use App\Services\CuentaCorriente;
@@ -79,7 +80,6 @@ class Sesion extends Model
         'duracion_minutos',
         'estado',
         'repone_sesion_id',
-        'presentacion_id',
         'valor_snapshot',
         'copago_snapshot',
         'observaciones',
@@ -307,7 +307,7 @@ class Sesion extends Model
     /**
      * Los cobros (bloques de imputacion) en que se divide la deuda de esta sesion (D-029).
      * Una sesion realizada arma sus cobros por defecto al realizarse
-     * ({@see \App\Actions\Cobros\GenerarCobrosDeSesion}): uno al paciente, y —si hay parte
+     * ({@see GenerarCobrosDeSesion}): uno al paciente, y —si hay parte
      * institucional— otro a la institucion. La suma de sus montos iguala la deuda de la
      * sesion. ETAPA 1: existen pero todavia no alimentan el saldo (Etapa 2).
      *
@@ -317,18 +317,4 @@ class Sesion extends Model
     {
         return $this->hasMany(Cobro::class);
     }
-
-    /**
-     * La presentacion (lote de facturacion de obra social) que agrupa esta sesion, si
-     * esta incluida en alguno (D-025). Null = todavia no presentada (particular, o
-     * realizada aun sin armar el lote). Que la sesion pertenezca a un lote no cambia su
-     * plata: el monto del lote se deriva de {@see parteInstitucion()}, ya congelada.
-     *
-     * @return BelongsTo<Presentacion, $this>
-     */
-    public function presentacion(): BelongsTo
-    {
-        return $this->belongsTo(Presentacion::class);
-    }
-
 }

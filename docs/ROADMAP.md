@@ -59,9 +59,12 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
       el listado de pacientes y en la ficha (con detalle de sesiones/pagos). *Split (D-023):*
       `deudaPaciente()` + `pendienteInstitucion()`, con la invariante `deuda + pendiente == saldo`,
       visibles en la ficha y el tablero. Falta la estrategia de cache (decisión abierta).
-- [x] **Circuito de obra social (Capa 2 — D-025)** — entidad `Presentacion` que agrupa sesiones para
-      el seguimiento temporal de la facturación de OS (facturé / presenté / cuándo vence / cuándo
-      entró) + alerta de presentar fuera de fecha. **No toca `saldo()` ni el congelamiento**: el monto
+- [x] **Circuito de obra social (Capa 2 — D-025; reinvertido en D-033)** — entidad `Presentacion` que
+      agrupa el seguimiento temporal de la facturación de OS (facturé / presenté / cuándo vence / cuándo
+      entró) + alerta de presentar fuera de fecha. *Etapa 5 de D-029 (D-033): la presentación pasó de
+      agrupar **sesiones** a etiquetar **cobros institucionales** (`cobros.presentacion_id`), misma
+      inversión que la factura; `monto()` = Σ de sus cobros. Falta el cobro **parcial** de OS (partir un
+      bloque), diferido.* **No toca `saldo()` ni el congelamiento**: el monto
       del lote es `Σ Sesion::parteInstitucion()`, ya congelado (D-023); la invariante
       `saldo() == deudaPaciente() + pendienteInstitucion()` queda intacta. Grano
       `financiador × paciente × período` (hipótesis hasta ver la planilla). Se construye en capas:

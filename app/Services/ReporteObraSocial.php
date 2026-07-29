@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Financiador;
 use App\Models\Presentacion;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -46,7 +47,7 @@ class ReporteObraSocial
      *
      * @return array{
      *     hoy: CarbonImmutable,
-     *     porInstitucion: Collection<int, array{financiador: \App\Models\Financiador, filas: Collection<int, array<string, mixed>>, pendiente: int}>,
+     *     porInstitucion: Collection<int, array{financiador: Financiador, filas: Collection<int, array<string, mixed>>, pendiente: int}>,
      *     alertas: array{porPresentarFueraDeFecha: Collection<int, array<string, mixed>>, porCobrar: Collection<int, array<string, mixed>>, vencidas: Collection<int, array<string, mixed>>},
      *     totalPendiente: int,
      * }

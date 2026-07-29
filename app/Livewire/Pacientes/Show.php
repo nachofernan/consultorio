@@ -7,6 +7,7 @@ use App\Actions\Facturas\EmitirFactura;
 use App\Actions\Presentaciones\ArmarPresentacion;
 use App\Actions\Sesiones\ActualizarSesionAction;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
+use App\Models\Cobro;
 use App\Models\Paciente;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
@@ -25,7 +26,7 @@ use RuntimeException;
  * presentacion sobre datos ya guardados.
  *
  * ETAPA 3 (D-029): la cobranza dejo de ser un Pago de monto libre. Una sesion realizada ya
- * viene partida en COBROS (bloques de imputacion, {@see \App\Models\Cobro}), cada uno con su
+ * viene partida en COBROS (bloques de imputacion, {@see Cobro}), cada uno con su
  * monto, su financiador (null = el paciente) y su estado. Cobrar es dar vuelta un bloque
  * 'pendiente' → 'cobrado' ({@see RegistrarCobro}); condonarlo o revertirlo son los otros dos
  * movimientos. El bloque es atomico: se cobra entero.
@@ -751,13 +752,17 @@ class Show extends Component
 
         $financiadorInstitucional = $this->paciente->pagadorFinanciador ?? $this->paciente->coberturaFinanciador;
 
+        // Elegibles para un lote nuevo: sesiones con un bloque institucional (financiador no
+        // null, no condonado) todavia sin presentacion (D-029, Etapa 5). Mismo patron que
+        // sesionesFacturables: el bloque solo existe si la sesion se realizo, asi que whereHas
+        // ya filtra las que no generan saldo, sin el parteInstitucion() a mano.
         $sesionesElegibles = $this->paciente->sesiones()
-            ->generanSaldo()
-            ->whereNull('presentacion_id')
+            ->whereHas('cobros', fn ($q) => $q
+                ->whereNotNull('financiador_id')
+                ->where('estado', '!=', 'condonado')
+                ->whereNull('presentacion_id'))
             ->orderBy('fecha_hora')
-            ->get()
-            ->filter(fn (Sesion $s) => $s->parteInstitucion() > 0)
-            ->values();
+            ->get();
 
         // Facturas (comprobantes) emitidas al paciente y las sesiones facturables sueltas para el
         // modal de emision (D-028): las que tienen un bloque del paciente (financiador null, no

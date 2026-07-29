@@ -4,7 +4,6 @@ namespace App\Actions\Presentaciones;
 
 use App\Actions\Cobros\RegistrarCobro;
 use App\Actions\Sesiones\ActualizarSesionAction;
-use App\Models\Cobro;
 use App\Models\Factura;
 use App\Models\Presentacion;
 use App\Services\CuentaCorriente;
@@ -19,7 +18,7 @@ use RuntimeException;
  * "avanzar el estado + cargar la fecha + (en el cobro) mover la plata bien" para que
  * ningun componente Livewire decida el circuito (axioma 3).
  *
- * Toca la plata en UN solo punto: {@see registrarCobro()} da vuelta los COBROS institucionales
+ * Toca la plata en UN solo punto: {@see RegistrarCobro()} da vuelta los COBROS institucionales
  * del lote a 'cobrado' (Etapa 3 de D-029; antes creaba un Pago), lo que baja
  * {@see CuentaCorriente::pendienteInstitucion()}. Los demas pasos (facturar, presentar,
  * rechazar) son seguimiento puro —cargan fechas y avanzan el estado, no mueven un peso—. La
@@ -31,10 +30,10 @@ use RuntimeException;
  * paciente/sesion, no el tracking de gestion de un lote). El cobro de cada bloque sí deja
  * rastro —lo asienta {@see RegistrarCobro::cobrar()}, que audita el 'estado' del cobro—.
  *
- * CABLE COLGADO (Etapa 3, D-029): el cobro PARCIAL de la obra social (paga de menos, el resto
- * queda pendiente) no esta modelado — cobrar el lote da vuelta TODOS sus bloques institucionales
- * pendientes, entero. Cuando se cierre el circuito de OS (Etapa 5) se decide como se parte un
- * bloque para un cobro parcial. Por eso registrarCobro() ya no recibe un $monto.
+ * CABLE COLGADO (D-029): el cobro PARCIAL de la obra social (paga de menos, el resto queda
+ * pendiente) no esta modelado — cobrar el lote da vuelta TODOS sus bloques pendientes, entero.
+ * Falta decidir como se PARTE un bloque para un cobro parcial; hasta entonces registrarCobro()
+ * no recibe un $monto.
  *
  * Las guardas de orden son minimas pero presentes: no se presenta sin factura, no se
  * cobra sin factura ni sobre un lote rechazado, no se rechaza algo ya cobrado. Re-facturar
@@ -50,10 +49,11 @@ class GestionarPresentacion
 
     /**
      * Factura el lote: crea la {@see Factura} (comprobante fiscal, receptor = el financiador
-     * del lote, D-028), le etiqueta los BLOQUES INSTITUCIONALES (financiador_id no-null, D-029
-     * Etapa 4) de las sesiones del lote —la parte del paciente de esas sesiones va en su factura
-     * a particular, no aca— y avanza el estado a 'facturado'. No mueve plata: la factura deriva
-     * su monto de la Σ de esos bloques ya congelados, igual que {@see Presentacion::monto()}.
+     * del lote, D-028), le etiqueta los BLOQUES del lote (sus {@see Presentacion::cobros()}, ya
+     * institucionales por como se armo) que no esten condonados —la parte del paciente va en su
+     * factura a particular, nunca entro a este lote— y avanza el estado a 'facturado'. No mueve
+     * plata: la factura deriva su monto de la Σ de esos bloques ya congelados, igual que
+     * {@see Presentacion::monto()}.
      *
      * Re-facturar (el lote ya tiene factura) corrige nro/fecha mal cargados SOBRE la misma
      * factura, sin crear una segunda ni re-linkear: es seguimiento, no un evento nuevo.
@@ -75,9 +75,7 @@ class GestionarPresentacion
                 'fecha_emision' => $fecha,
             ]);
 
-            Cobro::query()
-                ->whereIn('sesion_id', $presentacion->sesiones()->select('id'))
-                ->whereNotNull('financiador_id')
+            $presentacion->cobros()
                 ->where('estado', '!=', 'condonado')
                 ->update(['factura_id' => $factura->id]);
 
@@ -129,8 +127,8 @@ class GestionarPresentacion
 
     /**
      * Registra el cobro de la obra social (D-025 2c, Etapa 3 de D-029). ACA se toca la plata:
-     * da vuelta a 'cobrado' TODOS los cobros institucionales pendientes (financiador_id no-null)
-     * de las sesiones del lote, via {@see RegistrarCobro::cobrar()} —que asienta cada bloque con
+     * da vuelta a 'cobrado' TODOS los cobros pendientes del lote ({@see Presentacion::cobros()},
+     * ya institucionales), via {@see RegistrarCobro::cobrar()} —que asienta cada bloque con
      * su medio y fecha y lo audita—. Eso baja {@see CuentaCorriente::pendienteInstitucion()} por
      * el monto de esos bloques. Ademas carga fecha_cobro_real y marca el lote 'cobrado'.
      *
@@ -158,9 +156,7 @@ class GestionarPresentacion
             throw new RuntimeException('No se puede registrar un cobro de un lote rechazado.');
         }
 
-        $cobros = Cobro::query()
-            ->whereIn('sesion_id', $presentacion->sesiones()->select('id'))
-            ->whereNotNull('financiador_id')
+        $cobros = $presentacion->cobros()
             ->where('estado', 'pendiente')
             ->get();
 

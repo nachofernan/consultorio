@@ -32,13 +32,15 @@ beforeEach(function () {
 });
 
 /**
- * Arma un lote de obra social con una sesion realizada cuya parte institucional es
- * $valorInstitucion (copago 0 = todo lo paga la OS). Crea el paciente bajo el mismo
- * profesional del financiador. $attrs pisa periodo/estado/fechas del lote.
+ * Arma un lote de obra social con un bloque institucional (cobro con financiador,
+ * etiquetado con el lote) por $valorInstitucion pesos —lo que la OS debe—. Crea el paciente
+ * y una sesion realizada bajo el mismo profesional del financiador. $estadoCobro controla si
+ * ese bloque esta pendiente (deuda viva) o ya cobrado (lote saldado). $attrs pisa
+ * periodo/estado/fechas del lote.
  *
  * @param  array<string, mixed>  $attrs
  */
-function loteObraSocial(Financiador $fin, array $attrs = [], int $valorInstitucion = 10000): Presentacion
+function loteObraSocial(Financiador $fin, array $attrs = [], int $valorInstitucion = 10000, string $estadoCobro = 'pendiente'): Presentacion
 {
     $paciente = Paciente::factory()->create(['profesional_id' => $fin->profesional_id]);
 
@@ -49,11 +51,19 @@ function loteObraSocial(Financiador $fin, array $attrs = [], int $valorInstituci
         'periodo' => '2026-07-01',
     ], $attrs));
 
-    Sesion::factory()->conEstado('realizada', $valorInstitucion)->create([
+    $sesion = Sesion::factory()->conEstado('realizada', $valorInstitucion)->create([
         'paciente_id' => $presentacion->paciente_id,
         'profesional_id' => $presentacion->profesional_id,
-        'presentacion_id' => $presentacion->id,
         'copago_snapshot' => 0,
+    ]);
+
+    Cobro::factory()->create([
+        'profesional_id' => $presentacion->profesional_id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => $presentacion->financiador_id,
+        'presentacion_id' => $presentacion->id,
+        'monto' => $valorInstitucion,
+        'estado' => $estadoCobro,
     ]);
 
     return $presentacion;
@@ -69,16 +79,9 @@ it('lista solo las presentaciones con pendiente', function () {
 
 it('una presentacion saldada no aparece', function () {
     $fin = Financiador::factory()->diasFijos()->create();
-    $lote = loteObraSocial($fin, ['estado_gestion' => 'cobrado'], valorInstitucion: 10000);
 
     // El bloque institucional del lote, cobrado entero: pendiente 0, sale del reporte.
-    Cobro::factory()->create([
-        'profesional_id' => $lote->profesional_id,
-        'sesion_id' => $lote->sesiones()->first()->id,
-        'financiador_id' => $lote->financiador_id,
-        'monto' => 10000,
-        'estado' => 'cobrado',
-    ]);
+    loteObraSocial($fin, ['estado_gestion' => 'cobrado'], valorInstitucion: 10000, estadoCobro: 'cobrado');
 
     expect($this->reporte->pendientes($this->hoy))->toBeEmpty();
 });

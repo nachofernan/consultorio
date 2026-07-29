@@ -327,6 +327,16 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     prepaga con copago (dos bloques con los montos del split), obra social (un bloque a la
     institución), la suma iguala la deuda, sesión sin valor no siembra nada, y los dos enganches
     (realizada siembra / programada no; `cancel → realizar` no duplica).
+- **La presentación es una etiqueta de los cobros — Etapa 5 de D-029 (D-033):** misma inversión que
+  la factura, aplicada al lote de obra social. El link pasó de `sesiones.presentacion_id` a
+  `cobros.presentacion_id`; `Presentacion::sesiones()` → `Presentacion::cobros()` y
+  `Presentacion::monto()` = **Σ del monto de sus cobros** (se acabó el `Σ parteInstitucion`).
+  `ArmarPresentacion` quedó como gemelo exacto de `EmitirFactura` (etiqueta los bloques
+  institucionales no condonados de las sesiones elegidas); `GestionarPresentacion` factura/cobra sobre
+  `$presentacion->cobros()`. Se **borró de raíz** `sesiones.presentacion_id` (columna, migración,
+  relación `Sesion::presentacion()`). El reporte de OS no se tocó (misma semántica). Sigue siendo
+  satélite: no mueve el saldo. Tests del circuito verdes sobre cobros (42 passed, 3 skip del parcial de
+  OS, que sigue diferido).
 - **La factura es una etiqueta de los cobros — Etapa 4 de D-029 (D-032):** el link se invirtió de
   `sesiones.factura_id` a `cobros.factura_id`. Una factura al paciente etiqueta sus bloques del paciente,
   una de obra social sus bloques institucionales; `Factura::monto()` = **Σ del monto de sus bloques**

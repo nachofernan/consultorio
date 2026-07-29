@@ -5,6 +5,41 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-29 — Sesión 20: La presentación es etiqueta de los cobros (Etapa 5 de D-029)
+
+**Qué se hizo:**
+
+- **Inversión del link presentación↔plata (D-033):** la presentación (lote de OS) dejó de colgarse de
+  las sesiones (`sesiones.presentacion_id`) y pasó a etiquetar los **cobros institucionales**
+  (`cobros.presentacion_id`, columna que ya existía dormida desde Etapa 1). Es la **misma inversión que
+  la factura en Etapa 4**, aplicada al lote. `Presentacion::sesiones()` → `Presentacion::cobros()`;
+  `Presentacion::monto()` = Σ del monto de sus cobros (fuera el `Σ parteInstitucion` — cada bloque ya es
+  plata de un solo receptor); `montoCobrado()`/`pendiente()` derivan de esos cobros.
+- **`ArmarPresentacion` = gemelo exacto de `EmitirFactura`:** recibe sesiones, etiqueta sus bloques
+  institucionales (financiador no-null, no condonados) con `presentacion_id`. `GestionarPresentacion`
+  (facturar/registrarCobro) opera sobre `$presentacion->cobros()` en vez del subquery por sesión. La
+  elegibilidad en la ficha se reescribió al patrón `whereHas('cobros', …)` que ya usaba la bandeja de
+  facturables.
+- **Se borró de raíz `sesiones.presentacion_id`:** migración + relación `Sesion::presentacion()` +
+  fillable (dev-puro). El reporte (`ReporteObraSocial`) y el calculador de vencimientos **no se
+  tocaron**: misma semántica de `monto()`/`pendiente()`, solo cambió de dónde salen los números.
+
+**Estado:** Etapa 5 cerrada. Tests del circuito verdes sobre cobros (`PresentacionTest`,
+`ArmarPresentacionTest`, `GestionarPresentacionTest`, `ReporteObraSocialTest`, `Reporte` Livewire: 42
+passed, 3 skip del parcial de OS). `migrate:fresh --seed` limpio (`sesiones.presentacion_id` no existe
+más). Pint limpio. Suite completa no corrida por presupuesto de tokens; cambio acotado al circuito de OS.
+
+**Flecos (cabezas colgadas a propósito — pedido explícito "matar la hiedra, no cortar cabezas"):**
+
+1. **Cobro parcial de OS** — cómo se **parte** un bloque para un cobro menor al lote. Sigue skippeado.
+2. **Ciclo sesión↔cobro** (de D-030) — cancelar/corregir una sesión realizada no mueve el saldo.
+3. **Adelanto / saldo a favor** (de D-030) — cobro sin sesión sin modelar; el saldo nunca es negativo.
+
+**Qué sigue:** el cobro parcial de OS (partir un bloque) cuando se decida su mecánica, y el CRUD de
+facturas (editar/anular) sobre el modelo nuevo.
+
+---
+
 ## 2026-07-29 — Sesión 19: La factura es etiqueta de los cobros (Etapa 4 de D-029)
 
 **Qué se hizo:**

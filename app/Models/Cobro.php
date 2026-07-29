@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Actions\Cobros\GenerarCobrosDeSesion;
 use App\Models\Concerns\BelongsToProfesional;
+use Database\Factories\CobroFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * el lote se le adjunta), no contenedores.
  *
  * ETAPA 1: los cobros se crean al realizarse la sesion (via
- * {@see \App\Actions\Cobros\GenerarCobrosDeSesion}) pero NO alimentan todavia la cuenta
+ * {@see GenerarCobrosDeSesion}) pero NO alimentan todavia la cuenta
  * corriente —eso es Etapa 2, donde el saldo se derivara de los cobros en vez de
  * copago_snapshot—. Por eso este modelo no tiene todavia logica de plata: es estructura.
  */
@@ -31,7 +33,7 @@ class Cobro extends Model
     // relacion profesional(). Ver el trait.
     use BelongsToProfesional;
 
-    /** @use HasFactory<\Database\Factories\CobroFactory> */
+    /** @use HasFactory<CobroFactory> */
     use HasFactory;
 
     /**

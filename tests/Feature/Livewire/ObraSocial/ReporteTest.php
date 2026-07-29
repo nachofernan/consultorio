@@ -40,11 +40,20 @@ it('muestra un lote pendiente en el reporte', function () {
         'paciente_id' => $paciente->id,
         'estado_gestion' => 'facturado',
     ]);
-    Sesion::factory()->conEstado('realizada', 10000)->create([
+    $sesion = Sesion::factory()->conEstado('realizada', 10000)->create([
         'profesional_id' => $profesional->id,
         'paciente_id' => $paciente->id,
-        'presentacion_id' => $presentacion->id,
         'copago_snapshot' => 0,
+    ]);
+    // El bloque institucional pendiente, etiquetado con el lote: es lo que le da pendiente > 0
+    // y lo hace aparecer en el reporte (D-029 Etapa 5).
+    Cobro::factory()->create([
+        'profesional_id' => $profesional->id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => $financiador->id,
+        'presentacion_id' => $presentacion->id,
+        'monto' => 10000,
+        'estado' => 'pendiente',
     ]);
 
     Livewire::actingAs($user)
@@ -101,14 +110,15 @@ it('el cobro disparado desde el componente salda los bloques institucionales y b
     $sesion = Sesion::factory()->conEstado('realizada', 10000)->create([
         'profesional_id' => $profesional->id,
         'paciente_id' => $paciente->id,
-        'presentacion_id' => $presentacion->id,
         'copago_snapshot' => 0,
     ]);
-    // La parte institucional como bloque pendiente: es lo que el cobro da vuelta.
+    // La parte institucional como bloque pendiente, etiquetado con el lote: es lo que el
+    // cobro da vuelta (D-029 Etapa 5).
     Cobro::factory()->create([
         'profesional_id' => $profesional->id,
         'sesion_id' => $sesion->id,
         'financiador_id' => $financiador->id,
+        'presentacion_id' => $presentacion->id,
         'monto' => 10000,
         'estado' => 'pendiente',
     ]);

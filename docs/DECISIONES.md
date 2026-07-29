@@ -1098,6 +1098,49 @@ estado.
 
 ---
 
+## D-033 · 2026-07-29 · Etapa 5 de D-029: la presentación es una etiqueta de los cobros, no un contenedor de sesiones
+
+- **Contexto:** hasta Etapa 4, el lote de obra social (`Presentacion`) agrupaba **sesiones** vía
+  `sesiones.presentacion_id` y llegaba a la plata de rebote —derivaba su `monto()` volviendo a partir
+  cada sesión por receptor (`Σ parteInstitucion`) y alcanzaba los cobros con `whereIn('sesion_id',
+  $lote->sesiones())`—. Es exactamente el acoplamiento que D-029 mandaba invertir (la etiqueta se
+  adjunta a los bloques, no los contiene) y que Etapa 4 (D-032) ya ejecutó para la factura. Etapa 5
+  hace lo mismo con la presentación: **la misma inversión, aplicada al lote de OS.**
+- **Decisión 1 — la presentación etiqueta cobros.** El link pasa de `sesiones.presentacion_id` a
+  `cobros.presentacion_id` (columna que ya existía dormida desde Etapa 1). `Presentacion::sesiones()`
+  → `Presentacion::cobros()`; un lote etiqueta los **bloques institucionales** (`financiador_id`
+  no-null) de las sesiones elegidas. Cada bloque es plata de un solo receptor —el financiador del
+  lote—, así que **`Presentacion::monto()` = Σ del monto de sus cobros**, sin volver a partir la
+  sesión por receptor (se borró el SQL de `parteInstitucion`, igual que en la factura de Etapa 4).
+  `montoCobrado()`/`pendiente()` derivan de esos mismos cobros.
+- **Decisión 2 — `ArmarPresentacion` se vuelve el gemelo exacto de `EmitirFactura`.** Recibe sesiones,
+  etiqueta sus bloques del receptor —institucionales (no-null) y **no condonados**— con
+  `presentacion_id`. La parte del paciente de esas mismas sesiones no entra al lote (va en su factura a
+  particular). `GestionarPresentacion::facturar()`/`registrarCobro()` operan sobre
+  `$presentacion->cobros()` en vez del subquery por sesión. La elegibilidad en la ficha se reescribió al
+  patrón `whereHas('cobros', …)` que ya usaba la bandeja de facturables.
+- **Consecuencia:** se borró de raíz `sesiones.presentacion_id` (columna + migración + relación
+  `Sesion::presentacion()` + fillable) —dev-puro, sin migración cuidadosa, como en Etapas 3/4—. El
+  reporte (`ReporteObraSocial`) y el calculador de vencimientos **no se tocaron**: la semántica de
+  `monto()`/`pendiente()` quedó idéntica, solo cambió de dónde salen los números. La presentación
+  sigue siendo un **satélite**: no toca el saldo, la invariante `saldo == deudaPaciente +
+  pendienteInstitucion` queda intacta por construcción (etiquetar un bloque no cambia su monto ni su
+  estado).
+- **Descartado:** dejar `sesiones.presentacion_id` viva como cable colgado (duplica el concepto que el
+  bloque ya expresa mejor); resolver en esta etapa el **cobro parcial de OS** (partir un bloque) —el
+  usuario pidió explícitamente *matar la hiedra (la inversión estructural) y no cortar cabezas (los
+  cables)*, así que ese cable sigue skippeado—.
+- **Flecos abiertos (cabezas, sin tocar):** el **cobro parcial de OS** (cómo se parte un bloque para
+  un cobro menor al lote) sigue siendo el cable pendiente, más el ciclo sesión↔cobro (D-030) y el
+  adelanto/saldo a favor (D-030). El CRUD de facturas (editar/anular) sigue detrás.
+- **Estado:** **Etapa 5 cerrada (2026-07-29).** Tests del circuito verdes sobre cobros
+  (`PresentacionTest`, `ArmarPresentacionTest`, `GestionarPresentacionTest`, `ReporteObraSocialTest`,
+  `Reporte` Livewire: 42 passed, 3 skip del parcial de OS). `migrate:fresh --seed` corre limpio
+  (`sesiones.presentacion_id` no existe más). Pint limpio. Suite completa no corrida por presupuesto de
+  tokens; el cambio es acotado al circuito de OS y sus tests directos pasan.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

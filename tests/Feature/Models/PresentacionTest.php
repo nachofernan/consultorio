@@ -4,16 +4,16 @@ use App\Models\Cobro;
 use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Presentacion;
-use App\Models\Sesion;
 
 /*
 |--------------------------------------------------------------------------
-| Presentacion: monto derivado (D-025, paso 2b)
+| Presentacion: monto derivado (D-025 / D-029 Etapa 5)
 |--------------------------------------------------------------------------
 |
-| El monto del lote NO se guarda: se deriva de la parte institucional ya
-| congelada de sus sesiones (Sesion::parteInstitucion), con el mismo criterio
-| de "genera saldo" que pendienteInstitucion, para que no puedan divergir.
+| El monto del lote NO se guarda: se deriva de la Σ de los COBROS (bloques
+| institucionales) que etiqueta. Cada bloque ya es plata de un solo receptor
+| —el financiador del lote—, asi que suma directa, igual que Factura::monto
+| tras la inversion de Etapa 4.
 |
 */
 
@@ -22,48 +22,45 @@ beforeEach(function () {
 });
 
 /**
- * Una sesion linkeada a la presentacion del test, con estado y split explicitos.
- * copago 0 = obra social (todo institucion); copago > 0 = prepaga (resto institucion).
+ * Un cobro (bloque institucional) etiquetado con la presentacion del test, con monto y
+ * estado explicitos. Es la plata que el lote agrupa; el sesion_id es indistinto para el
+ * monto derivado, asi que se deja null (bloque sin adjudicar a una sesion puntual del test).
  */
-function sesionDelLote(Presentacion $presentacion, string $estado, ?int $valor, int $copago = 0): Sesion
+function cobroDelLote(Presentacion $presentacion, int $monto, string $estado = 'pendiente'): Cobro
 {
-    return Sesion::factory()->conEstado($estado, $valor)->create([
-        'paciente_id' => $presentacion->paciente_id,
+    return Cobro::factory()->create([
         'profesional_id' => $presentacion->profesional_id,
+        'sesion_id' => null,
+        'financiador_id' => $presentacion->financiador_id,
         'presentacion_id' => $presentacion->id,
-        'copago_snapshot' => $valor === null ? null : $copago,
+        'monto' => $monto,
+        'estado' => $estado,
     ]);
 }
 
-it('un lote sin sesiones tiene monto 0', function () {
+it('un lote sin cobros tiene monto 0', function () {
     expect($this->presentacion->monto())->toBe(0);
 });
 
-it('una obra social factura el valor entero de sus sesiones', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
-    sesionDelLote($this->presentacion, 'realizada', 8000, 0);
+it('el monto deriva de los cobros institucionales del lote', function () {
+    cobroDelLote($this->presentacion, 10000);
+    cobroDelLote($this->presentacion, 8000);
 
     expect($this->presentacion->monto())->toBe(18000);
 });
 
-it('el monto deriva de la parte institucional (resto tras el copago) de las sesiones', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 3000); // institucion 7000
-    sesionDelLote($this->presentacion, 'realizada', 8000, 2000);  // institucion 6000
+it('una obra social factura el valor entero de sus sesiones', function () {
+    // Un bloque de OS pura por cada sesion: sin copago, el bloque es el valor entero.
+    cobroDelLote($this->presentacion, 10000);
+    cobroDelLote($this->presentacion, 8000);
 
-    expect($this->presentacion->monto())->toBe(13000);
+    expect($this->presentacion->monto())->toBe(18000);
 });
 
-it('una sesion del lote que no genera saldo no suma al monto', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0); // suma 10000
-    sesionDelLote($this->presentacion, 'programada', 8000, 0); // override, no genera saldo
+it('relaciona sus cobros, su financiador y su paciente', function () {
+    cobroDelLote($this->presentacion, 10000);
 
-    expect($this->presentacion->monto())->toBe(10000);
-});
-
-it('relaciona sus sesiones, su financiador y su paciente', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
-
-    expect($this->presentacion->sesiones()->count())->toBe(1)
+    expect($this->presentacion->cobros()->count())->toBe(1)
         ->and($this->presentacion->financiador)->not->toBeNull()
         ->and($this->presentacion->paciente)->toBeInstanceOf(Paciente::class);
 });
@@ -126,52 +123,29 @@ it('la fecha estimada de cobro es null sin ancla', function () {
 | Presentacion: cobrado, pendiente y fecha limite (D-025, paso 2d)
 |--------------------------------------------------------------------------
 |
-| Lo cobrado y lo pendiente se DERIVAN (axioma 2): cobrado = Σ pagos del lote,
-| pendiente = monto - cobrado. Un cobro parcial deja el resto pendiente aunque el
-| estado sea 'cobrado'. La fecha limite deriva del dia_limite del financiador.
+| Lo cobrado y lo pendiente se DERIVAN (axioma 2): cobrado = Σ de sus cobros ya
+| 'cobrado', pendiente = monto - cobrado. La fecha limite deriva del dia_limite del
+| financiador.
 |
 */
 
-it('un lote sin pagos tiene cobrado 0 y pendiente igual al monto', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+it('un lote sin cobrar tiene cobrado 0 y pendiente igual al monto', function () {
+    cobroDelLote($this->presentacion, 10000, 'pendiente');
 
     expect($this->presentacion->montoCobrado())->toBe(0)
         ->and($this->presentacion->pendiente())->toBe(10000);
 });
 
 it('el cobrado suma los cobros institucionales cobrados del lote', function () {
-    // Un bloque institucional cobrado (cuenta) y otro pendiente (no cuenta).
-    $cobrada = sesionDelLote($this->presentacion, 'realizada', 10000, 0);
-    $pendiente = sesionDelLote($this->presentacion, 'realizada', 8000, 0);
-
-    Cobro::factory()->create([
-        'profesional_id' => $this->presentacion->profesional_id,
-        'sesion_id' => $cobrada->id,
-        'financiador_id' => $this->presentacion->financiador_id,
-        'monto' => 10000,
-        'estado' => 'cobrado',
-    ]);
-    Cobro::factory()->create([
-        'profesional_id' => $this->presentacion->profesional_id,
-        'sesion_id' => $pendiente->id,
-        'financiador_id' => $this->presentacion->financiador_id,
-        'monto' => 8000,
-        'estado' => 'pendiente',
-    ]);
+    // Un bloque cobrado (cuenta) y otro pendiente (no cuenta).
+    cobroDelLote($this->presentacion, 10000, 'cobrado');
+    cobroDelLote($this->presentacion, 8000, 'pendiente');
 
     expect($this->presentacion->montoCobrado())->toBe(10000);
 });
 
 it('un lote saldado tiene pendiente 0', function () {
-    $sesion = sesionDelLote($this->presentacion, 'realizada', 10000, 0);
-
-    Cobro::factory()->create([
-        'profesional_id' => $this->presentacion->profesional_id,
-        'sesion_id' => $sesion->id,
-        'financiador_id' => $this->presentacion->financiador_id,
-        'monto' => 10000,
-        'estado' => 'cobrado',
-    ]);
+    cobroDelLote($this->presentacion, 10000, 'cobrado');
 
     expect($this->presentacion->pendiente())->toBe(0);
 });

@@ -14,20 +14,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Presentacion / lote de facturacion de obra social (README §7, D-025). Agrupa las
- * sesiones de un (financiador, paciente, periodo) para seguirle el circuito temporal al
- * cobro de la obra social: que se facturo, cuando se presento, cuando deberia ingresar
- * el pago y cuando ingreso.
+ * Presentacion / lote de facturacion de obra social (README §7, D-025). Es una ETIQUETA
+ * opcional (D-029, Etapa 5) sobre un grupo de {@see Cobro} institucionales de un (financiador,
+ * paciente, periodo): les cuelga fechas y estado de gestion para seguirle el circuito temporal
+ * al cobro de la obra social —que se facturo, cuando se presento, cuando deberia ingresar el
+ * pago y cuando ingreso—.
  *
- * NO es una maquina contable: agrupa sesiones que YA tienen su parte institucional
- * congelada (D-023) y les cuelga fechas y estado de gestion. El {@see monto()} del lote
- * se DERIVA de esas sesiones, no se guarda; la entidad no toca {@see
- * \App\Services\CuentaCorriente::saldo()} ni el congelamiento (guardrail de diseno de
- * D-025: la invariante saldo == deudaPaciente + pendienteInstitucion queda intacta).
- *
- * Capa 2 completa hasta 2c: entidad + link + armado (2b) y el circuito de fechas + cobro
- * (2c) —{@see fechaCobroEstimada()} y {@see GestionarPresentacion} manejan las transiciones
- * y el pago origen=financiador linkeado—. Faltan las alertas/reporte (2d) y la UI.
+ * NO es una maquina contable ni un contenedor: agrupa BLOQUES que YA tienen su monto
+ * institucional congelado, y el bloque existe primero (el lote se le adjunta via
+ * `cobros.presentacion_id`, invirtiendo la dependencia de D-025 igual que la factura en D-032).
+ * El {@see monto()} del lote se DERIVA de esos cobros, no se guarda; la entidad no toca
+ * {@see CuentaCorriente::saldo()} ni el congelamiento (etiquetar un bloque no
+ * cambia su monto ni su estado: la invariante saldo == deudaPaciente + pendienteInstitucion
+ * queda intacta).
  */
 class Presentacion extends Model
 {
@@ -88,46 +87,37 @@ class Presentacion extends Model
     }
 
     /**
-     * El monto que la institucion debe por este lote: Σ de la parte institucional de sus
-     * sesiones que generan saldo ({@see Sesion::parteInstitucion()}, D-023). Derivado, no
-     * guardado: la plata ya esta congelada en la sesion, la presentacion solo la agrupa.
+     * El monto que la institucion debe por este lote: Σ del monto de los COBROS que agrupa
+     * (D-029, Etapa 5). Todos son bloques institucionales de un solo receptor —el financiador
+     * del lote—, asi que suma directa, sin volver a partir la sesion por receptor (mismo
+     * criterio que {@see Factura::monto()} tras la inversion de Etapa 4). Derivado, no
+     * guardado: la plata ya esta congelada en el bloque, la presentacion solo lo etiqueta
+     * (axioma 2, la invariante saldo == deuda + pendiente queda intacta). Pesos enteros (D-007).
      *
-     * Filtra por generanSaldo con el MISMO criterio que
-     * {@see CuentaCorriente::pendienteInstitucion()} para que el monto del
-     * lote no pueda divergir de lo que la cuenta corriente considera pendiente (axioma 2):
-     * una sesion agrupada que no genera saldo (una programada con override, D-019) no suma
-     * al pendiente, y tampoco tiene que sumar al monto del lote. Pesos enteros (D-007).
-     *
-     * Cubierto por: PresentacionTest ('el monto deriva de la parte institucional de las
-     * sesiones que generan saldo', 'una obra social factura el valor entero de sus sesiones').
+     * Cubierto por: PresentacionTest ('el monto deriva de los cobros institucionales del lote',
+     * 'una obra social factura el valor entero de sus sesiones').
      */
     public function monto(): int
     {
-        return (int) $this->sesiones()->generanSaldo()
-            ->selectRaw('COALESCE(SUM(valor_snapshot - COALESCE(copago_snapshot, valor_snapshot)), 0) as total')
-            ->value('total');
+        return (int) $this->cobros()->sum('monto');
     }
 
     /**
-     * Lo efectivamente cobrado de este lote (Etapa 3 de D-029): Σ monto de los COBROS
-     * institucionales (financiador_id no-null) ya 'cobrado' de las sesiones del lote. Antes
-     * sumaba los pagos origen=financiador; ahora la plata de la OS son los mismos bloques que
-     * el saldo, ya dados vuelta por {@see GestionarPresentacion::registrarCobro()}. Derivado,
-     * no guardado (axioma 2). Pesos enteros (D-007).
+     * Lo efectivamente cobrado de este lote (Etapa 3/5 de D-029): Σ monto de sus COBROS ya
+     * 'cobrado'. Los cobros del lote son sus bloques institucionales, dados vuelta por
+     * {@see GestionarPresentacion::registrarCobro()}. Derivado, no guardado (axioma 2). Pesos
+     * enteros (D-007).
      *
-     * Como el cobro del lote es entero (el parcial de OS es un cable colgado hasta Etapa 5),
-     * tras cobrar esto iguala a {@see monto()}; antes de cobrar da 0.
+     * Como el cobro del lote es entero (el parcial de OS es un cable colgado hasta que se
+     * resuelva como se parte un bloque), tras cobrar esto iguala a {@see monto()}; antes de
+     * cobrar da 0.
      *
      * Cubierto por: PresentacionTest ('el cobrado suma los cobros institucionales cobrados del
      * lote', 'un lote sin cobrar tiene cobrado 0').
      */
     public function montoCobrado(): int
     {
-        return (int) Cobro::query()
-            ->whereIn('sesion_id', $this->sesiones()->select('id'))
-            ->whereNotNull('financiador_id')
-            ->where('estado', 'cobrado')
-            ->sum('monto');
+        return (int) $this->cobros()->where('estado', 'cobrado')->sum('monto');
     }
 
     /**
@@ -228,13 +218,16 @@ class Presentacion extends Model
     }
 
     /**
-     * Las sesiones incluidas en este lote de facturacion.
+     * Los COBROS (bloques de imputacion) que agrupa este lote (D-029, Etapa 5). La
+     * presentacion es una ETIQUETA sobre los bloques institucionales, no un contenedor de
+     * sesiones: el bloque existe primero y el lote se le adjunta via `presentacion_id`, igual
+     * que la {@see Factura} tras la inversion de Etapa 4. De aca derivan {@see monto()},
+     * {@see montoCobrado()} y {@see pendiente()}.
      *
-     * @return HasMany<Sesion, $this>
+     * @return HasMany<Cobro, $this>
      */
-    public function sesiones(): HasMany
+    public function cobros(): HasMany
     {
-        return $this->hasMany(Sesion::class);
+        return $this->hasMany(Cobro::class);
     }
-
 }

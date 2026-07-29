@@ -50,16 +50,17 @@ function sesionCobrable(Presentacion $presentacion, int $valor): Sesion
     $sesion = Sesion::factory()->conEstado('realizada', $valor)->create([
         'paciente_id' => $presentacion->paciente_id,
         'profesional_id' => $presentacion->profesional_id,
-        'presentacion_id' => $presentacion->id,
         'copago_snapshot' => 0,
     ]);
 
-    // La parte institucional como bloque pendiente (obra social: todo el valor). Es lo que
+    // La parte institucional como bloque pendiente (obra social: todo el valor), YA etiquetado
+    // con el lote (D-029 Etapa 5: la presentacion agrupa cobros, no sesiones). Es lo que
     // registrarCobro da vuelta a 'cobrado' y lo que pendienteInstitucion cuenta.
     Cobro::factory()->create([
         'profesional_id' => $presentacion->profesional_id,
         'sesion_id' => $sesion->id,
         'financiador_id' => $presentacion->financiador_id,
+        'presentacion_id' => $presentacion->id,
         'monto' => $valor,
         'estado' => 'pendiente',
     ]);
