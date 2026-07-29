@@ -898,6 +898,80 @@ estado.
 
 ---
 
+## D-029 · 2026-07-28 · La plata se modela como deuda de sesión ÷ bloques de imputación, no como un pipeline de estados
+
+- **Contexto:** el usuario rompió a propósito el circuito de un paciente de prepaga con copago (paciente
+  4, Diego Rossi) y quedó empastado: le cobró al paciente la parte de la obra social, corrió igual la
+  presentación, y terminó con **$56.000 a favor** y una sesión "cobrada con $76.000". El saldo estaba
+  **correcto** (axioma 1 intacto: reportaba un sobrepago real), pero el camino para llegar ahí no tenía
+  rieles ni feedback. Diagnóstico del usuario, que es la tesis de esta decisión: *"que tenga lógica no
+  significa que sea entendible"*. El modelo vigente fuerza un **pipeline rígido** —presentar → facturar →
+  cobrar → administrar, o cobrar → facturar— que para alguien con bardos de plata *enquilomba más*. Tres
+  anclas actuales lo endurecen: el split **uniforme por paciente** (D-023: la sesión nace pre-partida
+  6k/14k por `montoACargoDelPaciente`, sin poder diferir por sesión → el caso "la OS cubre 4/mes, el resto
+  lo paga el paciente entero" **no se puede expresar**); la presentación como **máquina de estados
+  obligatoria** (D-025); y la factura como **contenedor** del que se cuelgan sesiones (D-028), cuando
+  debería ser al revés.
+- **Decisión (el primitivo, confirmado en charla — "sí, es eso"):**
+  - **Una sesión realizada es una deuda por su valor** (los $20.000), y punto. No nace partida por una
+    regla.
+  - **Esa deuda se divide en bloques de imputación.** Cada bloque tiene: **monto**, **a quién se le
+    imputa** (paciente / obra social / …) y **estado** (pendiente / cobrado). Ej.: bloque $6.000 →
+    paciente → cobrado; bloque $14.000 → OS → pendiente. La sesión queda "+6.000 / −14.000".
+  - **La ficha sugiere, el usuario decide.** El sistema propone el "hueco seguro" (6k paciente / 14k OS
+    según la cobertura) como **default informado** ("normalmente son estos montos"), pero la verdad la
+    pone el usuario **sesión por sesión**. Regla madre: **avisar, nunca bloquear.** El sobrepago, el
+    all-patient de una sesión sobre-cupo, el reparto raro — se advierten, no se prohíben.
+  - **La factura y el lote de OS son etiquetas que se le pegan a los bloques, no sus contenedores.** El
+    bloque existe primero; la factura se le *adjunta* cuando se decide facturar (invierte la dependencia
+    de D-028: la plata manda, el comprobante sigue).
+  - **La presentación de OS se degrada de puerta obligatoria a etiqueta opcional:** un lote + fecha que
+    se le pone a un grupo de bloques pendientes de OS *si el profesional lo necesita* (para correr atrás
+    del pago y ver vencimientos). El que quiere trabajar limpio no choca contra el circuito.
+- **Coherencia con los axiomas (por qué es *más* fiel, no menos):**
+  - **Axioma 2** (cargos/pagos son la verdad, el saldo se deriva): la deuda de sesión + los bloques son
+    la fuente; saldo, factura y lote se derivan de ahí. Hoy el split lo cocina una fórmula uniforme; esto
+    lo devuelve al dato.
+  - **Axioma 5** (congelamiento): el bloque, una vez puesto sobre una sesión realizada, es el snapshot
+    congelado; un cambio posterior de copago en la ficha no lo reescribe.
+  - **Axioma 1** (plata sagrada): un bloque no puede cobrarse por más de su monto → el "$76.000 en una
+    sesión" se vuelve **imposible por construcción**, no por código defensivo.
+- **Qué reformula (no se reescribe el pasado; esta entrada supersede en lo suyo):**
+  - **D-023** (split con atributos por regla uniforme) → el split pasa a ser **por bloque, seteado por el
+    usuario con hint**, congelado por sesión.
+  - **D-025** (presentación = entidad que agrupa con circuito) → deja de ser pipeline obligatorio; queda
+    como agrupación **opcional** con fecha.
+  - **D-028** (factura agrupa sesiones vía `factura_id`) → la factura se **adjunta a bloques**, no es su
+    contenedor.
+- **Descartado:**
+  - **Bloqueos duros** (impedir sobrepago, forzar el orden presentar→facturar→cobrar): rompen casos
+    legítimos (anticipo, pago agrupado, sesión sin cobertura) y contradicen la postura del usuario.
+  - **Tirar la presentación entera:** se pierde la info de "lote enviado a la OS el día X, cobro estimado
+    Y", que hace falta para gestionar OS. Se degrada, no se borra.
+  - **Mantener el split uniforme por paciente:** es justo lo que no deja expresar el cupo por sesión.
+- **Consecuencia (a construir — es la obra más grande del proyecto hasta acá):** entidad nueva de
+  **bloque de imputación** como ciudadano de primera; reescritura de `CuentaCorriente` (el saldo y el
+  split se derivan de bloques, no de `copago_snapshot`); del circuito de OS (`GestionarPresentacion`,
+  `Presentacion` → agrupación opcional); y del linkeo de facturas (`EmitirFactura`, `Factura` → adjuntar
+  a bloques). Migración del modelo de datos. Tests del núcleo antes de cerrar (invariante `saldo() ==
+  Σ bloques`, congelamiento del bloque, sobrepago advertido no bloqueado).
+- **Sub-decisiones que cuelgan de esto y quedan ABIERTAS (a cerrar antes/durante la construcción, sin
+  ramificar todavía):**
+  1. **Forma exacta del bloque:** ¿tabla nueva `imputaciones`/`bloques` (sesión 1—N bloques), o se
+     modela sobre lo existente? Grano y columnas.
+  2. **Atribución del pago parcial de OS:** cuando la OS paga menos que el lote, ¿se reparte FIFO por
+     fecha, proporcional, o queda remanente a nivel lote? (conecta con la abierta "aplicación de pagos".)
+  3. **Cupo de cobertura:** override manual por sesión con default (voto cerrado: **sí, primero el
+     primitivo**) vs. modelar el cupo explícito ("N sesiones/mes") como capa de aviso posterior.
+  4. **Mecánica de la presentación-etiqueta:** cómo se agrupan/desagrupan bloques de OS bajo un lote
+     opcional.
+- **Estado:** **primitivo cerrado (2026-07-28), sin implementar.** Es el corazón nuevo del sistema; se
+  construye con `senior` y tests, en pasos chicos, después del bloque "picante" en curso y una vez
+  cerradas las cuatro sub-decisiones de arriba. El CRUD de facturas (editar/anular) que pidió el usuario
+  queda **detrás** de esto (se rehace sobre el modelo nuevo, no sobre el viejo).
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:
