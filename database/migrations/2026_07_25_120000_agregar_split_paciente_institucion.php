@@ -5,14 +5,16 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * El split "quién me debe / quién me paga" (D-023). Tres columnas aditivas, sin reescribir
- * el pasado: la parte del paciente se congela por sesión, y de dónde vino cada pago se marca
- * en el pago. No hay entidad Cargo (D-014 queda intacta) — el split se deriva de esto.
+ * El split "quién me debe / quién me paga" (D-023). Columnas aditivas, sin reescribir el
+ * pasado: la parte del paciente se congela por sesión. No hay entidad Cargo (D-014 queda
+ * intacta) — el split se deriva de esto.
  *
  * Todo con default/null seguro: las filas viejas quedan como estaban. copago_snapshot null cae
- * al fallback "el paciente paga todo" en CuentaCorriente, y origen 'paciente' es correcto para
- * todo lo ya cargado (no había cobros institucionales). El split empieza a divergir sólo para
+ * al fallback "el paciente paga todo" en CuentaCorriente. El split empieza a divergir sólo para
  * las sesiones que se realicen de acá en más.
+ *
+ * (La columna `origen` de `pagos` que este migration agregaba se fue con la tabla `pagos`
+ * en la Etapa 3 de D-029 — el pago quedó jubilado por el cobro.)
  */
 return new class extends Migration
 {
@@ -30,12 +32,6 @@ return new class extends Migration
         Schema::table('sesiones', function (Blueprint $table) {
             $table->unsignedInteger('copago_snapshot')->nullable()->after('valor_snapshot');
         });
-
-        // De dónde vino la plata, para partir lo cobrado en pacientes vs instituciones.
-        // Default 'paciente': correcto para todo lo ya cargado.
-        Schema::table('pagos', function (Blueprint $table) {
-            $table->string('origen')->default('paciente')->after('sesion_id');
-        });
     }
 
     public function down(): void
@@ -46,10 +42,6 @@ return new class extends Migration
 
         Schema::table('sesiones', function (Blueprint $table) {
             $table->dropColumn('copago_snapshot');
-        });
-
-        Schema::table('pagos', function (Blueprint $table) {
-            $table->dropColumn('origen');
         });
     }
 };

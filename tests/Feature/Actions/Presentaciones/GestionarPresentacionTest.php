@@ -1,24 +1,27 @@
 <?php
 
 use App\Actions\Presentaciones\GestionarPresentacion;
+use App\Models\Cobro;
 use App\Models\Factura;
 use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
 
 /*
 |--------------------------------------------------------------------------
-| Gestionar presentacion / circuito de fechas + cobro (D-025, paso 2c)
+| Gestionar presentacion / circuito de fechas + cobro (D-025 2c, Etapa 3 de D-029)
 |--------------------------------------------------------------------------
 |
 | La Action avanza el estado_gestion del lote y carga sus fechas. Solo un paso
-| toca la plata —registrarCobro crea el Pago origen=financiador que baja
-| pendienteInstitucion—; el resto es seguimiento. Se prueban las transiciones,
-| las guardas de orden, el cobro (total y parcial) y el guardrail de plata: el
+| toca la plata —registrarCobro da vuelta los COBROS institucionales del lote a
+| 'cobrado', bajando pendienteInstitucion—; el resto es seguimiento. Se prueban las
+| transiciones, las guardas de orden, el cobro (entero) y el guardrail de plata: el
 | cobro no rompe la invariante saldo == deudaPaciente + pendienteInstitucion.
+|
+| CABLE COLGADO: el cobro parcial de la OS no se modela (el bloque es atomico); su
+| test queda skippeado hasta el cierre del circuito de OS (Etapa 5, D-029).
 |
 */
 
@@ -44,12 +47,24 @@ beforeEach(function () {
  */
 function sesionCobrable(Presentacion $presentacion, int $valor): Sesion
 {
-    return Sesion::factory()->conEstado('realizada', $valor)->create([
+    $sesion = Sesion::factory()->conEstado('realizada', $valor)->create([
         'paciente_id' => $presentacion->paciente_id,
         'profesional_id' => $presentacion->profesional_id,
         'presentacion_id' => $presentacion->id,
         'copago_snapshot' => 0,
     ]);
+
+    // La parte institucional como bloque pendiente (obra social: todo el valor). Es lo que
+    // registrarCobro da vuelta a 'cobrado' y lo que pendienteInstitucion cuenta.
+    Cobro::factory()->create([
+        'profesional_id' => $presentacion->profesional_id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => $presentacion->financiador_id,
+        'monto' => $valor,
+        'estado' => 'pendiente',
+    ]);
+
+    return $sesion;
 }
 
 it('facturar crea la factura, linkea las sesiones y avanza a facturado', function () {
@@ -93,40 +108,31 @@ it('presentar sin facturar se bloquea', function () {
         ->toThrow(RuntimeException::class);
 });
 
-it('registrar cobro crea el pago institucional y baja el pendiente', function () {
+it('registrar cobro salda los bloques institucionales y baja el pendiente', function () {
     sesionCobrable($this->presentacion, 10000); // institucion 10000
     $this->gestionar->facturar($this->presentacion, now(), 'A-1');
     expect($this->cc->pendienteInstitucion($this->paciente))->toBe(10000);
 
-    $pago = $this->gestionar->registrarCobro($this->presentacion, 10000, now());
+    $resultado = $this->gestionar->registrarCobro($this->presentacion, now());
 
-    expect($pago)->toBeInstanceOf(Pago::class)
-        ->and($pago->origen)->toBe('financiador')
-        ->and($pago->presentacion_id)->toBe($this->presentacion->id)
-        ->and($pago->sesion_id)->toBeNull()
+    expect($resultado)->toBeInstanceOf(Presentacion::class)
         ->and($this->presentacion->fresh()->estado_gestion)->toBe('cobrado')
         ->and($this->presentacion->fresh()->fecha_cobro_real)->not->toBeNull()
-        ->and($this->cc->pendienteInstitucion($this->paciente))->toBe(0);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): registrarCobro escribe un `pago` institucional, que ya '
-    .'no mueve el pendiente (el saldo se deriva de los cobros). El circuito de OS se rehace sobre '
-    .'cobros en la Etapa 3.');
+        // Los bloques institucionales del lote quedaron cobrados: el pendiente cae a 0.
+        ->and($this->cc->pendienteInstitucion($this->paciente))->toBe(0)
+        ->and(Cobro::where('estado', 'cobrado')->whereNotNull('financiador_id')->count())->toBe(1);
+});
 
 it('un cobro parcial deja el resto pendiente', function () {
-    sesionCobrable($this->presentacion, 10000);
-    $this->gestionar->facturar($this->presentacion, now(), 'A-1');
-
-    $this->gestionar->registrarCobro($this->presentacion, 6000, now());
-
-    // La plata que baja el pendiente es la que entro (6000), no la facturada (10000).
-    expect($this->cc->pendienteInstitucion($this->paciente))->toBe(4000);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): registrarCobro escribe un `pago` institucional, que ya '
-    .'no mueve el pendiente (el saldo se deriva de los cobros). El circuito de OS se rehace sobre '
-    .'cobros en la Etapa 3.');
+    // El bloque institucional es atomico: el lote se salda entero, no a medias.
+})->skip('CABLE COLGADO cobro parcial de OS (Etapa 3, D-029): registrarCobro salda el lote entero '
+    .'—el bloque no se cobra a medias—. Se rehace partiendo el bloque en el cierre del circuito de '
+    .'OS (Etapa 5).');
 
 it('el cobro no rompe la invariante saldo == deuda + pendiente', function () {
     sesionCobrable($this->presentacion, 10000);
     $this->gestionar->facturar($this->presentacion, now(), 'A-1');
-    $this->gestionar->registrarCobro($this->presentacion, 10000, now());
+    $this->gestionar->registrarCobro($this->presentacion, now());
 
     $saldo = $this->cc->saldo($this->paciente);
     $deuda = $this->cc->deudaPaciente($this->paciente);
@@ -136,7 +142,7 @@ it('el cobro no rompe la invariante saldo == deuda + pendiente', function () {
 });
 
 it('cobrar sin facturar se bloquea', function () {
-    expect(fn () => $this->gestionar->registrarCobro($this->presentacion, 10000, now()))
+    expect(fn () => $this->gestionar->registrarCobro($this->presentacion, now()))
         ->toThrow(RuntimeException::class);
 });
 
@@ -144,7 +150,7 @@ it('cobrar un lote rechazado se bloquea', function () {
     $this->gestionar->facturar($this->presentacion, now(), 'A-1');
     $this->gestionar->rechazar($this->presentacion);
 
-    expect(fn () => $this->gestionar->registrarCobro($this->presentacion, 10000, now()))
+    expect(fn () => $this->gestionar->registrarCobro($this->presentacion, now()))
         ->toThrow(RuntimeException::class);
 });
 
@@ -164,7 +170,7 @@ it('rechazar marca el estado y no mueve la plata', function () {
 it('rechazar un lote cobrado se bloquea', function () {
     sesionCobrable($this->presentacion, 10000);
     $this->gestionar->facturar($this->presentacion, now(), 'A-1');
-    $this->gestionar->registrarCobro($this->presentacion, 10000, now());
+    $this->gestionar->registrarCobro($this->presentacion, now());
 
     expect(fn () => $this->gestionar->rechazar($this->presentacion))
         ->toThrow(RuntimeException::class);

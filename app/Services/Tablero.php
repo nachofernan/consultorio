@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Cobro;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Sesion;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -28,11 +28,13 @@ class Tablero
     public function __construct(private CuentaCorriente $cuentaCorriente) {}
 
     /**
-     * Plata efectivamente cobrada en el mes: Σ monto de los pagos con fecha dentro
-     * del mes de $mes. Cuenta el pago tenga o no sesión imputada (un anticipo es
-     * plata que entró igual, D-014).
+     * Plata efectivamente cobrada en el mes (Etapa 3 de D-029): Σ monto de los COBROS
+     * 'cobrado' con fecha_cobro dentro del mes de $mes. Antes sumaba los pagos; ahora la
+     * plata que entró son los bloques dados vuelta a 'cobrado' —del paciente o de una
+     * institución, da igual: entró igual—. Los 'condonado' no cuentan (bajaron la deuda sin
+     * plata).
      *
-     * Cubierto por: 'cobrado del mes suma solo los pagos de ese mes'
+     * Cubierto por: 'cobrado del mes suma solo los cobros de ese mes'
      * (tests/Feature/Services/TableroTest.php).
      */
     public function cobradoEnMes(CarbonInterface $mes): int
@@ -40,8 +42,9 @@ class Tablero
         $inicio = $mes->copy()->startOfMonth();
         $fin = $mes->copy()->endOfMonth();
 
-        return (int) Pago::query()
-            ->whereBetween('fecha', [$inicio->toDateString(), $fin->toDateString()])
+        return (int) Cobro::query()
+            ->where('estado', 'cobrado')
+            ->whereBetween('fecha_cobro', [$inicio->toDateString(), $fin->toDateString()])
             ->sum('monto');
     }
 

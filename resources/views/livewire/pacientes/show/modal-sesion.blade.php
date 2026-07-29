@@ -1,9 +1,9 @@
 {{-- ================= MODAL DE SESIÓN ================= --}}
-{{-- Un modal, dos modos (D-021): DETALLE (solo lectura, con los pagos de la sesión) y EDICIÓN
+{{-- Un modal, dos modos (D-021): DETALLE (solo lectura, con los cobros de la sesión) y EDICIÓN
      (inputs). "Ver más" abre en detalle; el botón "Editar" de adentro pasa a inputs sin recargar
      (pasarAEdicionSesion); el alta abre directo en edición. Recibe $paciente, $sesionDetalle (la
-     sesión que se ve, con sus pagos), los mapas $estadoSesionLabel/$estadoSesionBadge, los arrays
-     $pendientePorSesion/$pagadoPorSesion/$excedentePorSesion y los estilos $inputBase/$labelBase. --}}
+     sesión que se ve, con sus cobros), los mapas $estadoSesionLabel/$estadoSesionBadge, los arrays
+     $pendientePorSesion/$cobradoPorSesion y los estilos $inputBase/$labelBase. --}}
 @if ($mostrarSesion)
     <div class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-gray-900/40 p-4 pt-16">
         <div class="w-full {{ $sesionModalEdit ? 'max-w-md' : 'max-w-lg' }} rounded-xl border border-gray-200 bg-white shadow-lg" wire:key="modal-sesion">
@@ -13,9 +13,13 @@
                 @php
                     $s = $sesionDetalle;
                     $pendiente = $pendientePorSesion[$s->id] ?? 0;
-                    $pagado = $pagadoPorSesion[$s->id] ?? 0;
-                    $excedente = $excedentePorSesion[$s->id] ?? 0;
                     $parteInstitucion = $s->parteInstitucion();
+                    $cobroBadge = [
+                        'pendiente' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
+                        'cobrado' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+                        'condonado' => 'bg-gray-100 text-gray-500 ring-gray-500/20',
+                    ];
+                    $cobroLabel = ['pendiente' => 'Pendiente', 'cobrado' => 'Cobrado', 'condonado' => 'Condonado'];
                 @endphp
 
                 <div class="flex items-center justify-between border-b border-gray-100 px-5 py-3">
@@ -82,31 +86,30 @@
                         <dd class="whitespace-pre-line text-sm text-gray-700">{{ $s->observaciones ?: '—' }}</dd>
                     </div>
 
-                    {{-- Los pagos de esta sesión, igual que el sub-row de la tabla: fecha, medio,
-                         quién pagó y monto. Acá sólo se ven; se corrigen desde su sub-row. --}}
+                    {{-- Los cobros (bloques, D-029) de esta sesión: quién, monto, estado y —si
+                         entró— medio y fecha. Acá sólo se ven; se operan desde su sub-row en la tabla. --}}
                     <div>
-                        <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Pagos</h3>
-                        @if ($s->pagos->isEmpty())
-                            <p class="text-sm text-gray-400">Sin pagos registrados.</p>
+                        <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Cobros</h3>
+                        @if ($s->cobros->isEmpty())
+                            <p class="text-sm text-gray-400">Sin cobros registrados.</p>
                         @else
-                            @if ($excedente > 0)
-                                <p class="mb-2 text-xs font-medium text-red-600">
-                                    Cobrado ${{ number_format($excedente, 0, ',', '.') }} por encima del valor. Queda a favor del paciente.
-                                </p>
-                            @endif
                             <table class="min-w-full text-xs">
                                 <tbody class="divide-y divide-gray-100">
-                                    @foreach ($s->pagos->sortByDesc('fecha') as $p)
-                                        @php
-                                            $pagador = $p->origen === 'financiador'
-                                                ? ($paciente->pagadorFinanciador?->nombre ?? $paciente->coberturaFinanciador?->nombre ?? 'Institución')
-                                                : 'Paciente';
-                                        @endphp
-                                        <tr wire:key="detalle-pago-{{ $p->id }}">
-                                            <td class="py-1.5 pr-3 text-gray-600">{{ $p->fecha->format('d/m/Y') }}</td>
-                                            <td class="py-1.5 pr-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
-                                            <td class="py-1.5 pr-3 text-gray-600">{{ $pagador }}</td>
-                                            <td class="py-1.5 text-right font-medium text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
+                                    @foreach ($s->cobros as $c)
+                                        @php $quien = $c->financiador?->nombre ?? 'Paciente'; @endphp
+                                        <tr wire:key="detalle-cobro-{{ $c->id }}">
+                                            <td class="py-1.5 pr-3 text-gray-600">{{ $quien }}</td>
+                                            <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
+                                            <td class="py-1.5 pr-3">
+                                                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $cobroBadge[$c->estado] ?? $cobroBadge['pendiente'] }}">
+                                                    {{ $cobroLabel[$c->estado] ?? $c->estado }}
+                                                </span>
+                                            </td>
+                                            <td class="py-1.5 text-right text-gray-500">
+                                                @if ($c->estado === 'cobrado')
+                                                    {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}
+                                                @endif
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>

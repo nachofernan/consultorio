@@ -327,6 +327,16 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     prepaga con copago (dos bloques con los montos del split), obra social (un bloque a la
     institución), la suma iguala la deuda, sesión sin valor no siembra nada, y los dos enganches
     (realizada siembra / programada no; `cancel → realizar` no duplica).
+- **La cobranza se opera sobre cobros; `Pago` se borra — Etapa 3 de D-029 (D-031):** cobrar dejó de
+  ser "crear un pago de monto libre" y pasó a mover el estado de un bloque (`cobro`) vía la Action nueva
+  `RegistrarCobro`: `pendiente → cobrado` (medio + fecha), `condonado` (baja sin plata) o `revertir`
+  (vuelve a pendiente). El bloque es **atómico** (se cobra entero) y todo cambio de estado se **audita**.
+  La ficha del paciente opera los bloques por sub-row de la sesión; se sacó todo el aparato de pagos.
+  El circuito de obra social (`GestionarPresentacion::registrarCobro`) ahora **da vuelta los cobros
+  institucionales del lote** en vez de crear un pago; `Presentacion::montoCobrado` y `Tablero::cobradoEnMes`
+  leen cobros `cobrado`. **`Pago` se elimina de raíz** (modelo, tabla, factory, Action, relaciones,
+  migraciones). Cable colgado deliberado: el **cobro parcial de OS** se difiere a Etapa 5 (el lote se
+  salda entero). Suite: 183 passed, 10 skipped; `migrate:fresh --seed` limpio.
 - **El saldo se deriva de los cobros — Etapa 2 de D-029 (D-030):** `CuentaCorriente` dejó de sumar
   sesiones+pagos y ahora deriva el saldo de los `cobros` con estado `pendiente`:
   `saldo = Σ pendiente`, `deudaPaciente = pendiente con financiador null`, `pendienteInstitucion =

@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\Cobro;
 use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Models\Profesional;
 use App\Models\Sesion;
@@ -71,32 +71,23 @@ it('una presentacion saldada no aparece', function () {
     $fin = Financiador::factory()->diasFijos()->create();
     $lote = loteObraSocial($fin, ['estado_gestion' => 'cobrado'], valorInstitucion: 10000);
 
-    Pago::factory()->deInstitucion()->create([
+    // El bloque institucional del lote, cobrado entero: pendiente 0, sale del reporte.
+    Cobro::factory()->create([
         'profesional_id' => $lote->profesional_id,
-        'paciente_id' => $lote->paciente_id,
-        'presentacion_id' => $lote->id,
+        'sesion_id' => $lote->sesiones()->first()->id,
+        'financiador_id' => $lote->financiador_id,
         'monto' => 10000,
+        'estado' => 'cobrado',
     ]);
 
     expect($this->reporte->pendientes($this->hoy))->toBeEmpty();
 });
 
 it('un cobro parcial deja el resto en el reporte', function () {
-    $fin = Financiador::factory()->diasFijos()->create();
-    $lote = loteObraSocial($fin, ['estado_gestion' => 'cobrado', 'fecha_presentacion' => '2026-07-20'], valorInstitucion: 10000);
-
-    Pago::factory()->deInstitucion()->create([
-        'profesional_id' => $lote->profesional_id,
-        'paciente_id' => $lote->paciente_id,
-        'presentacion_id' => $lote->id,
-        'monto' => 4000,
-    ]);
-
-    $filas = $this->reporte->pendientes($this->hoy);
-
-    expect($filas)->toHaveCount(1)
-        ->and($filas->first()['pendiente'])->toBe(6000);
-});
+    // El bloque institucional es atomico: el lote se salda entero, no a medias.
+})->skip('CABLE COLGADO cobro parcial de OS (Etapa 3, D-029): no hay lote "cobrado a medias" '
+    .'—el bloque se salda entero—. Se rehace partiendo el bloque cuando se cierre el circuito de '
+    .'OS (Etapa 5).');
 
 it('marca por presentar dentro de fecha sin dispararla como alerta', function () {
     // Periodo julio, limite 10 de agosto: hoy (26/7) todavia esta en fecha.
@@ -177,17 +168,17 @@ it('agrupa lo pendiente por institucion con su subtotal', function () {
         ->and($primera['filas'])->toHaveCount(2);
 });
 
-it('el reporte no crea ni cambia presentaciones ni pagos', function () {
+it('el reporte no crea ni cambia presentaciones ni cobros', function () {
     $fin = Financiador::factory()->diasFijos()->create();
     loteObraSocial($fin, ['estado_gestion' => 'facturado']);
 
     $presentaciones = Presentacion::count();
-    $pagos = Pago::count();
+    $cobros = Cobro::count();
 
     $this->reporte->panorama($this->hoy);
 
     expect(Presentacion::count())->toBe($presentaciones)
-        ->and(Pago::count())->toBe($pagos);
+        ->and(Cobro::count())->toBe($cobros);
 });
 
 it('no cuenta presentaciones de otro profesional', function () {

@@ -1,8 +1,9 @@
 {{-- ================= SESIONES ================= --}}
-{{-- La tabla central de la ficha: cada sesión con su estado, valor y pendiente, la
-     edición inline de celda (lápiz), el cobro y "Ver más" en Acciones, y el sub-row
-     desplegable de pagos (D-021/D-022). Recibe $sesiones, $paciente, los mapas de estado
-     de sesión y los arrays $pendientePorSesion / $pagadoPorSesion / $excedentePorSesion. --}}
+{{-- La tabla central de la ficha: cada sesión con su estado, valor, pendiente y cobrado, la
+     edición inline de celda (lápiz), el cobro rápido y "Ver más" en Acciones, y el sub-row
+     desplegable con los COBROS (bloques de imputación, D-029) — donde se cobra, condona o
+     revierte cada bloque. Recibe $sesiones, $paciente, los mapas de estado de sesión y los
+     arrays $pendientePorSesion / $cobradoPorSesion. --}}
 <div class="mb-8">
     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
         <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Sesiones</h2>
@@ -15,13 +16,22 @@
         </button>
     </div>
 
+    @php
+        $cobroBadge = [
+            'pendiente' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
+            'cobrado' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+            'condonado' => 'bg-gray-100 text-gray-500 ring-gray-500/20',
+        ];
+        $cobroLabel = ['pendiente' => 'Pendiente', 'cobrado' => 'Cobrado', 'condonado' => 'Condonado'];
+    @endphp
+
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
             <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     {{-- Encabezados ordenables. El orden vive en la URL, así que el link
                          queda compartible y sobrevive al refresh. --}}
-                    @foreach (['fecha' => 'Fecha', 'estado' => 'Estado', 'valor' => 'Valor', 'pendiente' => 'Pendiente'] as $campo => $titulo)
+                    @foreach (['fecha' => 'Fecha', 'estado' => 'Estado', 'valor' => 'Valor', 'pendiente' => 'Pendiente', 'cobrado' => 'Cobrado'] as $campo => $titulo)
                         <th class="px-4 py-3">
                             <button type="button" wire:click="ordenarPor('{{ $campo }}')" class="inline-flex items-center gap-1 uppercase transition hover:text-gray-900">
                                 {{ $titulo }}
@@ -31,14 +41,6 @@
                             </button>
                         </th>
                     @endforeach
-                    <th class="px-4 py-3">
-                        <button type="button" wire:click="ordenarPor('pagado')" class="inline-flex items-center gap-1 uppercase transition hover:text-gray-900">
-                            Pagado
-                            @if ($orden === 'pagado')
-                                <x-icono name="flecha-{{ $dir === 'asc' ? 'arriba' : 'abajo' }}" class="h-3 w-3" />
-                            @endif
-                        </button>
-                    </th>
                     <th class="px-4 py-3 text-right">Acciones</th>
                 </tr>
             </thead>
@@ -51,6 +53,8 @@
                         $esPlata = $s->generaSaldo();
                         $tono = $esPlata ? 'text-gray-900' : 'text-gray-400';
                         $pendiente = $pendientePorSesion[$s->id] ?? 0;
+                        $cobrado = $cobradoPorSesion[$s->id] ?? 0;
+                        $tieneCobros = $s->cobros->isNotEmpty();
                     @endphp
                     <tr wire:key="sesion-{{ $s->id }}" class="hover:bg-gray-50/60">
                         <td class="whitespace-nowrap px-4 py-3 {{ $tono }}">{{ $s->fecha_hora->format('d/m/Y H:i') }}</td>
@@ -125,38 +129,30 @@
                             @endif
                         </td>
 
-                        {{-- Pagado: si hay pagos, un chevron los despliega en el sub-row.
-                             El excedente (cobrado de más) sale en rojo al lado: avisa, no
-                             bloquea — un pago de más es deliberado y queda a favor. --}}
+                        {{-- Cobrado: si la sesión tiene bloques, un chevron los despliega en el
+                             sub-row para operarlos. Muestra lo ya cobrado (Σ bloques cobrado). --}}
                         <td class="px-4 py-3 {{ $tono }}">
-                            @php $pagado = $pagadoPorSesion[$s->id] ?? 0; $excedente = $excedentePorSesion[$s->id] ?? 0; @endphp
-                            @if ($esPlata && $pagado > 0)
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" wire:click="togglePagos({{ $s->id }})"
-                                        class="inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium transition hover:bg-gray-100">
-                                        <x-icono name="{{ $sesionPagosAbierta === $s->id ? 'flecha-abajo' : 'chevron-derecha' }}" class="h-3.5 w-3.5 text-gray-400" />
-                                        ${{ number_format($pagado, 0, ',', '.') }}
-                                    </button>
-                                    @if ($excedente > 0)
-                                        <span class="rounded-full bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-600 ring-1 ring-inset ring-red-600/20"
-                                            title="Se cobró ${{ number_format($excedente, 0, ',', '.') }} de más">
-                                            +${{ number_format($excedente, 0, ',', '.') }}
-                                        </span>
-                                    @endif
-                                </div>
+                            @if ($esPlata && $tieneCobros)
+                                <button type="button" wire:click="toggleCobros({{ $s->id }})"
+                                    class="inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium transition hover:bg-gray-100">
+                                    <x-icono name="{{ $sesionCobrosAbierta === $s->id ? 'flecha-abajo' : 'chevron-derecha' }}" class="h-3.5 w-3.5 text-gray-400" />
+                                    ${{ number_format($cobrado, 0, ',', '.') }}
+                                </button>
                             @else
                                 {{ $esPlata ? '$0' : '—' }}
                             @endif
                         </td>
 
-                        {{-- Acciones al final de la fila: el cobro (un "$" verde, solo si hay
-                             pendiente) y "Ver más", que abre el modal con todos los detalles. --}}
+                        {{-- Acciones al final de la fila: el cobro rápido (un "$" verde, solo si
+                             hay pendiente) y "Ver más", que abre el modal con todos los detalles.
+                             El "$" cobra el bloque directo si hay uno solo; si hay varios, abre
+                             el sub-row para elegir cuál. --}}
                         <td class="px-4 py-3">
                             <div class="flex items-center justify-end gap-3">
                                 @if ($pendiente > 0)
                                     <button
                                         type="button"
-                                        wire:click="abrirCobro({{ $s->id }})"
+                                        wire:click="cobrarSesion({{ $s->id }})"
                                         title="Cobrar ${{ number_format($pendiente, 0, ',', '.') }} de esta sesión"
                                         class="rounded-lg px-1.5 py-1 text-base font-bold leading-none text-emerald-600 transition hover:bg-emerald-50"
                                     >
@@ -175,40 +171,49 @@
                         </td>
                     </tr>
 
-                    {{-- Sub-row de pagos (D-021/D-022): el chevron de "Pagado" lo abre. Aquí
-                         viven los pagos de esta sesión — fecha, medio, quién pagó y monto —
-                         con el lápiz que abre el modal para corregirlos y el tacho que los borra. --}}
-                    @if ($sesionPagosAbierta === $s->id)
-                        <tr wire:key="pagos-{{ $s->id }}" class="bg-gray-50/60">
+                    {{-- Sub-row de cobros (D-029): el chevron de "Cobrado" lo abre. Aquí viven
+                         los bloques de esta sesión — quién, monto, estado, medio/fecha si entró —
+                         con los botones para cobrar / condonar un bloque pendiente y revertir uno
+                         ya asentado. --}}
+                    @if ($sesionCobrosAbierta === $s->id)
+                        <tr wire:key="cobros-{{ $s->id }}" class="bg-gray-50/60">
                             <td colspan="6" class="px-6 py-3">
-                                @if (($excedentePorSesion[$s->id] ?? 0) > 0)
-                                    <p class="mb-2 text-xs font-medium text-red-600">
-                                        Cobrado ${{ number_format($excedentePorSesion[$s->id], 0, ',', '.') }} por encima del valor de la sesión (${{ number_format((int) $s->valor_snapshot, 0, ',', '.') }}). Queda a favor del paciente.
-                                    </p>
-                                @endif
                                 <table class="min-w-full text-xs">
                                     <tbody class="divide-y divide-gray-200">
-                                        @foreach ($s->pagos->sortByDesc('fecha') as $p)
-                                            @php
-                                                $pagador = $p->origen === 'financiador'
-                                                    ? ($paciente->pagadorFinanciador?->nombre ?? $paciente->coberturaFinanciador?->nombre ?? 'Institución')
-                                                    : 'Paciente';
-                                            @endphp
-                                            <tr wire:key="subpago-{{ $p->id }}">
-                                                <td class="py-1.5 pr-3 text-gray-600">{{ $p->fecha->format('d/m/Y') }}</td>
-                                                <td class="py-1.5 pr-3 text-gray-600">{{ ucfirst($p->medio_pago) }}</td>
-                                                <td class="py-1.5 pr-3 text-gray-600">{{ $pagador }}</td>
-                                                <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $p->monto, 0, ',', '.') }}</td>
+                                        @foreach ($s->cobros as $c)
+                                            @php $quien = $c->financiador?->nombre ?? 'Paciente'; @endphp
+                                            <tr wire:key="cobro-{{ $c->id }}">
+                                                <td class="py-1.5 pr-3 text-gray-600">{{ $quien }}</td>
+                                                <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
+                                                <td class="py-1.5 pr-3">
+                                                    <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $cobroBadge[$c->estado] ?? $cobroBadge['pendiente'] }}">
+                                                        {{ $cobroLabel[$c->estado] ?? $c->estado }}
+                                                    </span>
+                                                </td>
+                                                <td class="py-1.5 pr-3 text-gray-500">
+                                                    @if ($c->estado === 'cobrado')
+                                                        {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}
+                                                    @endif
+                                                </td>
                                                 <td class="py-1.5 text-right">
-                                                    <div class="flex items-center justify-end gap-1">
-                                                        <button type="button" wire:click="editarPago({{ $p->id }})" title="Corregir pago" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
-                                                            <x-icono name="lapiz" class="h-3.5 w-3.5" />
-                                                        </button>
-                                                        <button type="button" wire:click="borrarPago({{ $p->id }})"
-                                                            wire:confirm="¿Eliminar este pago de ${{ number_format((int) $p->monto, 0, ',', '.') }}?"
-                                                            title="Eliminar pago" class="rounded p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600">
-                                                            <x-icono name="tacho" class="h-3.5 w-3.5" />
-                                                        </button>
+                                                    <div class="flex items-center justify-end gap-2">
+                                                        @if ($c->estado === 'pendiente')
+                                                            <button type="button" wire:click="abrirCobro({{ $c->id }})"
+                                                                class="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50">
+                                                                Cobrar
+                                                            </button>
+                                                            <button type="button" wire:click="condonarCobro({{ $c->id }})"
+                                                                wire:confirm="¿Condonar este bloque de ${{ number_format((int) $c->monto, 0, ',', '.') }}? Baja de la deuda sin que entre plata."
+                                                                class="rounded-md px-2 py-1 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-800">
+                                                                Condonar
+                                                            </button>
+                                                        @else
+                                                            <button type="button" wire:click="revertirCobro({{ $c->id }})"
+                                                                wire:confirm="¿Revertir este bloque a pendiente? Vuelve a sumar al saldo."
+                                                                class="rounded-md px-2 py-1 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-800">
+                                                                Revertir
+                                                            </button>
+                                                        @endif
                                                     </div>
                                                 </td>
                                             </tr>

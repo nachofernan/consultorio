@@ -73,27 +73,40 @@ function pacienteConMovimiento(int $valorSesion, ?int $pagado = null): Paciente
     return $paciente;
 }
 
-it('cobrado del mes suma solo los pagos de ese mes', function () {
-    $paciente = Paciente::factory()->create();
-
-    Pago::factory()->create([
-        'paciente_id' => $paciente->id,
-        'profesional_id' => $paciente->profesional_id,
-        'monto' => 8000,
-        'fecha' => '2026-07-05',
+it('cobrado del mes suma solo los cobros de ese mes', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 200000)->create([
+        'fecha_hora' => Carbon::create(2026, 7, 3, 9),
     ]);
-    Pago::factory()->create([
-        'paciente_id' => $paciente->id,
-        'profesional_id' => $paciente->profesional_id,
+
+    Cobro::factory()->create([
+        'profesional_id' => $sesion->profesional_id,
+        'sesion_id' => $sesion->id,
+        'monto' => 8000,
+        'estado' => 'cobrado',
+        'fecha_cobro' => '2026-07-05',
+    ]);
+    Cobro::factory()->create([
+        'profesional_id' => $sesion->profesional_id,
+        'sesion_id' => $sesion->id,
         'monto' => 2000,
-        'fecha' => '2026-07-28',
+        'estado' => 'cobrado',
+        'fecha_cobro' => '2026-07-28',
     ]);
     // Fuera del mes: no cuenta.
-    Pago::factory()->create([
-        'paciente_id' => $paciente->id,
-        'profesional_id' => $paciente->profesional_id,
+    Cobro::factory()->create([
+        'profesional_id' => $sesion->profesional_id,
+        'sesion_id' => $sesion->id,
         'monto' => 99000,
-        'fecha' => '2026-06-30',
+        'estado' => 'cobrado',
+        'fecha_cobro' => '2026-06-30',
+    ]);
+    // Pendiente dentro del mes: todavia no entro, no cuenta.
+    Cobro::factory()->create([
+        'profesional_id' => $sesion->profesional_id,
+        'sesion_id' => $sesion->id,
+        'monto' => 50000,
+        'estado' => 'pendiente',
+        'fecha_cobro' => null,
     ]);
 
     expect($this->tablero->cobradoEnMes($this->mes))->toBe(10000);

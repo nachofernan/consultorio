@@ -5,6 +5,46 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-29 — Sesión 18: La cobranza se opera sobre cobros; `Pago` se borra (Etapa 3 de D-029)
+
+**Qué se hizo:**
+
+- **Action nueva `RegistrarCobro`:** la vía única para mover el estado de un cobro —`cobrar` (pendiente
+  → cobrado, con medio + fecha), `condonar` (baja sin plata), `revertir` (vuelve a pendiente)—. Todo
+  cambio de estado se audita en `registros_auditoria` (D-031, Decisión 2). El bloque es atómico: se
+  cobra entero (D-031, Decisión 1).
+- **Ficha del paciente (`Show` + vistas) migrada a cobros:** se sacó todo el aparato de pagos
+  (modal-pago, anticipos, sub-row de pagos, `origen`). La fila de sesión muestra sus bloques con estado
+  y botones cobrar/condonar por bloque pendiente y revertir por bloque asentado; el modal de cobro
+  quedó liviano (medio + fecha, el bloque ya sabe cuánto y de quién). `modal-sesion` muestra los cobros
+  en vez de los pagos.
+- **Circuito de obra social migrado (parte de Etapa 5 traída):** `GestionarPresentacion::registrarCobro`
+  ya no crea un `Pago`; da vuelta a `cobrado` los cobros institucionales del lote vía `RegistrarCobro`.
+  `Presentacion::montoCobrado()` y `Tablero::cobradoEnMes` leen cobros `cobrado`. El modal de cobro del
+  reporte perdió el input de monto (se salda entero).
+- **`Pago` borrado de raíz:** modelo, tabla (migraciones `create_pagos` y `add_presentacion_id_to_pagos`
+  eliminadas; la columna `origen` salió del migration de split), factory, `ActualizarPagoAction`,
+  relaciones `pagos()` en Paciente/Sesion/Presentacion. La guarda de borrado de sesión ahora bloquea si
+  hay un cobro `cobrado` (antes: si había pagos).
+- **Tests:** `RegistrarCobroTest` nuevo (núcleo). Se migraron a cobros los tests de plata de Tablero,
+  Presentacion, GestionarPresentacion, ReporteObraSocial y el reporte Livewire. `FichaSesionesTest`
+  reescrito sobre el flujo de cobros. Los de parcial de OS quedaron skippeados (cable colgado).
+
+**Estado:** **Etapa 3 cerrada.** Suite: **183 passed, 10 skipped, 0 failed.** `migrate:fresh --seed`
+limpio (25 cobros sembrados). `pagos` no existe más. Ver D-031.
+
+**Flecos (cables colgados, anotados en D-031):**
+
+1. **Ciclo sesión↔cobro** — cancelar/corregir una sesión realizada no mueve el saldo (sigue abierto de
+   la Sesión 17).
+2. **Adelanto / saldo a favor** — cobro sin sesión sin modelar; el saldo nunca es negativo.
+3. **Cobro parcial de obra social** — el lote se salda entero; partir un bloque se hace en Etapa 5.
+
+**Qué sigue:** Etapa 4 — la factura como etiqueta del cobro (D-029), y después Etapa 5 (presentación
+como etiqueta, donde se cierra el circuito de OS y se resuelve el cobro parcial).
+
+---
+
 ## 2026-07-29 — Sesión 17: El saldo se deriva de los cobros (Etapa 2 de D-029)
 
 **Qué se hizo:**

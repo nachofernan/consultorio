@@ -1018,6 +1018,47 @@ estado.
 
 ---
 
+## D-031 · 2026-07-29 · Etapa 3 de D-029: la cobranza se opera sobre cobros; `Pago` se borra de raíz
+
+- **Contexto:** Etapa 2 dejó el saldo derivándose de los `cobros`, pero la cobranza (la UI que hace
+  entrar la plata) seguía escribiendo a `pagos`, huérfana. Etapa 3 mueve la operación a los cobros y
+  jubila `Pago` del todo.
+- **Decisión 1 — cobrar es dar vuelta un bloque, atómico.** Una sesión realizada ya viene partida en
+  `cobros` (bloques con su monto y su `financiador_id`). Cobrar dejó de ser "crear un pago de monto
+  libre" y pasó a ser mover el estado de un bloque: `pendiente → cobrado` (con medio + `fecha_cobro`),
+  `pendiente → condonado` (baja sin plata), o revertir `cobrado`/`condonado → pendiente`. El bloque es
+  **atómico**: se cobra entero. No hay "cobrar de menos" — si hiciera falta partir un bloque, es otra
+  operación, no cobrar (decisión del usuario: "el cobro **es** la porción del saldo"). La vía única es
+  `App\Actions\Cobros\RegistrarCobro`.
+- **Decisión 2 — todo cambio de estado de un cobro se audita.** A diferencia del pago y de la sesión,
+  cobrar/condonar/revertir dejan rastro del campo `estado` en `registros_auditoria`. El estado del
+  cobro es el libro de caja; cada movimiento del libro queda asentado (elección del usuario).
+- **Decisión 3 — `Pago` se borra de raíz (modelo, tabla, factory, `ActualizarPagoAction`, relaciones,
+  migraciones).** No queda dormido: se elimina. Como `Pago` era **también** el artefacto de plata del
+  circuito de obra social (`GestionarPresentacion::registrarCobro` creaba un `Pago origen=financiador`),
+  borrarlo obligó a traer esa parte de Etapa 5: **cobrar un lote ahora da vuelta a `cobrado` los cobros
+  institucionales** (financiador_id no-null) de sus sesiones, vía `RegistrarCobro`. `Presentacion::montoCobrado()`
+  y `Tablero::cobradoEnMes` pasaron a leer cobros `cobrado`. El usuario pidió "matar el circuito limpio
+  aunque queden cables colgados" — depuración pura, sin migraciones cuidadosas (todo es dev).
+- **Cable colgado deliberado — cobro parcial de la obra social.** Al ser el bloque atómico, el lote se
+  salda **entero**: no existe "cobrado a medias". El parcial de OS (la obra social paga menos, el resto
+  sigue pendiente) —que antes eran dos `Pago`— se difiere al cierre del circuito de OS (Etapa 5), donde
+  se decide cómo se **parte** un bloque. Por eso `registrarCobro` ya no recibe un `$monto`, y el input
+  de monto salió del modal del reporte. Tests de parcial de OS skippeados con nota
+  (`GestionarPresentacionTest`, `PresentacionTest`, `ReporteObraSocialTest`).
+- **Flecos abiertos (heredados y nuevos):**
+  1. **Ciclo sesión↔cobro** (de D-030, sigue abierto): cancelar/corregir una sesión realizada no
+     regenera ni condona sus cobros, así que no mueve el saldo. Tests en `ActualizarSesionActionTest`
+     skippeados. La guarda de borrado de sesión ya migró: bloquea si hay un cobro `cobrado`.
+  2. **Adelanto / saldo a favor** (de D-030): un cobro con `sesion_id` null no se modela; el saldo
+     nunca es negativo. Tests de a-favor en `TableroTest` skippeados.
+  3. **Cobro parcial de OS** (nuevo): el lote se salda entero; partir un bloque se hace en Etapa 5.
+- **Estado:** **Etapa 3 cerrada (2026-07-29).** Suite: 183 passed, 10 skipped, 0 failed. `pagos` no se
+  crea ni existe. Núcleo nuevo (`RegistrarCobroTest`) verde; el circuito de OS y el tablero verdes sobre
+  cobros. `migrate:fresh --seed` corre limpio (25 cobros sembrados: pendiente/cobrado/condonado).
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

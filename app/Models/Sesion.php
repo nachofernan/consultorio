@@ -306,17 +306,6 @@ class Sesion extends Model
     }
 
     /**
-     * Los pagos imputados a esta sesion. Puede haber varios: un pago parcial y su
-     * complemento son dos registros con la misma sesion_id (D-014).
-     *
-     * @return HasMany<Pago, $this>
-     */
-    public function pagos(): HasMany
-    {
-        return $this->hasMany(Pago::class);
-    }
-
-    /**
      * Los cobros (bloques de imputacion) en que se divide la deuda de esta sesion (D-029).
      * Una sesion realizada arma sus cobros por defecto al realizarse
      * ({@see \App\Actions\Cobros\GenerarCobrosDeSesion}): uno al paciente, y —si hay parte

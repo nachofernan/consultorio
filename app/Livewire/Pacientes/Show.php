@@ -2,13 +2,12 @@
 
 namespace App\Livewire\Pacientes;
 
+use App\Actions\Cobros\RegistrarCobro;
 use App\Actions\Facturas\EmitirFactura;
-use App\Actions\Pagos\ActualizarPagoAction;
 use App\Actions\Presentaciones\ArmarPresentacion;
 use App\Actions\Sesiones\ActualizarSesionAction;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
 use Carbon\Carbon;
@@ -19,16 +18,22 @@ use Livewire\Component;
 use RuntimeException;
 
 /**
- * Ficha de un paciente: estado de cuenta, sesiones y pagos. Este componente no calcula
- * cuanto debe el paciente -eso es CuentaCorriente::saldo()- ni decide como se aplica un
- * cambio de sesion -eso es ActualizarSesionAction-: orquesta, colecta lo que el usuario
- * tipea y muestra. Los "resumenes" (ultima sesion, frecuencia observada, variacion de
- * valor) son lecturas de presentacion sobre datos ya guardados.
+ * Ficha de un paciente: estado de cuenta, sesiones y cobros. Este componente no calcula
+ * cuanto debe el paciente -eso es CuentaCorriente::saldo()- ni decide como se mueve un
+ * cobro -eso es RegistrarCobro-: orquesta, colecta lo que el usuario tipea y muestra. Los
+ * "resumenes" (ultima sesion, frecuencia observada, variacion de valor) son lecturas de
+ * presentacion sobre datos ya guardados.
+ *
+ * ETAPA 3 (D-029): la cobranza dejo de ser un Pago de monto libre. Una sesion realizada ya
+ * viene partida en COBROS (bloques de imputacion, {@see \App\Models\Cobro}), cada uno con su
+ * monto, su financiador (null = el paciente) y su estado. Cobrar es dar vuelta un bloque
+ * 'pendiente' → 'cobrado' ({@see RegistrarCobro}); condonarlo o revertirlo son los otros dos
+ * movimientos. El bloque es atomico: se cobra entero.
  *
  * La interaccion tiene dos niveles a proposito (D-021): la edicion **inline** de una celda
  * (lapiz -> input/select -> guardar/cancelar) para el cambio de todos los dias, y el
- * **modal** de sesion para editarla entera o borrarla. Los pagos se cargan desde la fila de
- * la sesion que se esta cobrando, no desde un formulario aparte que obligue a re-elegirla.
+ * **modal** de sesion para editarla entera o borrarla. Los cobros se operan desde el sub-row
+ * de la sesion (chevron -> bloques), no desde un formulario aparte.
  */
 #[Layout('components.layouts.panel')]
 class Show extends Component
@@ -63,32 +68,19 @@ class Show extends Component
 
     public string $valorInline = '';
 
-    // --- Modal de pago (cobro de una sesion o anticipo suelto) ---
-    public bool $mostrarPago = false;
+    // --- Modal de cobro (dar vuelta un bloque 'pendiente' -> 'cobrado', D-029) ---
+    public bool $mostrarCobro = false;
 
-    /** Sesion que se esta cobrando; null = anticipo sin imputar (D-014). */
-    public ?int $pagoSesionId = null;
+    /** Id del cobro que se esta cobrando; null = modal cerrado. */
+    public ?int $cobroId = null;
 
-    public string $monto_pago = '';
+    public string $medio_cobro = 'transferencia';
 
-    public string $fecha_pago = '';
+    public string $fecha_cobro = '';
 
-    public string $medio_pago = 'efectivo';
-
-    /** De donde vino la plata (D-023): 'paciente' o 'financiador'. Parte lo cobrado. */
-    public string $origen_pago = 'paciente';
-
-    public string $observaciones_pago = '';
-
-    // --- Asociar anticipo existente a una sesion (por fila de la tabla de pagos) ---
-    public array $sesionParaAnticipo = [];
-
-    // --- Sub-row de pagos de una sesion (chevron -> lista, D-022) ---
-    /** Id de la sesion cuyo sub-row de pagos esta desplegado; null = ninguno. */
-    public ?int $sesionPagosAbierta = null;
-
-    /** Id del pago que se esta corrigiendo en el modal de pago; null = alta de pago. */
-    public ?int $pagoEditandoId = null;
+    // --- Sub-row de cobros de una sesion (chevron -> bloques) ---
+    /** Id de la sesion cuyo sub-row de cobros esta desplegado; null = ninguno. */
+    public ?int $sesionCobrosAbierta = null;
 
     // --- Modal de armado de presentacion (lote de obra social, D-025) ---
     public bool $mostrarPresentacion = false;
@@ -120,22 +112,14 @@ class Show extends Component
     public string $dir = 'desc';
 
     /** Columnas por las que se puede ordenar. Fuente unica: la usan el header y {@see ordenar()}. */
-    public const ORDENABLES = ['fecha', 'estado', 'valor', 'pendiente', 'pagado'];
+    public const ORDENABLES = ['fecha', 'estado', 'valor', 'pendiente', 'cobrado'];
 
     public function mount(Paciente $paciente): void
     {
         $this->paciente = $paciente;
         $this->duracion_sesion = (string) $paciente->duracion_sesion_min;
-        $this->fecha_pago = now()->format('Y-m-d');
-
-        $ultimoPago = $paciente->pagos()->orderByDesc('fecha')->first();
-        if ($ultimoPago !== null) {
-            $this->medio_pago = $ultimoPago->medio_pago;
-        } elseif ($paciente->forma_pago !== null) {
-            $this->medio_pago = $paciente->forma_pago;
-        } else {
-            $this->medio_pago = 'transferencia';
-        }
+        $this->fecha_cobro = now()->format('Y-m-d');
+        $this->medio_cobro = $paciente->forma_pago ?? 'transferencia';
     }
 
     /*
@@ -145,58 +129,23 @@ class Show extends Component
     */
 
     /**
-     * Cuanto falta pagar de una sesion: su valor_snapshot menos lo ya pagado (pagos.monto
-     * asociados a esa sesion). Presentacion pura sobre datos ya guardados; no es
-     * CuentaCorriente ni decide el saldo del paciente.
-     *
-     * Una sesion que no genera saldo no debe nada aunque tenga un numero cargado (D-019: un
-     * turno futuro puede llevar el override de su previsto). El pendiente sigue la misma
-     * regla que el saldo —el estado, axioma 6—, no la presencia del valor.
+     * Cuanto falta cobrar de una sesion: Σ monto de sus cobros 'pendiente'. Presentacion pura
+     * sobre la relacion ya cargada (with('cobros')); no es CuentaCorriente ni decide el saldo
+     * del paciente. Una sesion que no genera saldo no tiene cobros, asi que da 0 sola (axioma 6).
      */
     protected function pendienteDeSesion(Sesion $sesion): int
     {
-        if (! $sesion->generaSaldo() || $sesion->valor_snapshot === null) {
-            return 0;
-        }
-
-        // Sobre la relacion, no una query: en render() ya viene eager-loaded (with('pagos')),
-        // asi que la tabla entera no dispara una consulta por fila.
-        $yaPagado = (int) $sesion->pagos->sum('monto');
-
-        return max(0, (int) $sesion->valor_snapshot - $yaPagado);
+        return (int) $sesion->cobros->where('estado', 'pendiente')->sum('monto');
     }
 
     /**
-     * Cuanto se cobro DE MAS en una sesion: lo pagado por encima de su valor. Es el reverso
-     * de {@see pendienteDeSesion()}, que corta en 0 y esconde el excedente (D-022). Sirve
-     * para el aviso rojo del sub-row: avisa, no bloquea —pagar de mas puede ser deliberado y
-     * queda a favor en el saldo del paciente, que si lo cuenta (CuentaCorriente)—.
-     *
-     * Presentacion pura sobre la relacion ya cargada (with('pagos')). Una sesion que no
-     * cobra no tiene excedente: sus pagos son anticipos, no un pago de mas.
+     * Cuanto ya se cobro de una sesion: Σ monto de sus cobros 'cobrado'. Reverso de
+     * {@see pendienteDeSesion()} sobre la misma relacion cargada. No cuenta los 'condonado'
+     * (esos salieron de la deuda sin plata que entrara).
      */
-    protected function excedenteDeSesion(Sesion $sesion): int
+    protected function cobradoDeSesion(Sesion $sesion): int
     {
-        if (! $sesion->generaSaldo() || $sesion->valor_snapshot === null) {
-            return 0;
-        }
-
-        $yaPagado = (int) $sesion->pagos->sum('monto');
-
-        return max(0, $yaPagado - (int) $sesion->valor_snapshot);
-    }
-
-    /**
-     * La sesion "no paga" mas antigua del paciente, por fecha ascendente. Null si esta al
-     * dia. Se usa como default del select "Asociar" de cada anticipo en la tabla de pagos.
-     */
-    protected function sesionPendienteMasAntigua(): ?Sesion
-    {
-        return $this->paciente->sesiones()
-            ->generanSaldo()
-            ->orderBy('fecha_hora')
-            ->get()
-            ->first(fn (Sesion $s) => $this->pendienteDeSesion($s) > 0);
+        return (int) $sesion->cobros->where('estado', 'cobrado')->sum('monto');
     }
 
     /**
@@ -279,7 +228,7 @@ class Show extends Component
     }
 
     /**
-     * Ordena la coleccion ya cargada en vez de en SQL: 'pagado' y 'pendiente' son derivados
+     * Ordena la coleccion ya cargada en vez de en SQL: 'cobrado' y 'pendiente' son derivados
      * (no hay columna que ordenar) y las sesiones de un paciente se traen enteras igual. El
      * estado ordena por su orden natural en {@see Sesion::ESTADOS} —programada, realizada,
      * cancelada, ausente— y no alfabeticamente, que no significaria nada.
@@ -287,17 +236,17 @@ class Show extends Component
      * Presentacion pura: cambiar el orden no toca ningun numero.
      *
      * @param  Collection<int, Sesion>  $sesiones
-     * @param  array<int, int>  $pagado
+     * @param  array<int, int>  $cobrado
      * @param  array<int, int>  $pendiente
      * @return Collection<int, Sesion>
      */
-    protected function ordenar(Collection $sesiones, array $pagado, array $pendiente): Collection
+    protected function ordenar(Collection $sesiones, array $cobrado, array $pendiente): Collection
     {
         $clave = match ($this->orden) {
             'estado' => fn (Sesion $s) => array_search($s->estado, Sesion::ESTADOS, true),
             // Sin arancel va al fondo en ascendente, en vez de mezclarse con los baratos.
             'valor' => fn (Sesion $s) => $s->valorPrevisto() ?? PHP_INT_MAX,
-            'pagado' => fn (Sesion $s) => $pagado[$s->id] ?? 0,
+            'cobrado' => fn (Sesion $s) => $cobrado[$s->id] ?? 0,
             'pendiente' => fn (Sesion $s) => $pendiente[$s->id] ?? 0,
             default => fn (Sesion $s) => $s->fecha_hora->getTimestamp(),
         };
@@ -330,7 +279,7 @@ class Show extends Component
 
     /**
      * Abre el modal en modo DETALLE (solo lectura): el "Ver más" de la fila. Muestra la sesion
-     * entera y sus pagos sin tocar nada; el boton "Editar" de adentro pasa a inputs sin recargar
+     * entera y sus cobros sin tocar nada; el boton "Editar" de adentro pasa a inputs sin recargar
      * ({@see pasarAEdicionSesion()}). Precarga igual los campos del form para que ese salto no
      * dispare una query nueva. Se resuelve por la relacion del paciente: un id ajeno no resuelve.
      */
@@ -448,7 +397,7 @@ class Show extends Component
 
     /**
      * Borra la sesion abierta en el modal. {@see ActualizarSesionAction::borrar()} bloquea
-     * el borrado tirando RuntimeException si tiene pagos asociados: se atrapa aca y se
+     * el borrado tirando RuntimeException si tiene cobros ya cobrados: se atrapa aca y se
      * muestra como error, sin reventar la pantalla.
      */
     public function borrarSesion(ActualizarSesionAction $accion): void
@@ -532,226 +481,120 @@ class Show extends Component
 
     /*
     |--------------------------------------------------------------------------
-    | Modal de pago
+    | Cobros: dar vuelta un bloque (D-029, Etapa 3)
     |--------------------------------------------------------------------------
     */
 
     /**
-     * Abre el cobro de una sesion puntual con el monto ya prellenado con su pendiente
-     * (D-021). Es el camino inverso al formulario viejo: la sesion viene del contexto de la
-     * fila, no se re-elige en un select. El monto es una sugerencia editable: se puede
-     * cobrar de menos.
+     * Despliega (o cierra) el sub-row con los cobros (bloques) de una sesion. Solo estado de
+     * presentacion: cada bloque trae sus propias acciones (cobrar/condonar/revertir).
      */
-    public function abrirCobro(int $sesionId): void
+    public function toggleCobros(int $sesionId): void
     {
-        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
-
-        $this->pagoEditandoId = null;
-        $this->pagoSesionId = $sesion->id;
-        $this->monto_pago = (string) $this->pendienteDeSesion($sesion);
-        $this->fecha_pago = now()->format('Y-m-d');
-        $this->origen_pago = $this->origenSugerido();
-        $this->observaciones_pago = '';
-        $this->resetValidation();
-        $this->mostrarPago = true;
+        $this->sesionCobrosAbierta = $this->sesionCobrosAbierta === $sesionId ? null : $sesionId;
     }
 
     /**
-     * Quién paga por defecto según el pagador habitual del paciente (D-023): una obra
-     * social (u "otro") cobra la institución; en prepaga arranca en 'paciente' porque lo
-     * primero que se cobra es el copago; particular siempre el paciente. Es solo el
-     * default del select —el usuario lo cambia si en esta ocasión pagó el otro lado—.
+     * Camino rapido de cobro desde la fila: si la sesion tiene UN solo bloque pendiente
+     * (el caso particular), abre el modal directo sobre el. Si tiene varios (copago:
+     * paciente + institucion), despliega el sub-row para elegir cual. Las sesiones y sus
+     * cobros se resuelven por la relacion del paciente: un id ajeno no resuelve.
      */
-    protected function origenSugerido(): string
+    public function cobrarSesion(int $sesionId): void
     {
-        $pagador = $this->paciente->pagadorFinanciador;
+        $sesion = $this->paciente->sesiones()->with('cobros')->findOrFail($sesionId);
+        $pendientes = $sesion->cobros->where('estado', 'pendiente')->values();
 
-        return $pagador !== null && in_array($pagador->tipo, ['obra_social', 'otro'], true)
-            ? 'financiador'
-            : 'paciente';
+        if ($pendientes->count() === 1) {
+            $this->abrirCobro($pendientes->first()->id);
+
+            return;
+        }
+
+        $this->sesionCobrosAbierta = $sesionId;
     }
 
     /**
-     * Abre un pago sin sesion imputada: el anticipo / saldo a favor (D-014). Sigue siendo un
-     * caso real (el paciente paga tres sesiones por adelantado) y por eso conserva su
-     * propia puerta, aparte del cobro por fila.
+     * Abre el modal de cobro cargado con un bloque puntual. El bloque ya sabe cuanto y de
+     * quien; el modal solo pregunta con que medio y en que fecha entro la plata. Se resuelve
+     * por la relacion del paciente ({@see Paciente::cobros()}): un id ajeno —de otro paciente
+     * u otro tenant via el global scope— no resuelve.
      */
-    public function abrirAnticipo(): void
+    public function abrirCobro(int $cobroId): void
     {
-        $this->pagoEditandoId = null;
-        $this->pagoSesionId = null;
-        $this->monto_pago = '';
-        $this->fecha_pago = now()->format('Y-m-d');
-        $this->origen_pago = $this->origenSugerido();
-        $this->observaciones_pago = '';
+        $cobro = $this->paciente->cobros()->findOrFail($cobroId);
+
+        $this->cobroId = $cobro->id;
+        $this->fecha_cobro = now()->format('Y-m-d');
+        $this->medio_cobro = $this->paciente->forma_pago ?? 'transferencia';
         $this->resetValidation();
-        $this->mostrarPago = true;
+        $this->mostrarCobro = true;
     }
 
-    public function cerrarPago(): void
+    public function cerrarCobro(): void
     {
-        $this->mostrarPago = false;
-        $this->pagoSesionId = null;
-        $this->pagoEditandoId = null;
+        $this->mostrarCobro = false;
+        $this->cobroId = null;
         $this->resetValidation();
     }
 
     /**
      * @return array<string, array<int, string>>
      */
-    protected function rulesPago(): array
+    protected function rulesCobro(): array
     {
         return [
-            'monto_pago' => ['required', 'integer', 'min:1'],
-            'fecha_pago' => ['required', 'date'],
-            'medio_pago' => ['required', 'in:efectivo,transferencia'],
-            'origen_pago' => ['required', 'in:paciente,financiador'],
-            'observaciones_pago' => ['nullable', 'string', 'max:2000'],
+            'medio_cobro' => ['required', 'in:efectivo,transferencia'],
+            'fecha_cobro' => ['required', 'date'],
         ];
     }
 
     /**
-     * Guarda el modal de pago: alta si no hay pago cargado, correccion si lo hay
-     * ($pagoEditandoId). El alta imputa a la sesion (pagoSesionId null = anticipo, D-014); la
-     * correccion delega en {@see ActualizarPagoAction::corregir()}, que mueve el saldo y
-     * audita el monto (D-022) — este componente no recalcula nada. En los dos caminos el pago
-     * y la sesion se resuelven por la relacion del paciente, asi que un id ajeno (otro
-     * paciente u otro tenant via el global scope) no resuelve y corta antes de tocar plata.
+     * Cobra el bloque cargado en el modal via {@see RegistrarCobro::cobrar()}: lo pasa a
+     * 'cobrado', baja el saldo del paciente por su monto (CuentaCorriente en render()) y
+     * deja el rastro auditado. Este componente no recalcula nada. El cobro se resuelve por la
+     * relacion del paciente, asi que un id ajeno corta antes de tocar plata.
      */
-    public function guardarPago(ActualizarPagoAction $accion): void
+    public function guardarCobro(RegistrarCobro $accion): void
     {
-        $datos = $this->validate($this->rulesPago(), [], [
-            'monto_pago' => 'monto',
-            'fecha_pago' => 'fecha',
-            'medio_pago' => 'medio de pago',
-            'origen_pago' => 'origen',
-            'observaciones_pago' => 'observaciones',
+        $datos = $this->validate($this->rulesCobro(), [], [
+            'medio_cobro' => 'medio de pago',
+            'fecha_cobro' => 'fecha',
         ]);
 
-        $observaciones = $datos['observaciones_pago'] !== '' ? $datos['observaciones_pago'] : null;
+        $cobro = $this->paciente->cobros()->findOrFail($this->cobroId);
 
-        // Correccion de un pago existente: incluye el origen, que se puede repartir de nuevo
-        // entre el paciente y su institucion. Mueve el corte deuda/pendiente, no el saldo total,
-        // y por eso corregir() no lo audita (solo el monto deja rastro).
-        if ($this->pagoEditandoId !== null) {
-            $pago = $this->paciente->pagos()->findOrFail($this->pagoEditandoId);
+        $accion->cobrar($cobro, $datos['medio_cobro'], $datos['fecha_cobro']);
 
-            $accion->corregir(
-                $pago,
-                (int) $datos['monto_pago'],
-                $datos['fecha_pago'],
-                $datos['medio_pago'],
-                $datos['origen_pago'],
-                $observaciones,
-            );
-
-            $this->cerrarPago();
-            session()->flash('ok', 'Pago corregido.');
-
-            return;
-        }
-
-        $sesionId = $this->pagoSesionId !== null
-            ? $this->paciente->sesiones()->findOrFail($this->pagoSesionId)->id
-            : null;
-
-        $this->paciente->pagos()->create([
-            'sesion_id' => $sesionId,
-            'origen' => $datos['origen_pago'],
-            'monto' => $datos['monto_pago'],
-            'fecha' => $datos['fecha_pago'],
-            'medio_pago' => $datos['medio_pago'],
-            'observaciones' => $observaciones,
-        ]);
-
-        $this->cerrarPago();
-        session()->flash('ok', 'Pago registrado.');
+        $this->cerrarCobro();
+        session()->flash('ok', 'Cobro registrado.');
     }
 
     /**
-     * Asocia un anticipo (pago sin sesion_id) a una sesion existente del paciente. Es un
-     * cambio puramente de agrupacion visual: la formula de saldo suma pagos.monto tenga o no
-     * sesion_id, asi que esto no altera ningun total (ver D-014 y CuentaCorriente::saldo()).
+     * Condona un bloque via {@see RegistrarCobro::condonar()}: el profesional decide no
+     * cobrarlo. Baja de la deuda sin plata que entre. Se resuelve por la relacion del paciente.
      */
-    public function asociarAnticipo(int $pagoId): void
+    public function condonarCobro(int $cobroId, RegistrarCobro $accion): void
     {
-        $sesionId = $this->sesionParaAnticipo[$pagoId] ?? null;
+        $cobro = $this->paciente->cobros()->findOrFail($cobroId);
 
-        if ($sesionId === null || $sesionId === '') {
-            $this->addError('sesionParaAnticipo.'.$pagoId, 'Elegí una sesión.');
+        $accion->condonar($cobro);
 
-            return;
-        }
-
-        $pago = Pago::query()->whereNull('sesion_id')->findOrFail($pagoId);
-
-        if ($pago->paciente_id !== $this->paciente->id) {
-            abort(404);
-        }
-
-        $sesion = $this->paciente->sesiones()->findOrFail($sesionId);
-
-        $pago->update(['sesion_id' => $sesion->id]);
-
-        unset($this->sesionParaAnticipo[$pagoId]);
-
-        session()->flash('ok', 'Pago asociado a la sesión.');
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Sub-row de pagos de una sesion (D-022): corregir el error humano
-    |--------------------------------------------------------------------------
-    */
-
-    /**
-     * Despliega (o cierra) el sub-row con los pagos de una sesion. Es solo estado de
-     * presentacion: la correccion de un pago vive en su propio modal, no en la fila.
-     */
-    public function togglePagos(int $sesionId): void
-    {
-        $this->sesionPagosAbierta = $this->sesionPagosAbierta === $sesionId ? null : $sesionId;
+        session()->flash('ok', 'Cobro condonado.');
     }
 
     /**
-     * Abre el modal de pago cargado con un pago existente para corregirlo (D-022). Se resuelve
-     * por la relacion del paciente ({@see Paciente::pagos()}), asi que un id ajeno —de otro
-     * paciente u otro tenant via el global scope— no resuelve y corta antes de tocar nada.
-     * Precarga tambien el origen: en la correccion se puede repartir de nuevo entre el
-     * paciente y su institucion (una OS que habilito la sesion despues, p. ej.).
+     * Revierte un bloque ya asentado (cobrado/condonado) a 'pendiente' via
+     * {@see RegistrarCobro::revertir()}: la correccion del error humano. El saldo vuelve a
+     * subir por lo que ese bloque tapaba. Se resuelve por la relacion del paciente.
      */
-    public function editarPago(int $pagoId): void
+    public function revertirCobro(int $cobroId, RegistrarCobro $accion): void
     {
-        $pago = $this->paciente->pagos()->findOrFail($pagoId);
+        $cobro = $this->paciente->cobros()->findOrFail($cobroId);
 
-        $this->pagoEditandoId = $pago->id;
-        $this->pagoSesionId = $pago->sesion_id;
-        $this->monto_pago = (string) $pago->monto;
-        $this->fecha_pago = $pago->fecha->format('Y-m-d');
-        $this->medio_pago = $pago->medio_pago;
-        $this->origen_pago = $pago->origen;
-        $this->observaciones_pago = $pago->observaciones ?? '';
-        $this->resetValidation();
-        $this->mostrarPago = true;
-    }
+        $accion->revertir($cobro);
 
-    /**
-     * Borra un pago (el caso "lo cargue dos veces") via {@see ActualizarPagoAction::borrar()}.
-     * Se resuelve por la relacion del paciente: un id ajeno no resuelve. Baja el "haber", asi
-     * que el saldo vuelve a subir por lo que ese pago cubria (CuentaCorriente en render()).
-     */
-    public function borrarPago(int $pagoId, ActualizarPagoAction $accion): void
-    {
-        $pago = $this->paciente->pagos()->findOrFail($pagoId);
-
-        $accion->borrar($pago);
-
-        // Si el modal estaba abierto justo sobre este pago, se cierra: quedó sin sujeto.
-        if ($this->pagoEditandoId === $pagoId) {
-            $this->cerrarPago();
-        }
-
-        session()->flash('ok', 'Pago eliminado.');
+        session()->flash('ok', 'Cobro revertido a pendiente.');
     }
 
     /*
@@ -885,40 +728,22 @@ class Show extends Component
         $deudaPaciente = $cuenta->deudaPaciente($this->paciente);
         $pendienteInstitucion = $cuenta->pendienteInstitucion($this->paciente);
 
-        $sesiones = $this->paciente->sesiones()->with('pagos')->get();
-
-        // La tabla de abajo muestra SOLO los anticipos (pagos sin sesion imputada): son los
-        // unicos que no tienen una fila donde vivir. Los pagos de una sesion se ven y se
-        // corrigen en su sub-row (D-022), no duplicados aca.
-        $anticipos = $this->paciente->pagos()->whereNull('sesion_id')->orderByDesc('fecha')->get();
+        // Cada sesion con sus cobros (bloques) ya cargados, y el financiador de cada bloque
+        // para nombrarlo en el sub-row sin una query por fila.
+        $sesiones = $this->paciente->sesiones()->with('cobros.financiador')->get();
 
         $sesionesConSaldo = $sesiones->filter(fn (Sesion $s) => $s->generaSaldo())->values();
 
-        // Default del select "Asociar" de cada anticipo: la sesion no paga mas antigua.
-        // Solo si la fila todavia no tiene una eleccion propia (no pisa lo que el usuario
-        // ya haya tocado).
-        $sesionPendiente = $this->sesionPendienteMasAntigua();
-        if ($sesionPendiente !== null) {
-            foreach ($anticipos as $p) {
-                if (! array_key_exists($p->id, $this->sesionParaAnticipo)) {
-                    $this->sesionParaAnticipo[$p->id] = (string) $sesionPendiente->id;
-                }
-            }
-        }
-
-        // Pagado/pendiente/excedente por sesion para la fila: presentacion pura sobre pagos
-        // ya guardados. Se apoya en la relacion ya cargada (with('pagos')) para no disparar
-        // una query por fila.
-        $pagadoPorSesion = [];
+        // Cobrado/pendiente por sesion para la fila: presentacion pura sobre los cobros ya
+        // cargados (with('cobros')), sin una query por fila.
+        $cobradoPorSesion = [];
         $pendientePorSesion = [];
-        $excedentePorSesion = [];
         foreach ($sesiones as $s) {
-            $pagadoPorSesion[$s->id] = (int) $s->pagos->sum('monto');
+            $cobradoPorSesion[$s->id] = $this->cobradoDeSesion($s);
             $pendientePorSesion[$s->id] = $this->pendienteDeSesion($s);
-            $excedentePorSesion[$s->id] = $this->excedenteDeSesion($s);
         }
 
-        $sesiones = $this->ordenar($sesiones, $pagadoPorSesion, $pendientePorSesion);
+        $sesiones = $this->ordenar($sesiones, $cobradoPorSesion, $pendientePorSesion);
 
         // Circuito de obra social (D-025): los lotes ya armados, read-only aca (se operan
         // desde el reporte), y las sesiones sueltas que podrian entrar en un lote nuevo.
@@ -947,14 +772,21 @@ class Show extends Component
             ->values();
 
         // La sesion que muestra el modal de detalle: se busca en la coleccion ya cargada
-        // (con sus pagos), sin una query extra. Null salvo que el modal este abierto en modo ver.
+        // (con sus cobros), sin una query extra. Null salvo que el modal este abierto en modo ver.
         $sesionDetalle = $this->mostrarSesion && ! $this->sesionModalEdit && $this->sesionModalId !== null
             ? $sesiones->firstWhere('id', $this->sesionModalId)
+            : null;
+
+        // El bloque que muestra el modal de cobro: se busca entre los cobros ya cargados de las
+        // sesiones, sin una query extra. Null salvo que el modal de cobro este abierto.
+        $cobroActivo = $this->mostrarCobro && $this->cobroId !== null
+            ? $sesiones->flatMap->cobros->firstWhere('id', $this->cobroId)
             : null;
 
         return view('livewire.pacientes.show', [
             'paciente' => $this->paciente,
             'sesionDetalle' => $sesionDetalle,
+            'cobroActivo' => $cobroActivo,
             'saldo' => $saldo,
             'deudaPaciente' => $deudaPaciente,
             'pendienteInstitucion' => $pendienteInstitucion,
@@ -962,10 +794,8 @@ class Show extends Component
             'frecuenciaObservada' => $this->frecuenciaObservada($sesionesConSaldo),
             'aumentos6Meses' => $this->aumentos6Meses($sesionesConSaldo),
             'sesiones' => $sesiones,
-            'anticipos' => $anticipos,
-            'pagadoPorSesion' => $pagadoPorSesion,
+            'cobradoPorSesion' => $cobradoPorSesion,
             'pendientePorSesion' => $pendientePorSesion,
-            'excedentePorSesion' => $excedentePorSesion,
             'presentaciones' => $presentaciones,
             'financiadorInstitucional' => $financiadorInstitucional,
             'sesionesElegibles' => $sesionesElegibles,

@@ -219,25 +219,20 @@
                     <form wire:submit="cobrar" class="space-y-4 px-5 py-4">
                         <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="{{ $labelBase }}">Monto</label>
-                                <input type="number" min="1" wire:model="monto_cobro" class="{{ $inputBase }}">
-                                @error('monto_cobro') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                            </div>
-                            <div>
                                 <label class="{{ $labelBase }}">Fecha</label>
                                 <input type="date" wire:model="fecha_cobro" class="{{ $inputBase }}">
                                 @error('fecha_cobro') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                             </div>
+                            <div>
+                                <label class="{{ $labelBase }}">Medio de pago</label>
+                                <select wire:model="medio_cobro" class="{{ $inputBase }}">
+                                    <option value="efectivo">Efectivo</option>
+                                    <option value="transferencia">Transferencia</option>
+                                </select>
+                                @error('medio_cobro') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
                         </div>
-                        <div>
-                            <label class="{{ $labelBase }}">Medio de pago</label>
-                            <select wire:model="medio_cobro" class="{{ $inputBase }}">
-                                <option value="efectivo">Efectivo</option>
-                                <option value="transferencia">Transferencia</option>
-                            </select>
-                            @error('medio_cobro') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <p class="text-xs text-gray-400">Facturado ${{ number_format($presentacionActiva->monto(), 0, ',', '.') }}. Si cobrás menos, el resto queda pendiente.</p>
+                        <p class="text-xs text-gray-400">Se salda el lote entero: ${{ number_format($presentacionActiva->monto(), 0, ',', '.') }}.</p>
                         <div class="flex items-center justify-end gap-3 border-t border-gray-100 pt-4">
                             <button type="button" wire:click="cerrarAccion" class="text-sm text-gray-500 hover:text-gray-900">Cancelar</button>
                             <button type="submit" wire:loading.attr="disabled" wire:target="cobrar"

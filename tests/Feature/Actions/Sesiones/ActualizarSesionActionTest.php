@@ -1,8 +1,8 @@
 <?php
 
 use App\Actions\Sesiones\ActualizarSesionAction;
+use App\Models\Cobro;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Profesional;
 use App\Models\RegistroAuditoria;
 use App\Models\Sesion;
@@ -68,7 +68,7 @@ it('realizada a cancelada libera el saldo y deja el valor_snapshot inerte', func
 it('una sesion cancelada con un pago deja al paciente a favor', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($paciente)->create(['profesional_id' => $this->profesional->id]);
-    Pago::factory()->for($paciente)->create([
+    Cobro::factory()->cobrado()->create([
         'profesional_id' => $this->profesional->id,
         'sesion_id' => $sesion->id,
         'monto' => 30000,
@@ -78,7 +78,7 @@ it('una sesion cancelada con un pago deja al paciente a favor', function () {
 
     $this->action->cambiarEstado($sesion, 'cancelada');
 
-    // La sesion deja de deber, pero el pago sigue contando: el paciente queda a favor.
+    // La sesion deja de deber, pero el cobro sigue contando: el paciente queda a favor.
     expect(($this->saldo)($paciente))->toBe(-30000);
 })->skip('DIFERIDO ciclo sesion<->cobro (D-029, B2): transicionar/corregir una sesion realizada '
     .'ya no mueve el saldo — el saldo se deriva de los cobros, el factory no los crea y el Action '
@@ -135,23 +135,23 @@ it('audita el cambio de estado', function () {
         ->and($registro->profesional_id)->toBe($this->profesional->id);
 });
 
-it('borrar una sesion con pagos se bloquea', function () {
+it('borrar una sesion con un cobro cobrado se bloquea', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($paciente)->create(['profesional_id' => $this->profesional->id]);
-    Pago::factory()->for($paciente)->create([
+    Cobro::factory()->cobrado()->create([
         'profesional_id' => $this->profesional->id,
         'sesion_id' => $sesion->id,
         'monto' => 30000,
     ]);
 
     expect(fn () => $this->action->borrar($sesion))
-        ->toThrow(RuntimeException::class, 'pagos asociados');
+        ->toThrow(RuntimeException::class, 'cobro ya cobrado');
 
     // No se orfano plata: la sesion sigue existiendo.
     expect(Sesion::whereKey($sesion->id)->exists())->toBeTrue();
 });
 
-it('borrar una sesion sin pagos la elimina', function () {
+it('borrar una sesion sin cobros cobrados la elimina', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
     $sesion = Sesion::factory()->programada()->for($paciente)->create(['profesional_id' => $this->profesional->id]);
 

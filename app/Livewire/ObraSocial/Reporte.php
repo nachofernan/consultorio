@@ -39,8 +39,6 @@ class Reporte extends Component
     public string $fecha_presentacion = '';
 
     // --- Cobrar ---
-    public string $monto_cobro = '';
-
     public string $fecha_cobro = '';
 
     public string $medio_cobro = 'transferencia';
@@ -68,16 +66,14 @@ class Reporte extends Component
     }
 
     /**
-     * Abre el cobro con el monto prellenado en {@see Presentacion::monto()} -lo facturado-,
-     * editable: cobrar menos es un cobro parcial valido (D-025 2c), no un error.
+     * Abre el cobro del lote. Se salda ENTERO (Etapa 3 de D-029): el monto lo deriva el Action
+     * de los bloques institucionales, no se tipea. El cobro parcial de la OS es un cable colgado
+     * hasta Etapa 5 (ver {@see GestionarPresentacion::registrarCobro()}).
      */
     public function abrirCobrar(int $id): void
     {
-        $presentacion = Presentacion::findOrFail($id);
-
-        $this->presentacionId = $presentacion->id;
+        $this->presentacionId = Presentacion::findOrFail($id)->id;
         $this->accionActiva = 'cobrar';
-        $this->monto_cobro = (string) $presentacion->monto();
         $this->fecha_cobro = now()->format('Y-m-d');
         $this->medio_cobro = 'transferencia';
         $this->resetValidation();
@@ -144,18 +140,17 @@ class Reporte extends Component
     }
 
     /**
-     * Unico punto de plata del componente: crea el Pago origen=financiador via
-     * {@see GestionarPresentacion::registrarCobro()}. El monto lo tipea el usuario (D-025
-     * 2c: puede diferir del facturado, cobro parcial); este componente no lo recalcula.
+     * Unico punto de plata del componente: salda el lote via
+     * {@see GestionarPresentacion::registrarCobro()}, que da vuelta sus cobros institucionales
+     * a 'cobrado'. El lote se cobra entero (Etapa 3 de D-029); este componente solo elige la
+     * fecha y el medio.
      */
     public function cobrar(GestionarPresentacion $accion): void
     {
         $datos = $this->validate([
-            'monto_cobro' => ['required', 'integer', 'min:1'],
             'fecha_cobro' => ['required', 'date'],
             'medio_cobro' => ['required', 'in:efectivo,transferencia'],
         ], [], [
-            'monto_cobro' => 'monto',
             'fecha_cobro' => 'fecha',
             'medio_cobro' => 'medio de pago',
         ]);
@@ -163,7 +158,6 @@ class Reporte extends Component
         try {
             $accion->registrarCobro(
                 Presentacion::findOrFail($this->presentacionId),
-                (int) $datos['monto_cobro'],
                 Carbon::parse($datos['fecha_cobro']),
                 $datos['medio_cobro'],
             );

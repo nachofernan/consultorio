@@ -1,8 +1,8 @@
 <?php
 
 use App\Livewire\Pacientes\Show;
+use App\Models\Cobro;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Profesional;
 use App\Models\Sesion;
 use App\Models\User;
@@ -12,14 +12,17 @@ use Livewire\Livewire;
 
 /*
 |--------------------------------------------------------------------------
-| Cableado de la ficha con la plata (D-021)
+| Cableado de la ficha con la plata (D-021, Etapa 3 de D-029)
 |--------------------------------------------------------------------------
 |
-| La ficha no calcula nada —de eso se ocupan CuentaCorriente y
-| ActualizarSesionAction, ya testeados—, pero es la que decide QUE le pasa a
-| cada Action: a que sesion se imputa el pago, que campo se corrige, con que
-| numero. Un error de cableado ahi cobra mal aunque el Action este perfecto.
-| Estos tests cubren ese pegamento, no la logica de dominio de nuevo.
+| La ficha no calcula nada —de eso se ocupan CuentaCorriente, RegistrarCobro y
+| ActualizarSesionAction, ya testeados—, pero es la que decide QUE le pasa a cada
+| Action: que bloque se cobra o condona, que campo se corrige, con que numero. Un
+| error de cableado ahi mueve la plata mal aunque el Action este perfecto. Estos
+| tests cubren ese pegamento, no la logica de dominio de nuevo.
+|
+| Un cobro se opera por bloque: el factory no los genera (los arma GenerarCobrosDeSesion
+| en el flujo real), asi que cada test que cobra crea a mano el bloque pendiente.
 |
 */
 
@@ -30,59 +33,76 @@ beforeEach(function () {
     $this->saldo = fn () => (new CuentaCorriente)->saldo($this->paciente);
 });
 
-it('cobrar desde la fila imputa el pago a esa sesion y prefillea su pendiente', function () {
-    $vieja = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
-        'profesional_id' => $this->profesional->id,
-        'fecha_hora' => now()->subWeek(),
+/** Un bloque pendiente a cargo del paciente, colgado de una sesion de la ficha. */
+function bloquePendiente(Sesion $sesion, int $monto): Cobro
+{
+    return Cobro::factory()->create([
+        'profesional_id' => $sesion->profesional_id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => null,
+        'monto' => $monto,
+        'estado' => 'pendiente',
     ]);
-    $nueva = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
-        'profesional_id' => $this->profesional->id,
-        'fecha_hora' => now(),
-    ]);
+}
 
-    Livewire::actingAs($this->user)
-        ->test(Show::class, ['paciente' => $this->paciente])
-        // Se cobra la NUEVA, no la mas antigua: la sesion sale del contexto de la fila.
-        ->call('abrirCobro', $nueva->id)
-        ->assertSet('pagoSesionId', $nueva->id)
-        ->assertSet('monto_pago', '30000')
-        ->call('guardarPago')
-        ->assertSet('mostrarPago', false);
-
-    expect($nueva->pagos()->sum('monto'))->toBe(30000);
-    expect($vieja->pagos()->count())->toBe(0);
-    expect(($this->saldo)())->toBe(30000);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): cobrar desde la ficha escribe un `pago`, que ya no mueve '
-    .'el saldo (el saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
-
-it('el cobro deja registrar menos que el pendiente', function () {
+it('cobrar desde la fila da vuelta el bloque y baja el saldo', function () {
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
         'profesional_id' => $this->profesional->id,
     ]);
+    $cobro = bloquePendiente($sesion, 30000);
+
+    expect(($this->saldo)())->toBe(30000);
 
     Livewire::actingAs($this->user)
         ->test(Show::class, ['paciente' => $this->paciente])
-        ->call('abrirCobro', $sesion->id)
-        ->set('monto_pago', '10000')
-        ->call('guardarPago');
+        // Un solo bloque pendiente: el "$" abre el modal directo sobre ese bloque.
+        ->call('cobrarSesion', $sesion->id)
+        ->assertSet('cobroId', $cobro->id)
+        ->assertSet('mostrarCobro', true)
+        ->set('fecha_cobro', '2026-07-20')
+        ->set('medio_cobro', 'efectivo')
+        ->call('guardarCobro')
+        ->assertSet('mostrarCobro', false);
 
-    expect(($this->saldo)())->toBe(20000);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): cobrar desde la ficha escribe un `pago`, que ya no mueve '
-    .'el saldo (el saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
+    expect($cobro->fresh()->estado)->toBe('cobrado')
+        ->and($cobro->fresh()->medio_pago)->toBe('efectivo');
+    expect(($this->saldo)())->toBe(0);
+});
 
-it('un pago sin asociar queda como anticipo', function () {
+it('condonar un bloque desde el sub-row baja el saldo sin plata', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+    $cobro = bloquePendiente($sesion, 30000);
+
     Livewire::actingAs($this->user)
         ->test(Show::class, ['paciente' => $this->paciente])
-        ->call('abrirAnticipo')
-        ->assertSet('pagoSesionId', null)
-        ->set('monto_pago', '15000')
-        ->call('guardarPago');
+        ->call('condonarCobro', $cobro->id);
 
-    expect($this->paciente->pagos()->whereNull('sesion_id')->sum('monto'))->toBe(15000);
-    expect(($this->saldo)())->toBe(-15000);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): el anticipo escribe un `pago` sin sesion, que ya no mueve '
-    .'el saldo; ademas el adelanto/saldo a favor esta diferido (sin cobro de adelanto no hay saldo '
-    .'negativo). Vuelve con esa cabeza en la Etapa 3 (ver D-029).');
+    expect($cobro->fresh()->estado)->toBe('condonado');
+    expect(($this->saldo)())->toBe(0);
+});
+
+it('revertir un bloque cobrado lo devuelve a pendiente y el paciente vuelve a deber', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+    $cobro = Cobro::factory()->cobrado()->create([
+        'profesional_id' => $this->profesional->id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => null,
+        'monto' => 30000,
+    ]);
+
+    expect(($this->saldo)())->toBe(0);
+
+    Livewire::actingAs($this->user)
+        ->test(Show::class, ['paciente' => $this->paciente])
+        ->call('revertirCobro', $cobro->id);
+
+    expect($cobro->fresh()->estado)->toBe('pendiente');
+    expect(($this->saldo)())->toBe(30000);
+});
 
 it('el lapiz del estado marca la sesion como realizada y congela el arancel', function () {
     $sesion = Sesion::factory()->programada()->for($this->paciente)->create([
@@ -159,71 +179,28 @@ it('el modal de edicion manda cada campo por su camino', function () {
     expect(($this->saldo)())->toBe(42000);
 });
 
-it('editar un pago desde el sub-row abre el modal, lo corrige y mueve el saldo', function () {
-    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
-        'profesional_id' => $this->profesional->id,
-    ]);
-    // Un cero de mas: 50000 en vez de 5000. El pendiente muestra $0 y esconde el excedente.
-    $pago = Pago::factory()->for($this->paciente)->create([
-        'profesional_id' => $this->profesional->id,
-        'sesion_id' => $sesion->id,
-        'monto' => 50000,
-        'medio_pago' => 'efectivo',
-    ]);
-
-    Livewire::actingAs($this->user)
-        ->test(Show::class, ['paciente' => $this->paciente])
-        ->call('editarPago', $pago->id)
-        ->assertSet('mostrarPago', true)
-        ->assertSet('monto_pago', '50000')
-        ->set('monto_pago', '5000')
-        ->call('guardarPago')
-        ->assertSet('pagoEditandoId', null)
-        ->assertSet('mostrarPago', false);
-
-    expect($pago->fresh()->monto)->toBe(5000);
-    expect(($this->saldo)())->toBe(25000);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): editar un `pago` desde la ficha ya no mueve el saldo (el '
-    .'saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
-
-it('borrar un pago desde el sub-row lo elimina y el paciente vuelve a deber', function () {
-    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
-        'profesional_id' => $this->profesional->id,
-    ]);
-    $pago = Pago::factory()->for($this->paciente)->create([
-        'profesional_id' => $this->profesional->id,
-        'sesion_id' => $sesion->id,
-        'monto' => 30000,
-    ]);
-
-    expect(($this->saldo)())->toBe(0);
-
-    Livewire::actingAs($this->user)
-        ->test(Show::class, ['paciente' => $this->paciente])
-        ->call('borrarPago', $pago->id);
-
-    expect(Pago::whereKey($pago->id)->exists())->toBeFalse();
-    expect(($this->saldo)())->toBe(30000);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): borrar un `pago` desde la ficha ya no mueve el saldo (el '
-    .'saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
-
-it('no se puede tocar la sesion de un paciente ajeno desde esta ficha', function () {
+it('no se puede tocar la sesion ni el cobro de un paciente ajeno desde esta ficha', function () {
     // La sesion de otro paciente (y otro profesional). Todo el componente busca por
-    // $paciente->sesiones(), asi que un id ajeno no resuelve y corta antes de tocar plata.
+    // $paciente->sesiones() / $paciente->cobros(), asi que un id ajeno no resuelve y corta
+    // antes de tocar plata.
     $ajena = Sesion::factory()->conEstado('realizada', 50000)->create();
-
-    // Un pago ajeno (de la sesion de otro): editarPago/borrarPago buscan por $paciente->pagos().
-    $pagoAjeno = Pago::factory()->create(['sesion_id' => $ajena->id, 'monto' => 50000]);
+    $cobroAjeno = Cobro::factory()->create([
+        'profesional_id' => $ajena->profesional_id,
+        'sesion_id' => $ajena->id,
+        'monto' => 50000,
+        'estado' => 'pendiente',
+    ]);
 
     $componente = Livewire::actingAs($this->user)->test(Show::class, ['paciente' => $this->paciente]);
 
-    expect(fn () => $componente->call('abrirCobro', $ajena->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('cobrarSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('editarCelda', $ajena->id, 'valor'))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirDetalleSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirEdicionSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
-    expect(fn () => $componente->call('editarPago', $pagoAjeno->id))->toThrow(ModelNotFoundException::class);
-    expect(fn () => $componente->call('borrarPago', $pagoAjeno->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('abrirCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('condonarCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('revertirCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
 
     expect($ajena->fresh()->valor_snapshot)->toBe(50000);
-    expect($pagoAjeno->fresh()->monto)->toBe(50000);
+    expect($cobroAjeno->fresh()->estado)->toBe('pendiente');
 });

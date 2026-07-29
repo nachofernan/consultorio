@@ -109,17 +109,25 @@ class Presentacion extends Model
     }
 
     /**
-     * Lo efectivamente cobrado de este lote: Σ monto de sus pagos institucionales
-     * ({@see pagos()}, origen=financiador). Derivado, no guardado (axioma 2). Normalmente
-     * un solo pago; puede haber varios si el cobro entro en partes (un rechazo parcial deja
-     * el resto pendiente y despues llega otro pago, D-025 2c). Pesos enteros (D-007).
+     * Lo efectivamente cobrado de este lote (Etapa 3 de D-029): Σ monto de los COBROS
+     * institucionales (financiador_id no-null) ya 'cobrado' de las sesiones del lote. Antes
+     * sumaba los pagos origen=financiador; ahora la plata de la OS son los mismos bloques que
+     * el saldo, ya dados vuelta por {@see GestionarPresentacion::registrarCobro()}. Derivado,
+     * no guardado (axioma 2). Pesos enteros (D-007).
      *
-     * Cubierto por: PresentacionTest ('el cobrado suma los pagos institucionales del lote',
-     * 'un lote sin pagos tiene cobrado 0').
+     * Como el cobro del lote es entero (el parcial de OS es un cable colgado hasta Etapa 5),
+     * tras cobrar esto iguala a {@see monto()}; antes de cobrar da 0.
+     *
+     * Cubierto por: PresentacionTest ('el cobrado suma los cobros institucionales cobrados del
+     * lote', 'un lote sin cobrar tiene cobrado 0').
      */
     public function montoCobrado(): int
     {
-        return (int) $this->pagos()->sum('monto');
+        return (int) Cobro::query()
+            ->whereIn('sesion_id', $this->sesiones()->select('id'))
+            ->whereNotNull('financiador_id')
+            ->where('estado', 'cobrado')
+            ->sum('monto');
     }
 
     /**
@@ -229,17 +237,4 @@ class Presentacion extends Model
         return $this->hasMany(Sesion::class);
     }
 
-    /**
-     * Los pagos institucionales que saldaron este lote (D-025, paso 2c). Normalmente uno
-     * (el cobro de la obra social), pero puede haber varios si el cobro entra en partes
-     * (un rechazo parcial deja el resto pendiente y despues llega otro pago). No entran en
-     * el {@see monto()} —que es lo facturado, derivado de las sesiones—; son el "haber"
-     * del circuito. Bajan {@see CuentaCorriente::pendienteInstitucion()} por su origen.
-     *
-     * @return HasMany<Pago, $this>
-     */
-    public function pagos(): HasMany
-    {
-        return $this->hasMany(Pago::class);
-    }
 }

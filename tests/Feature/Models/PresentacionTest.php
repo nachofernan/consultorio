@@ -1,8 +1,8 @@
 <?php
 
+use App\Models\Cobro;
 use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Models\Sesion;
 
@@ -139,44 +139,48 @@ it('un lote sin pagos tiene cobrado 0 y pendiente igual al monto', function () {
         ->and($this->presentacion->pendiente())->toBe(10000);
 });
 
-it('el cobrado suma los pagos institucionales del lote', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+it('el cobrado suma los cobros institucionales cobrados del lote', function () {
+    // Un bloque institucional cobrado (cuenta) y otro pendiente (no cuenta).
+    $cobrada = sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+    $pendiente = sesionDelLote($this->presentacion, 'realizada', 8000, 0);
 
-    Pago::factory()->deInstitucion()->create([
+    Cobro::factory()->create([
         'profesional_id' => $this->presentacion->profesional_id,
-        'paciente_id' => $this->presentacion->paciente_id,
-        'presentacion_id' => $this->presentacion->id,
-        'monto' => 6000,
+        'sesion_id' => $cobrada->id,
+        'financiador_id' => $this->presentacion->financiador_id,
+        'monto' => 10000,
+        'estado' => 'cobrado',
+    ]);
+    Cobro::factory()->create([
+        'profesional_id' => $this->presentacion->profesional_id,
+        'sesion_id' => $pendiente->id,
+        'financiador_id' => $this->presentacion->financiador_id,
+        'monto' => 8000,
+        'estado' => 'pendiente',
     ]);
 
-    expect($this->presentacion->montoCobrado())->toBe(6000);
-});
-
-it('un cobro parcial deja pendiente el resto', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
-
-    Pago::factory()->deInstitucion()->create([
-        'profesional_id' => $this->presentacion->profesional_id,
-        'paciente_id' => $this->presentacion->paciente_id,
-        'presentacion_id' => $this->presentacion->id,
-        'monto' => 4000,
-    ]);
-
-    expect($this->presentacion->pendiente())->toBe(6000);
+    expect($this->presentacion->montoCobrado())->toBe(10000);
 });
 
 it('un lote saldado tiene pendiente 0', function () {
-    sesionDelLote($this->presentacion, 'realizada', 10000, 0);
+    $sesion = sesionDelLote($this->presentacion, 'realizada', 10000, 0);
 
-    Pago::factory()->deInstitucion()->create([
+    Cobro::factory()->create([
         'profesional_id' => $this->presentacion->profesional_id,
-        'paciente_id' => $this->presentacion->paciente_id,
-        'presentacion_id' => $this->presentacion->id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => $this->presentacion->financiador_id,
         'monto' => 10000,
+        'estado' => 'cobrado',
     ]);
 
     expect($this->presentacion->pendiente())->toBe(0);
 });
+
+it('un cobro parcial deja pendiente el resto', function () {
+    // El bloque se salda entero; un parcial se representaria partiendo el bloque en dos.
+})->skip('CABLE COLGADO cobro parcial de OS (Etapa 3, D-029): el bloque institucional es atomico '
+    .'—el lote se salda entero—, asi que no hay estado "cobrado a medias". Se rehace partiendo el '
+    .'bloque cuando se cierre el circuito de OS (Etapa 5).');
 
 it('la fecha limite de presentacion deriva del dia limite del financiador', function () {
     $financiador = Financiador::factory()->create([

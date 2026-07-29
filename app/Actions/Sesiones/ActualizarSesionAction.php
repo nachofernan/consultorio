@@ -167,20 +167,21 @@ class ActualizarSesionAction
     }
 
     /**
-     * Borra una sesion existente. GUARDA (D-018): si tiene pagos asociados, bloquea el
-     * borrado en vez de orfanear plata —hay que desasociar o eliminar los pagos primero—.
-     * Sin pagos, la elimina. No deja rastro de auditoria: la fila se va entera, no es el
-     * cambio de un campo de seguimiento.
+     * Borra una sesion existente. GUARDA (D-018, Etapa 3 de D-029): si tiene algun cobro ya
+     * 'cobrado' —plata que efectivamente entro—, bloquea el borrado en vez de orfanear plata;
+     * hay que revertir ese cobro primero. Los cobros 'pendiente'/'condonado' no frenan (no hay
+     * plata ingresada que se pierda) y se van con la sesion. No deja rastro de auditoria: la
+     * fila se va entera, no es el cambio de un campo de seguimiento.
      *
-     * Cubierto por: tests de ActualizarSesionActionTest ('borrar una sesion con pagos se
-     * bloquea', 'borrar una sesion sin pagos la elimina').
+     * Cubierto por: tests de ActualizarSesionActionTest ('borrar una sesion con un cobro
+     * cobrado se bloquea', 'borrar una sesion sin cobros cobrados la elimina').
      *
-     * @throws RuntimeException si la sesion tiene pagos asociados.
+     * @throws RuntimeException si la sesion tiene un cobro ya cobrado.
      */
     public function borrar(Sesion $sesion): void
     {
-        if ($sesion->pagos()->exists()) {
-            throw new RuntimeException('No se puede borrar: la sesión tiene pagos asociados. Desasociá o eliminá los pagos primero.');
+        if ($sesion->cobros()->where('estado', 'cobrado')->exists()) {
+            throw new RuntimeException('No se puede borrar: la sesión tiene un cobro ya cobrado. Revertí el cobro primero.');
         }
 
         $sesion->delete();

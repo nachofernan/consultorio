@@ -1,10 +1,10 @@
 <?php
 
 use App\Livewire\ObraSocial\Reporte;
+use App\Models\Cobro;
 use App\Models\Factura;
 use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Presentacion;
 use App\Models\Profesional;
 use App\Models\Sesion;
@@ -69,14 +69,14 @@ it('muestra el vacío cuando no hay nada pendiente', function () {
 |--------------------------------------------------------------------------
 |
 | El resto del circuito (facturar, presentar, rechazar) es orquestación cerrada de
-| GestionarPresentacion, ya testeada como Action. El cobro es el único paso donde un
-| monto/fecha mal cableados por la UI registrarían plata mal, así que se prueba que
-| el botón "Cobrar" del componente crea el Pago institucional correcto y baja el
-| pendiente del paciente.
+| GestionarPresentacion, ya testeada como Action. El cobro es el único paso donde una
+| fecha/medio mal cableados por la UI registrarían plata mal, así que se prueba que el
+| botón "Cobrar" del componente da vuelta los cobros institucionales del lote y baja el
+| pendiente del paciente (Etapa 3 de D-029).
 |
 */
 
-it('el cobro disparado desde el componente crea el pago institucional y baja el pendiente', function () {
+it('el cobro disparado desde el componente salda los bloques institucionales y baja el pendiente', function () {
     $profesional = Profesional::factory()->create();
     $user = User::factory()->create(['profesional_id' => $profesional->id]);
     $financiador = Financiador::factory()->create([
@@ -98,11 +98,19 @@ it('el cobro disparado desde el componente crea el pago institucional y baja el 
         'factura_id' => $factura->id,
         'fecha_presentacion' => now()->subDays(5),
     ]);
-    Sesion::factory()->conEstado('realizada', 10000)->create([
+    $sesion = Sesion::factory()->conEstado('realizada', 10000)->create([
         'profesional_id' => $profesional->id,
         'paciente_id' => $paciente->id,
         'presentacion_id' => $presentacion->id,
         'copago_snapshot' => 0,
+    ]);
+    // La parte institucional como bloque pendiente: es lo que el cobro da vuelta.
+    Cobro::factory()->create([
+        'profesional_id' => $profesional->id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => $financiador->id,
+        'monto' => 10000,
+        'estado' => 'pendiente',
     ]);
 
     $cc = app(CuentaCorriente::class);
@@ -111,18 +119,12 @@ it('el cobro disparado desde el componente crea el pago institucional y baja el 
     Livewire::actingAs($user)
         ->test(Reporte::class)
         ->call('abrirCobrar', $presentacion->id)
-        ->set('monto_cobro', '10000')
         ->set('fecha_cobro', now()->format('Y-m-d'))
         ->set('medio_cobro', 'transferencia')
         ->call('cobrar')
         ->assertHasNoErrors();
 
-    $pago = Pago::where('presentacion_id', $presentacion->id)->first();
-
-    expect($pago)->not->toBeNull()
-        ->and($pago->origen)->toBe('financiador')
-        ->and($pago->monto)->toBe(10000)
+    expect(Cobro::where('sesion_id', $sesion->id)->where('estado', 'cobrado')->count())->toBe(1)
+        ->and($presentacion->fresh()->estado_gestion)->toBe('cobrado')
         ->and($cc->pendienteInstitucion($paciente))->toBe(0);
-})->skip('IN-BETWEEN D-029 (Etapa 2->3): el cobro del reporte escribe un `pago` institucional, que '
-    .'ya no mueve el pendiente (el saldo se deriva de los cobros). El circuito de OS se rehace sobre '
-    .'cobros en la Etapa 3.');
+});
