@@ -327,6 +327,15 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
     prepaga con copago (dos bloques con los montos del split), obra social (un bloque a la
     institución), la suma iguala la deuda, sesión sin valor no siembra nada, y los dos enganches
     (realizada siembra / programada no; `cancel → realizar` no duplica).
+- **El saldo se deriva de los cobros — Etapa 2 de D-029 (D-030):** `CuentaCorriente` dejó de sumar
+  sesiones+pagos y ahora deriva el saldo de los `cobros` con estado `pendiente`:
+  `saldo = Σ pendiente`, `deudaPaciente = pendiente con financiador null`, `pendienteInstitucion =
+  pendiente con financiador no-null` (invariante `deuda + pendiente == saldo`). La tabla `pagos`
+  queda **jubilada como fuente del saldo** (una sola fuente de verdad, axioma 2). El `financiador_id`
+  del cobro que siembra `GenerarCobrosDeSesion` pasó a ser el **pagador** del paciente —default
+  referencial y editable, sin enforcement (antes usaba, por error, la cobertura). Seeder remodelado
+  a `cobros`. Núcleo del saldo con tests en verde; el ciclo sesión↔cobro y la periferia de pagos/OS
+  quedan **diferidos y anotados** como flecos (ver D-030). Suite: 178 passed, 18 skipped.
 - Decisión D-029 (la plata se modela como deuda de sesión ÷ bloques de imputación libres; el
   primitivo `Cobro`; Etapa 1 construida, `CuentaCorriente` y el circuito de OS/factura se rehacen
   sobre él en etapas siguientes).

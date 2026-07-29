@@ -972,6 +972,52 @@ estado.
 
 ---
 
+## D-030 · 2026-07-29 · Etapa 2 de D-029: el saldo se deriva de los cobros; `pagos` se jubila como fuente del saldo
+
+- **Contexto:** Etapa 1 (D-029) dejó los `cobros` creándose al realizarse la sesión pero sin
+  alimentar la cuenta corriente. Etapa 2 invierte la fuente de verdad del saldo.
+- **Decisión 1 — `pagos` afuera como fuente del saldo.** `CuentaCorriente` ya **no** suma
+  sesiones+pagos: el saldo se deriva de los `cobros` con estado `pendiente`. `saldo() = Σ monto de
+  cobros pendiente`; `deudaPaciente() = Σ pendiente con financiador_id null`; `pendienteInstitucion()
+  = Σ pendiente con financiador_id no-null`. Invariante `deudaPaciente + pendienteInstitucion ==
+  saldo`. El servicio **no resuelve quién es el financiador**, solo `null` vs no-`null`. Motivo: el
+  cobro es "el pago mejor orquestado"; dos fuentes de verdad para lo mismo viola el axioma 2. La
+  tabla `pagos` queda viva pero **jubilada como fuente del saldo** (la UI de pagos todavía escribe
+  ahí — ver fleco 3).
+- **Decisión 2 — el pagador del paciente es solo referencial.** En el modelo libre, el
+  `financiador_id` de un cobro se apunta a quien sea (la prepaga, un seguro, la madre, un vecino) y
+  es editable. `GenerarCobrosDeSesion` **siembra** como default el `pagador_financiador_id` del
+  paciente (de ahí salió el monto vía `montoACargoDelPaciente`, D-023), pero **nada lo fuerza**. Esto
+  además corrige el fleco 1 señalado en la Sesión 16: el default pasó de `cobertura_financiador_id`
+  (bug) a `pagador_financiador_id`.
+- **Decisión 3 — el ciclo sesión↔cobro se DIFIERE (B2).** Transicionar/corregir una sesión ya
+  realizada (cancelar, re-realizar, corregir valor) **todavía no regenera ni condona sus cobros**, así
+  que no mueve el saldo. No se construye el auto-condono-al-cancelar (B1) porque colisiona con la
+  cabeza del adelanto (un cobro `cobrado` sobre una sesión cancelada = plata huérfana) y el diseño
+  correcto probablemente sea "preguntarle al profesional" (legibilidad), no condonar en silencio.
+- **Descartado:** migrar la periferia (UI de pagos, presentaciones, reporte OS, ficha, tablero
+  operativo) en esta etapa. Se rehace sobre cobros en sus etapas (3-7); reescribir sus tests ahora,
+  para reescribirlos de nuevo en tres etapas, es pagar el peaje dos veces. Los tests de esa periferia
+  quedan **skippeados con nota**, no migrados. Regla adoptada: *nunca migrar un test de periferia a un
+  modelo cuya UI todavía no existe.*
+- **Flecos abiertos (cabezas de la hiedra, anotadas para no perderlas):**
+  1. **Ciclo sesión↔cobro** (Decisión 3): cancelar/corregir una sesión realizada no mueve el saldo.
+     Pegado a la cabeza del adelanto. Tests en `ActualizarSesionActionTest` skippeados.
+  2. **Adelanto / saldo a favor:** un cobro con `sesion_id` null (plata sin adjudicar) no se modela;
+     por eso el saldo nunca es negativo y `aFavorTotal` da 0. Tests de a-favor en `TableroTest`
+     skippeados.
+  3. **UI de pagos huérfana hasta Etapa 3:** los componentes/Actions de `pagos` siguen escribiendo a
+     la tabla `pagos`, que ya no mueve el saldo. Se rehacen sobre cobros en Etapa 3 (la UI de cobranza
+     da vuelta un cobro `pendiente → cobrado`). Tests de `ActualizarPagoAction`, `GestionarPresentacion`,
+     `Reporte` y ficha `sesiones` skippeados con esa nota.
+  4. **`Tablero::cobradoEnMes` sigue leyendo `pagos`** como KPI mensual del corte, hasta que Etapa 3
+     mueva el "cobrado" a los cobros `cobrado`. Es lectura, no fuente del saldo.
+- **Estado:** **Etapa 2 cerrada (2026-07-29).** Suite: 178 passed, 18 skipped, 0 failed. Núcleo del
+  saldo (`CuentaCorrienteTest`, `GenerarCobrosDeSesionTest`) verde; los skips son todos periferia
+  condenada a reescribirse en Etapas 3-7.
+
+---
+
 ## Decisiones abiertas (pendientes de cerrar)
 
 Heredadas del README §15, se cierran acá cuando se resuelvan:

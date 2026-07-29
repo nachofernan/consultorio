@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Models\Cobro;
 use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Profesional;
 use App\Models\Sesion;
 use App\Models\User;
@@ -24,9 +24,15 @@ class DatabaseSeeder extends Seeder
      * 'hashed' del modelo User.
      *
      * El dataset arma escenarios explicitos de las cuatro modalidades (particular /
-     * obra social / prepaga / IPROSS) con sus sesiones y pagos, para que la ficha, el
-     * tablero y el split paciente/institucion (D-023) muestren datos reales tras un
-     * migrate:fresh --seed, mas una cola de particulares al azar para dar volumen.
+     * obra social / prepaga / IPROSS) con sus sesiones y COBROS (D-029, Etapa 2), para
+     * que la ficha, el tablero y el split paciente/institucion muestren datos reales tras
+     * un migrate:fresh --seed, mas una cola de particulares al azar para dar volumen.
+     *
+     * El saldo se deriva de los cobros 'pendiente' ({@see \App\Services\CuentaCorriente}),
+     * no de los pagos: por eso aca se siembran cobros, no pagos. Como el seeder crea las
+     * sesiones con factory directa + WithoutModelEvents, el hook que arma los cobros por
+     * defecto NO dispara: los cobros se crean a mano con el helper $cobro, uno por bloque
+     * de imputacion, para poder modelar parciales (split), condonados y pendientes.
      */
     public function run(): void
     {
@@ -79,70 +85,75 @@ class DatabaseSeeder extends Seeder
             ]);
         };
 
-        // Registra un pago del paciente, con su origen (paciente / financiador) y la
-        // sesion que salda si corresponde.
-        $pago = function (Paciente $p, int $monto, Carbon $fecha, string $origen = 'paciente', ?Sesion $sesion = null) use ($profesional): Pago {
-            return Pago::factory()->create([
-                'paciente_id' => $p->id,
+        // Crea un cobro (bloque de imputacion, D-029) sobre una sesion. financiador_id
+        // null = lo paga el propio paciente; no-null = esa institucion. medio_pago y
+        // fecha_cobro se llenan solo cuando el cobro esta 'cobrado' (la plata entro).
+        // Reemplaza al viejo helper $pago: la fuente del saldo ahora es el cobro.
+        $cobro = function (Sesion $s, ?int $financiadorId, int $monto, string $estado, ?Carbon $fecha = null) use ($profesional): Cobro {
+            return Cobro::factory()->create([
                 'profesional_id' => $profesional->id,
-                'sesion_id' => $sesion?->id,
-                'origen' => $origen,
+                'sesion_id' => $s->id,
+                'financiador_id' => $financiadorId,
                 'monto' => $monto,
-                'fecha' => $fecha->format('Y-m-d'),
-                'medio_pago' => 'transferencia',
+                'estado' => $estado,
+                'medio_pago' => $estado === 'cobrado' ? 'transferencia' : null,
+                'fecha_cobro' => $estado === 'cobrado' ? ($fecha ?? now())->format('Y-m-d') : null,
             ]);
         };
 
         // --- Escenarios nombrados -------------------------------------------
 
-        // 1) Particular con deuda: tres sesiones realizadas, pago una y media.
+        // 1) Particular con deuda: tres realizadas. Una cobrada, una parcial (split de
+        //    dos cobros), una pendiente. Saldo del paciente: 12000 + 22000 = 34000.
         $laura = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Laura', 'apellido' => 'Benitez', 'arancel' => 22000,
         ]);
         $s = $sesion($laura, now()->subWeeks(3), 'realizada', 22000);
-        $pago($laura, 22000, now()->subWeeks(3), 'paciente', $s);
+        $cobro($s, null, 22000, 'cobrado', now()->subWeeks(3));
         $s = $sesion($laura, now()->subWeeks(2), 'realizada', 22000);
-        $pago($laura, 10000, now()->subWeeks(1), 'paciente', $s); // parcial
-        $sesion($laura, now()->subWeeks(1), 'realizada', 22000);  // impaga
-        $sesion($laura, now()->addWeek(), 'programada', null);    // proximo turno
+        $cobro($s, null, 10000, 'cobrado', now()->subWeek()); // el parcial: parte que entro
+        $cobro($s, null, 12000, 'pendiente');                 //  + parte que quedo pendiente
+        $s = $sesion($laura, now()->subWeeks(1), 'realizada', 22000);
+        $cobro($s, null, 22000, 'pendiente'); // impaga
+        $sesion($laura, now()->addWeek(), 'programada', null); // proximo turno
 
-        // 2) Particular al dia: dos realizadas, ambas pagas.
+        // 2) Particular al dia: dos realizadas, ambas cobradas. Saldo 0.
         $martin = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Martin', 'apellido' => 'Acosta', 'arancel' => 18000,
         ]);
         foreach ([3, 1] as $semanas) {
             $s = $sesion($martin, now()->subWeeks($semanas), 'realizada', 18000);
-            $pago($martin, 18000, now()->subWeeks($semanas), 'paciente', $s);
+            $cobro($s, null, 18000, 'cobrado', now()->subWeeks($semanas));
         }
         $sesion($martin, now()->addWeek(), 'programada', null);
 
-        // 3) Particular con saldo a favor: anticipo sin sesion consumida.
-        $sofia = Paciente::factory()->for($profesional)->create([
-            'nombre' => 'Sofia', 'apellido' => 'Duarte', 'arancel' => 20000,
-        ]);
-        $pago($sofia, 40000, now()->subDays(5)); // dos sesiones adelantadas
-        $sesion($sofia, now()->addDays(3), 'programada', null);
+        // (Sofia salio del seeder: era el saldo a favor por anticipo sin sesion, que en
+        //  D-029 esta diferido hasta modelar la cabeza del adelanto.)
 
-        // 4) Prepaga (Swiss Medical): copago del paciente + resto de la institucion.
-        //    Copago cobrado; la parte de la prepaga queda pendiente, y una ya ingreso.
+        // 3) Prepaga (Swiss Medical): copago del paciente + resto de la institucion. El
+        //    cobro institucional apunta al PAGADOR (Swiss), no a la cobertura (ipross). El
+        //    copago siempre entra; la parte de la prepaga queda pendiente salvo una vieja.
+        //    Saldo: deuda paciente 0, pendiente institucion 14000 + 14000 = 28000.
         $diego = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Diego', 'apellido' => 'Rossi',
             'cobertura_financiador_id' => $ipross->id,
             'pagador_financiador_id' => $prepaga->id,
             'arancel' => 20000, 'copago' => 6000,
         ]);
-        // Sesion vieja: copago pago y la prepaga ya ingreso su parte.
+        // Sesion vieja: copago cobrado y la prepaga ya ingreso su parte.
         $s = $sesion($diego, now()->subWeeks(5), 'realizada', 20000);
-        $pago($diego, 6000, now()->subWeeks(5), 'paciente', $s);
-        $pago($diego, 14000, now()->subWeeks(2), 'financiador', $s);
-        // Dos recientes: copago pago, la prepaga todavia no pago (pendiente institucion).
+        $cobro($s, null, 6000, 'cobrado', now()->subWeeks(5));
+        $cobro($s, $prepaga->id, 14000, 'cobrado', now()->subWeeks(2));
+        // Dos recientes: copago cobrado, la prepaga todavia no pago (pendiente institucion).
         foreach ([2, 1] as $semanas) {
             $s = $sesion($diego, now()->subWeeks($semanas), 'realizada', 20000);
-            $pago($diego, 6000, now()->subWeeks($semanas), 'paciente', $s);
+            $cobro($s, null, 6000, 'cobrado', now()->subWeeks($semanas));
+            $cobro($s, $prepaga->id, 14000, 'pendiente');
         }
         $sesion($diego, now()->addWeek(), 'programada', null);
 
-        // 5) Obra social (OSDE): paga todo la institucion. Una ya ingreso, dos pendientes.
+        // 4) Obra social (OSDE): paga todo la institucion (cobertura = pagador). Una ya
+        //    ingreso, dos pendientes. Pendiente institucion: 25000 + 25000 = 50000.
         $elena = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Elena', 'apellido' => 'Ferreyra',
             'cobertura_financiador_id' => $obraSocial->id,
@@ -150,45 +161,58 @@ class DatabaseSeeder extends Seeder
             'arancel' => 25000,
         ]);
         $s = $sesion($elena, now()->subMonths(2), 'realizada', 25000);
-        $pago($elena, 25000, now()->subWeeks(3), 'financiador', $s); // mes vencido
-        $sesion($elena, now()->subWeeks(2), 'realizada', 25000);     // pendiente OS
-        $sesion($elena, now()->subWeeks(1), 'realizada', 25000);     // pendiente OS
+        $cobro($s, $obraSocial->id, 25000, 'cobrado', now()->subWeeks(3)); // mes vencido, ya cobro
+        $s = $sesion($elena, now()->subWeeks(2), 'realizada', 25000);
+        $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
+        $s = $sesion($elena, now()->subWeeks(1), 'realizada', 25000);
+        $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
         $sesion($elena, now()->addDays(5), 'programada', null);
 
-        // 6) IPROSS: paga la familia (mes vencido), asi que debe como un particular.
+        // 5) IPROSS: paga la familia (mes vencido), asi que debe como un particular (el
+        //    pagador ipross => montoACargoDelPaciente = valor entero). Dos realizadas
+        //    impagas => dos cobros del paciente pendientes. Deuda paciente: 17000*2 = 34000.
         $carla = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Carla', 'apellido' => 'Ibarra',
             'cobertura_financiador_id' => $ipross->id,
             'pagador_financiador_id' => $ipross->id,
             'arancel' => 17000,
         ]);
-        $sesion($carla, now()->subWeeks(2), 'realizada', 17000); // impaga
-        $sesion($carla, now()->subWeeks(1), 'realizada', 17000); // impaga
+        foreach ([2, 1] as $semanas) {
+            $s = $sesion($carla, now()->subWeeks($semanas), 'realizada', 17000);
+            $cobro($s, null, 17000, 'pendiente'); // impaga, la paga el paciente
+        }
 
-        // 7) Marta: tiene obra social de cobertura pero paga particular (ejes
-        //    independientes, D-016). Debe como particular.
+        // 6) Marta: tiene obra social de cobertura pero paga particular (pagador null,
+        //    ejes independientes, D-016). Debe como particular: un cobro del paciente.
         $marta = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Marta', 'apellido' => 'Gimenez',
             'cobertura_financiador_id' => $obraSocial->id,
             'pagador_financiador_id' => null,
             'arancel' => 21000,
         ]);
-        $sesion($marta, now()->subWeeks(1), 'realizada', 21000); // debe
-        // Una cancelada (no cobra) y una ausente (no-show, hoy no cobra).
+        $s = $sesion($marta, now()->subWeeks(1), 'realizada', 21000);
+        $cobro($s, null, 21000, 'pendiente'); // debe
+        // Una cancelada (no cobra) y una ausente (no-show, hoy no cobra): sin cobros.
         $sesion($marta, now()->subDays(4), 'cancelada', null);
         $sesion($marta, now()->subDays(2), 'ausente', null);
 
+        // 7) Nora: particular con una sesion CONDONADA (deuda perdonada, sin plata). El
+        //    cobro existe en estado 'condonado' para que la data lo muestre; no suma saldo.
+        $nora = Paciente::factory()->for($profesional)->create([
+            'nombre' => 'Nora', 'apellido' => 'Vega', 'arancel' => 19000,
+        ]);
+        $s = $sesion($nora, now()->subWeeks(1), 'realizada', 19000);
+        $cobro($s, null, 19000, 'condonado'); // se decidio no cobrarla
+
         // --- Volumen: particulares al azar ----------------------------------
-        // Algunos con una sesion reciente impaga (deudores), otros al dia, para que
-        // el listado y el tablero no queden con solo los nombrados.
-        Paciente::factory()->count(6)->for($profesional)->create()->each(function (Paciente $p) use ($sesion, $pago) {
+        // Cada uno con una realizada. id par => cobro cobrado (al dia), id impar => cobro
+        // pendiente (deudor), para que el listado y el tablero no queden con solo los
+        // nombrados.
+        Paciente::factory()->count(6)->for($profesional)->create()->each(function (Paciente $p) use ($sesion, $cobro) {
             $valor = $p->arancel;
             $s = $sesion($p, now()->subWeeks(2), 'realizada', $valor);
 
-            // La mitad paga, la mitad queda debiendo.
-            if ($p->id % 2 === 0) {
-                $pago($p, $valor, now()->subWeeks(2), 'paciente', $s);
-            }
+            $cobro($s, null, $valor, $p->id % 2 === 0 ? 'cobrado' : 'pendiente', now()->subWeeks(2));
 
             $sesion($p, now()->addWeek(), 'programada', null);
         });

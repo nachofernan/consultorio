@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 /**
  * Persona atendida por el profesional (README §7). Es el ancla del circuito de
@@ -170,11 +171,33 @@ class Paciente extends Model
     /**
      * Los pagos recibidos del paciente, con o sin sesion imputada.
      *
+     * ETAPA 2 (D-029): la cuenta corriente ya NO se deriva de aca —el saldo sale de los
+     * {@see cobros()}—. Los pagos quedan como historia hasta que la Etapa 3 los jubile del
+     * todo; esta relacion sigue existiendo para la UI de pagos, huerfana por ahora.
+     *
      * @return HasMany<Pago, $this>
      */
     public function pagos(): HasMany
     {
         return $this->hasMany(Pago::class);
+    }
+
+    /**
+     * Los cobros (bloques de imputacion, D-029) del paciente, a traves de sus sesiones:
+     * un cobro cuelga de una sesion ({@see Cobro::sesion()}) y la sesion del paciente. Es la
+     * FUENTE del saldo desde la Etapa 2 (axioma 2): {@see \App\Services\CuentaCorriente} suma
+     * sobre esta relacion los cobros 'pendiente'.
+     *
+     * No alcanza los cobros con sesion_id null (adelanto / plata sin adjudicar): estan
+     * DIFERIDOS (sin la cabeza del adelanto, D-029) y todavia no existen. Cuando se modelen,
+     * el saldo tendra que sumarlos por otra via —esta relacion, por su naturaleza through,
+     * nunca los va a ver—.
+     *
+     * @return HasManyThrough<Cobro, Sesion, $this>
+     */
+    public function cobros(): HasManyThrough
+    {
+        return $this->hasManyThrough(Cobro::class, Sesion::class);
     }
 
     /**

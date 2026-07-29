@@ -63,7 +63,8 @@ it('un particular puro arma un solo cobro al paciente por el valor total', funct
 
 it('una prepaga con copago arma dos cobros con los montos del split', function () {
     $prepaga = Financiador::factory()->for($this->profesional)->create(['tipo' => 'prepaga']);
-    $paciente = Paciente::factory()->for($this->profesional)->create(['cobertura_financiador_id' => $prepaga->id]);
+    // La parte institucional apunta al PAGADOR (D-023): de ahi salio el split.
+    $paciente = Paciente::factory()->for($this->profesional)->create(['pagador_financiador_id' => $prepaga->id]);
     // Prepaga: el paciente paga el copago (6.000), la prepaga el resto (14.000).
     $sesion = ($this->sesionRealizada)($paciente, 20000, 6000);
 
@@ -80,7 +81,8 @@ it('una prepaga con copago arma dos cobros con los montos del split', function (
 
 it('una obra social pura arma un solo cobro a la institucion', function () {
     $os = Financiador::factory()->for($this->profesional)->create(['tipo' => 'obra_social']);
-    $paciente = Paciente::factory()->for($this->profesional)->create(['cobertura_financiador_id' => $os->id]);
+    // La parte institucional apunta al PAGADOR (D-023): aca cobertura y pagador coinciden.
+    $paciente = Paciente::factory()->for($this->profesional)->create(['pagador_financiador_id' => $os->id]);
     // Obra social: el paciente no paga nada (copago_snapshot 0), la OS paga todo. No se
     // arma un cobro de $0 al paciente: solo el bloque de la institucion, que es la deuda.
     $sesion = ($this->sesionRealizada)($paciente, 20000, 0);
@@ -96,7 +98,7 @@ it('una obra social pura arma un solo cobro a la institucion', function () {
 
 it('la suma de los cobros iguala la deuda de la sesion', function (int $valor, int $copago) {
     $prepaga = Financiador::factory()->for($this->profesional)->create(['tipo' => 'prepaga']);
-    $paciente = Paciente::factory()->for($this->profesional)->create(['cobertura_financiador_id' => $prepaga->id]);
+    $paciente = Paciente::factory()->for($this->profesional)->create(['pagador_financiador_id' => $prepaga->id]);
     $sesion = ($this->sesionRealizada)($paciente, $valor, $copago);
 
     $cobros = ($this->generar)($sesion);

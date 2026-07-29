@@ -1,20 +1,32 @@
 <?php
 
+use App\Models\Cobro;
+use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Pago;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
 
 /*
 |--------------------------------------------------------------------------
-| Calculo de saldo del paciente (axiomas 2 y 6, D-014)
+| Calculo de saldo del paciente (axioma 2, D-029 Etapa 2)
 |--------------------------------------------------------------------------
 |
-| saldo = Σ valor_snapshot de sesiones que generan saldo (realizada)
-|       − Σ monto de todos los pagos (con o sin sesion imputada).
+| El saldo dejo de derivarse de valor_snapshot menos los pagos: ahora sale de los
+| COBROS (bloques de imputacion). Una sesion realizada es una deuda partida en cobros,
+| y el saldo es la plata que todavia no entro:
 |
-| La plata es sagrada: se prueba el caso feliz y el feo (anticipo sin sesion,
-| pago parcial que no salda, dos parciales que si saldan). Todo sin Livewire.
+|   saldo = Σ monto de los cobros 'pendiente' del paciente
+|   deudaPaciente        = idem, financiador_id NULL     (lo paga el propio paciente)
+|   pendienteInstitucion = idem, financiador_id NO-NULL  (lo espera de una institucion)
+|
+| La plata es sagrada: se prueba el caso feliz y el feo (parcial = split de dos cobros,
+| obra social pura, prepaga con copago, condonado que baja la deuda sin plata, y el
+| invariante deuda + pendiente == saldo). Todo sin Livewire: cobros armados a mano.
+|
+| DIFERIDO: los tests de anticipo / saldo a favor ('un pago sin sesion resta igual', 'un
+| pago sin ninguna sesion deja saldo a favor negativo') se retiraron con D-029: un cobro
+| sin sesion (adelanto) esta diferido hasta que se modele la cabeza del adelanto, asi que
+| el saldo ya no puede ser negativo. Vuelven cuando exista esa cabeza.
 |
 */
 
@@ -26,174 +38,164 @@ beforeEach(function () {
 });
 
 /**
- * Crea una sesion del paciente del test con estado y valor congelado explicitos,
- * respetando su profesional_id (el circuito chico: un solo deudor, el paciente).
+ * Una sesion realizada del paciente del test, con su valor congelado. Es el ancla de la
+ * que cuelgan los cobros; el saldo se deriva de los cobros, no de este valor.
  */
-function sesionDe(Paciente $paciente, string $estado, ?int $valor): Sesion
-{
-    return Sesion::factory()->conEstado($estado, $valor)->create([
-        'paciente_id' => $paciente->id,
-        'profesional_id' => $paciente->profesional_id,
-    ]);
-}
-
-/**
- * Registra un pago del paciente del test, opcionalmente imputado a una sesion.
- * Origen 'paciente' por default (la plata la puso el propio paciente).
- */
-function pagoDe(Paciente $paciente, int $monto, ?Sesion $sesion = null): Pago
-{
-    return Pago::factory()->create([
-        'paciente_id' => $paciente->id,
-        'profesional_id' => $paciente->profesional_id,
-        'sesion_id' => $sesion?->id,
-        'monto' => $monto,
-    ]);
-}
-
-/**
- * Una sesion realizada con la parte del paciente ya congelada (D-023), para probar el
- * split sin pasar por el congelamiento (eso se prueba aparte, en Sesion/PacienteTest).
- */
-function sesionConSplit(Paciente $paciente, int $valor, int $copago): Sesion
+function sesionRealizadaDe(Paciente $paciente, ?int $valor): Sesion
 {
     return Sesion::factory()->conEstado('realizada', $valor)->create([
         'paciente_id' => $paciente->id,
         'profesional_id' => $paciente->profesional_id,
-        'copago_snapshot' => $copago,
     ]);
 }
 
 /**
- * Un pago que vino de una institucion (origen 'financiador'): baja el pendiente
- * institucional, no la deuda del paciente.
+ * Un cobro (bloque de imputacion, D-029) colgado de una sesion. financiador_id null = lo
+ * paga el propio paciente; no-null = una institucion. Estado 'pendiente' por default.
  */
-function pagoInstitucionDe(Paciente $paciente, int $monto, ?Sesion $sesion = null): Pago
+function cobroDe(Sesion $sesion, ?int $financiadorId, int $monto, string $estado = 'pendiente'): Cobro
 {
-    return Pago::factory()->deInstitucion()->create([
-        'paciente_id' => $paciente->id,
-        'profesional_id' => $paciente->profesional_id,
-        'sesion_id' => $sesion?->id,
+    return Cobro::factory()->create([
+        'sesion_id' => $sesion->id,
+        'profesional_id' => $sesion->profesional_id,
+        'financiador_id' => $financiadorId,
         'monto' => $monto,
+        'estado' => $estado,
     ]);
 }
 
-it('un paciente sin sesiones ni pagos tiene saldo 0', function () {
+/**
+ * Un financiador cualquiera bajo el mismo profesional que el paciente del test. Sirve para
+ * imputar la parte institucional de un cobro; CuentaCorriente no discrimina cual es.
+ */
+function financiadorDe(Paciente $paciente): Financiador
+{
+    return Financiador::factory()->create(['profesional_id' => $paciente->profesional_id]);
+}
+
+it('un paciente sin sesiones ni cobros tiene saldo 0', function () {
     expect(($this->saldo)($this->paciente))->toBe(0);
 });
 
-it('las sesiones realizada suman a la deuda', function () {
-    sesionDe($this->paciente, 'realizada', 10000);
-    sesionDe($this->paciente, 'realizada', 5000);
+it('las sesiones realizada suman a la deuda via sus cobros', function () {
+    cobroDe(sesionRealizadaDe($this->paciente, 10000), null, 10000);
+    cobroDe(sesionRealizadaDe($this->paciente, 5000), null, 5000);
 
     expect(($this->saldo)($this->paciente))->toBe(15000);
 });
 
-it('las sesiones programada, cancelada y ausente no suman deuda', function () {
-    sesionDe($this->paciente, 'programada', null);
-    sesionDe($this->paciente, 'cancelada', null);
-    sesionDe($this->paciente, 'ausente', null);
+it('una sesion sin cobros no suma al saldo', function () {
+    // Cancelada/ausente no arma cobros (el Action no corre): sin cobros, no hay saldo.
+    sesionRealizadaDe($this->paciente, 10000); // realizada pero sin cobros armados
 
     expect(($this->saldo)($this->paciente))->toBe(0);
 });
 
-it('un pago imputado a una sesion salda su deuda', function () {
-    $sesion = sesionDe($this->paciente, 'realizada', 10000);
-    pagoDe($this->paciente, 10000, $sesion);
+it('un cobro cobrado no suma al saldo', function () {
+    // La plata ya entro: el cobrado no es saldo pendiente.
+    cobroDe(sesionRealizadaDe($this->paciente, 10000), null, 10000, 'cobrado');
 
     expect(($this->saldo)($this->paciente))->toBe(0);
 });
 
-it('un pago sin sesion (anticipo) resta del saldo igual', function () {
-    sesionDe($this->paciente, 'realizada', 10000);
-    pagoDe($this->paciente, 4000); // anticipo, sin sesion_id
+it('un cobro condonado no suma al saldo', function () {
+    // Se dio de baja la deuda sin plata: tampoco es saldo.
+    cobroDe(sesionRealizadaDe($this->paciente, 10000), null, 10000, 'condonado');
 
-    expect(($this->saldo)($this->paciente))->toBe(6000);
+    expect(($this->saldo)($this->paciente))->toBe(0);
 });
 
-it('un pago sin ninguna sesion deja saldo a favor (negativo)', function () {
-    pagoDe($this->paciente, 4000); // anticipo puro
-
-    expect(($this->saldo)($this->paciente))->toBe(-4000);
-});
-
-it('un pago parcial no salda la sesion completa', function () {
-    $sesion = sesionDe($this->paciente, 'realizada', 10000);
-    pagoDe($this->paciente, 7000, $sesion);
+it('un pago parcial es un split de dos cobros: uno cobrado y uno pendiente', function () {
+    // En D-029 el parcial no es "medio pago": es partir la deuda en un cobro que entro y
+    // otro que queda pendiente. El saldo es solo el pendiente.
+    $sesion = sesionRealizadaDe($this->paciente, 10000);
+    cobroDe($sesion, null, 7000, 'cobrado');
+    cobroDe($sesion, null, 3000, 'pendiente');
 
     expect(($this->saldo)($this->paciente))->toBe(3000);
 });
 
-it('dos pagos parciales que suman el total saldan la sesion', function () {
-    $sesion = sesionDe($this->paciente, 'realizada', 10000);
-    pagoDe($this->paciente, 7000, $sesion);
-    pagoDe($this->paciente, 3000, $sesion);
+it('dos cobros cobrados saldan la sesion completa', function () {
+    $sesion = sesionRealizadaDe($this->paciente, 10000);
+    cobroDe($sesion, null, 7000, 'cobrado');
+    cobroDe($sesion, null, 3000, 'cobrado');
 
     expect(($this->saldo)($this->paciente))->toBe(0);
 });
 
 /*
 |--------------------------------------------------------------------------
-| Split paciente/institución (D-023): deudaPaciente y pendienteInstitucion
+| Split paciente/institución (D-029): deudaPaciente y pendienteInstitucion
 |--------------------------------------------------------------------------
 |
-| El saldo total no cambia, pero se corta en dos: lo que me debe el propio
-| paciente y lo pendiente de sus instituciones. La parte del paciente sale de
-| copago_snapshot (con fallback "paga todo"); el origen del pago decide de qué
-| lado descuenta. Invariante: deudaPaciente + pendienteInstitucion == saldo.
+| El saldo total se corta en dos por el financiador_id del cobro: null = lo debe el
+| propio paciente; no-null = lo espera de una institución (cualquiera). No hay tercer
+| lado. Invariante: deudaPaciente + pendienteInstitucion == saldo.
 |
 */
 
 it('para un particular toda la deuda es del paciente y no hay pendiente institucional', function () {
-    sesionDe($this->paciente, 'realizada', 10000); // copago_snapshot null => paga todo
+    cobroDe(sesionRealizadaDe($this->paciente, 10000), null, 10000);
 
     expect(($this->deuda)($this->paciente))->toBe(10000)
         ->and(($this->pendiente)($this->paciente))->toBe(0);
 });
 
 it('para un prepaga la deuda del paciente es el copago y el resto queda pendiente de la institucion', function () {
-    sesionConSplit($this->paciente, 10000, 3000); // copago 3000, resto 7000
+    $prepaga = financiadorDe($this->paciente);
+    $sesion = sesionRealizadaDe($this->paciente, 10000);
+    cobroDe($sesion, null, 3000);            // copago al paciente
+    cobroDe($sesion, $prepaga->id, 7000);    // resto a la institucion
 
     expect(($this->deuda)($this->paciente))->toBe(3000)
         ->and(($this->pendiente)($this->paciente))->toBe(7000);
 });
 
 it('para una obra social todo queda pendiente de la institucion y el paciente no debe nada', function () {
-    sesionConSplit($this->paciente, 10000, 0);
+    $os = financiadorDe($this->paciente);
+    cobroDe(sesionRealizadaDe($this->paciente, 10000), $os->id, 10000);
 
     expect(($this->deuda)($this->paciente))->toBe(0)
         ->and(($this->pendiente)($this->paciente))->toBe(10000);
 });
 
-it('un pago del paciente baja su deuda pero no el pendiente de la institucion', function () {
-    sesionConSplit($this->paciente, 10000, 3000);
-    pagoDe($this->paciente, 3000); // origen paciente por default
+it('un cobro institucional cobrado deja de contar como pendiente', function () {
+    $os = financiadorDe($this->paciente);
+    cobroDe(sesionRealizadaDe($this->paciente, 10000), $os->id, 10000, 'cobrado');
 
-    expect(($this->deuda)($this->paciente))->toBe(0)
-        ->and(($this->pendiente)($this->paciente))->toBe(7000);
+    expect(($this->pendiente)($this->paciente))->toBe(0)
+        ->and(($this->saldo)($this->paciente))->toBe(0);
 });
 
-it('un pago de la institucion baja el pendiente pero no la deuda del paciente', function () {
-    sesionConSplit($this->paciente, 10000, 3000);
-    pagoInstitucionDe($this->paciente, 7000);
+it('un cobro condonado baja la deuda del paciente sin plata que entre', function () {
+    $sesion = sesionRealizadaDe($this->paciente, 10000);
+    cobroDe($sesion, null, 10000, 'condonado');
 
-    expect(($this->deuda)($this->paciente))->toBe(3000)
-        ->and(($this->pendiente)($this->paciente))->toBe(0);
+    expect(($this->deuda)($this->paciente))->toBe(0)
+        ->and(($this->saldo)($this->paciente))->toBe(0);
 });
 
 it('la deuda del paciente y el pendiente de institucion suman el saldo total', function () {
-    sesionConSplit($this->paciente, 10000, 3000);  // 3000 paciente + 7000 institucion
-    sesionDe($this->paciente, 'realizada', 5000);  // fallback "paga todo": 5000 paciente
-    pagoDe($this->paciente, 1000);                 // baja la deuda del paciente
-    pagoInstitucionDe($this->paciente, 2000);      // baja el pendiente institucional
+    $institucion = financiadorDe($this->paciente);
+
+    $s1 = sesionRealizadaDe($this->paciente, 10000);
+    cobroDe($s1, null, 3000);                 // paciente pendiente
+    cobroDe($s1, $institucion->id, 7000);     // institucion pendiente
+
+    $s2 = sesionRealizadaDe($this->paciente, 5000);
+    cobroDe($s2, null, 5000);                 // particular puro pendiente
+
+    $s3 = sesionRealizadaDe($this->paciente, 8000);
+    cobroDe($s3, null, 8000, 'cobrado');      // ya entro: no cuenta
+    cobroDe($s3, $institucion->id, 2000, 'condonado'); // condonado: no cuenta
 
     $deuda = ($this->deuda)($this->paciente);
     $pendiente = ($this->pendiente)($this->paciente);
     $saldo = ($this->saldo)($this->paciente);
 
-    // paciente: 3000+5000-1000 = 7000 ; institucion: 7000-2000 = 5000 ; total 12000
-    expect($deuda)->toBe(7000)
-        ->and($pendiente)->toBe(5000)
+    // paciente pendiente: 3000+5000 = 8000 ; institucion pendiente: 7000 ; total 15000
+    expect($deuda)->toBe(8000)
+        ->and($pendiente)->toBe(7000)
         ->and($deuda + $pendiente)->toBe($saldo)
-        ->and($saldo)->toBe(12000);
+        ->and($saldo)->toBe(15000);
 });

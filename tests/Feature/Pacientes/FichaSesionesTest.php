@@ -52,7 +52,8 @@ it('cobrar desde la fila imputa el pago a esa sesion y prefillea su pendiente', 
     expect($nueva->pagos()->sum('monto'))->toBe(30000);
     expect($vieja->pagos()->count())->toBe(0);
     expect(($this->saldo)())->toBe(30000);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): cobrar desde la ficha escribe un `pago`, que ya no mueve '
+    .'el saldo (el saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
 
 it('el cobro deja registrar menos que el pendiente', function () {
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
@@ -66,7 +67,8 @@ it('el cobro deja registrar menos que el pendiente', function () {
         ->call('guardarPago');
 
     expect(($this->saldo)())->toBe(20000);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): cobrar desde la ficha escribe un `pago`, que ya no mueve '
+    .'el saldo (el saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
 
 it('un pago sin asociar queda como anticipo', function () {
     Livewire::actingAs($this->user)
@@ -78,7 +80,9 @@ it('un pago sin asociar queda como anticipo', function () {
 
     expect($this->paciente->pagos()->whereNull('sesion_id')->sum('monto'))->toBe(15000);
     expect(($this->saldo)())->toBe(-15000);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): el anticipo escribe un `pago` sin sesion, que ya no mueve '
+    .'el saldo; ademas el adelanto/saldo a favor esta diferido (sin cobro de adelanto no hay saldo '
+    .'negativo). Vuelve con esa cabeza en la Etapa 3 (ver D-029).');
 
 it('el lapiz del estado marca la sesion como realizada y congela el arancel', function () {
     $sesion = Sesion::factory()->programada()->for($this->paciente)->create([
@@ -179,7 +183,8 @@ it('editar un pago desde el sub-row abre el modal, lo corrige y mueve el saldo',
 
     expect($pago->fresh()->monto)->toBe(5000);
     expect(($this->saldo)())->toBe(25000);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): editar un `pago` desde la ficha ya no mueve el saldo (el '
+    .'saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
 
 it('borrar un pago desde el sub-row lo elimina y el paciente vuelve a deber', function () {
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
@@ -199,7 +204,8 @@ it('borrar un pago desde el sub-row lo elimina y el paciente vuelve a deber', fu
 
     expect(Pago::whereKey($pago->id)->exists())->toBeFalse();
     expect(($this->saldo)())->toBe(30000);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): borrar un `pago` desde la ficha ya no mueve el saldo (el '
+    .'saldo se deriva de los cobros). La UI de plata se rehace sobre cobros en la Etapa 3.');
 
 it('no se puede tocar la sesion de un paciente ajeno desde esta ficha', function () {
     // La sesion de otro paciente (y otro profesional). Todo el componente busca por

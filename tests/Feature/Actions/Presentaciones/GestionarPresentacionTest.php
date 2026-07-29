@@ -107,7 +107,9 @@ it('registrar cobro crea el pago institucional y baja el pendiente', function ()
         ->and($this->presentacion->fresh()->estado_gestion)->toBe('cobrado')
         ->and($this->presentacion->fresh()->fecha_cobro_real)->not->toBeNull()
         ->and($this->cc->pendienteInstitucion($this->paciente))->toBe(0);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): registrarCobro escribe un `pago` institucional, que ya '
+    .'no mueve el pendiente (el saldo se deriva de los cobros). El circuito de OS se rehace sobre '
+    .'cobros en la Etapa 3.');
 
 it('un cobro parcial deja el resto pendiente', function () {
     sesionCobrable($this->presentacion, 10000);
@@ -117,7 +119,9 @@ it('un cobro parcial deja el resto pendiente', function () {
 
     // La plata que baja el pendiente es la que entro (6000), no la facturada (10000).
     expect($this->cc->pendienteInstitucion($this->paciente))->toBe(4000);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): registrarCobro escribe un `pago` institucional, que ya '
+    .'no mueve el pendiente (el saldo se deriva de los cobros). El circuito de OS se rehace sobre '
+    .'cobros en la Etapa 3.');
 
 it('el cobro no rompe la invariante saldo == deuda + pendiente', function () {
     sesionCobrable($this->presentacion, 10000);

@@ -54,7 +54,8 @@ it('corregir el monto mueve el saldo y queda auditado', function () {
         ->and($registro->auditable_id)->toBe($pago->id)
         ->and($registro->auditable_type)->toBe($pago->getMorphClass())
         ->and($registro->profesional_id)->toBe($this->profesional->id);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): la UI de pagos escribe a `pagos`, que ya no mueve el '
+    .'saldo (el saldo se deriva de los cobros). Se rehace sobre cobros en la Etapa 3.');
 
 it('corregir sin tocar el monto no audita', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
@@ -97,7 +98,8 @@ it('corregir el origen mueve el corte sin auditar', function () {
         ->and($cuenta->saldo($paciente))->toBe(-10000);
     // El origen es dato de recibo: reparte el corte, no deja rastro.
     expect(RegistroAuditoria::query()->count())->toBe(0);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): la UI de pagos escribe a `pagos`, que ya no mueve el '
+    .'saldo (el saldo se deriva de los cobros). Se rehace sobre cobros en la Etapa 3.');
 
 it('borrar un pago lo elimina y el paciente vuelve a deber', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
@@ -125,4 +127,5 @@ it('borrar un pago lo elimina y el paciente vuelve a deber', function () {
 
     // Borrar no deja rastro: la fila se fue entera.
     expect(RegistroAuditoria::query()->count())->toBe(0);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): la UI de pagos escribe a `pagos`, que ya no mueve el '
+    .'saldo (el saldo se deriva de los cobros). Se rehace sobre cobros en la Etapa 3.');

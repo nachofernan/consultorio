@@ -15,7 +15,10 @@ use Illuminate\Support\Collection;
  * Regla del default:
  * - Un cobro por cada parte con monto > 0, estado 'pendiente'.
  * - La parte del paciente va con financiador_id null (la paga el propio paciente).
- * - La parte de la institucion va con el financiador de COBERTURA del paciente.
+ * - La parte de la institucion va con el financiador PAGADOR del paciente: es de donde salio
+ *   ese monto ({@see Paciente::montoACargoDelPaciente()} sigue al pagador, no a la cobertura,
+ *   D-023). Es un default referencial y editable (el pagador es solo "quien suele pagar",
+ *   D-016), sin enforcement: en el modelo libre de D-029 el cobro se reapunta a mano.
  * - Resultado: particular puro -> un solo cobro (todo el valor, al paciente); prepaga con
  *   copago -> dos cobros (copago al paciente + resto a la institucion); obra social pura
  *   -> un solo cobro (todo el valor, a la institucion). En todos los casos la suma de los
@@ -34,9 +37,9 @@ use Illuminate\Support\Collection;
  * corresponde armar cobros (eso es la transicion a realizada, via ESTADOS_CON_SALDO); solo
  * arma el split. Si la sesion no tiene valor congelado (paciente sin arancel), no crea nada.
  *
- * ETAPA 1: los cobros que crea todavia NO alimentan la cuenta corriente (Etapa 2). Se crean
- * y se testean; el saldo lo sigue derivando {@see \App\Services\CuentaCorriente} del modelo
- * viejo (valor_snapshot / copago_snapshot).
+ * ETAPA 2 (D-029): los cobros que crea YA son la fuente del saldo. {@see \App\Services\CuentaCorriente}
+ * suma los cobros 'pendiente' del paciente; este Action arma el hueco por defecto que ese
+ * calculo lee. La tabla `pagos` quedo jubilada como fuente del saldo.
  *
  * Cubierto por: tests de GenerarCobrosDeSesionTest ('un particular puro arma un solo cobro
  * al paciente por el valor total', 'una prepaga con copago arma dos cobros con los montos
@@ -68,11 +71,13 @@ class GenerarCobrosDeSesion
         }
 
         // Un bloque por cada parte del split, en orden paciente -> institucion. Solo se crea
-        // el que tiene monto > 0: la suma iguala la deuda sin bloques de cero. El
-        // financiador de la parte institucional es la COBERTURA del paciente (D-016).
+        // el que tiene monto > 0: la suma iguala la deuda sin bloques de cero. El financiador
+        // de la parte institucional es el PAGADOR del paciente (D-023): de ahi salio ese monto,
+        // via montoACargoDelPaciente, que sigue al pagador y no a la cobertura. Default
+        // referencial y editable, sin enforcement.
         $partes = [
             ['financiador_id' => null, 'monto' => $partePaciente],
-            ['financiador_id' => $sesion->paciente->cobertura_financiador_id, 'monto' => $sesion->parteInstitucion()],
+            ['financiador_id' => $sesion->paciente->pagador_financiador_id, 'monto' => $sesion->parteInstitucion()],
         ];
 
         foreach ($partes as $parte) {

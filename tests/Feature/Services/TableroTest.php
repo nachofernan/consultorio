@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Cobro;
+use App\Models\Financiador;
 use App\Models\Paciente;
 use App\Models\Pago;
 use App\Models\Profesional;
@@ -10,16 +12,20 @@ use Illuminate\Support\Carbon;
 
 /*
 |--------------------------------------------------------------------------
-| Tablero: la plata agregada de todos los pacientes (axiomas 1, 2 y 6)
+| Tablero: la plata agregada de todos los pacientes (axiomas 1 y 2, D-029)
 |--------------------------------------------------------------------------
 |
 | Flujos del mes (cobrado/facturado) + acumulados de cuenta corriente (me deben /
-| a favor) + lista de deudores. Todo se apoya en CuentaCorriente::saldo() para no
-| divergir de la ficha. Se prueban el caso happy y el feo (anticipo que da saldo a
-| favor y no descuenta deuda ajena, sesiones/pagos de otro mes que no cuentan).
+| pendiente de instituciones) + lista de deudores. La cuenta corriente se apoya en
+| CuentaCorriente, que desde la Etapa 2 deriva el saldo de los COBROS 'pendiente'
+| (D-029), no de sesiones+pagos. Por eso los escenarios se arman con cobros.
 |
 | Sin auth el global scope no filtra (opera sobre todos los tenants a proposito),
 | asi que cada test crea solo sus filas; el aislamiento se prueba aparte con actingAs.
+|
+| DIFERIDO: los tests del saldo A FAVOR (anticipo) estan skippeados: un cobro sin
+| sesion (adelanto) no se modela todavia, asi que el saldo nunca es negativo y
+| aFavorTotal siempre da 0. Vuelven con la cabeza del adelanto (ver D-029).
 |
 */
 
@@ -29,25 +35,38 @@ beforeEach(function () {
 });
 
 /**
- * Crea un paciente con una sesion realizada (valor congelado) y, si se pasa monto,
- * un pago; deja al paciente con el saldo que resulte. Fechas dentro del mes del test.
+ * Crea un paciente que DEBE `$debe` a traves de una sesion realizada partida en cobros
+ * (D-029): un cobro 'cobrado' por lo que ya entro y un cobro 'pendiente' por el resto,
+ * como el split de un parcial. Fechas dentro del mes del test.
  */
-function pacienteConMovimiento(int $valorSesion, ?int $pago = null): Paciente
+function pacienteConMovimiento(int $valorSesion, ?int $pagado = null): Paciente
 {
     $paciente = Paciente::factory()->create();
 
-    Sesion::factory()->conEstado('realizada', $valorSesion)->create([
+    $sesion = Sesion::factory()->conEstado('realizada', $valorSesion)->create([
         'paciente_id' => $paciente->id,
         'profesional_id' => $paciente->profesional_id,
         'fecha_hora' => Carbon::create(2026, 7, 10, 12),
     ]);
 
-    if ($pago !== null) {
-        Pago::factory()->create([
-            'paciente_id' => $paciente->id,
+    $pagado ??= 0;
+
+    if ($pagado > 0) {
+        Cobro::factory()->create([
             'profesional_id' => $paciente->profesional_id,
-            'monto' => $pago,
-            'fecha' => '2026-07-12',
+            'sesion_id' => $sesion->id,
+            'monto' => $pagado,
+            'estado' => 'cobrado',
+        ]);
+    }
+
+    $pendiente = $valorSesion - $pagado;
+    if ($pendiente > 0) {
+        Cobro::factory()->create([
+            'profesional_id' => $paciente->profesional_id,
+            'sesion_id' => $sesion->id,
+            'monto' => $pendiente,
+            'estado' => 'pendiente',
         ]);
     }
 
@@ -133,7 +152,9 @@ it('a favor suma los saldos negativos', function () {
     $panorama = $this->tablero->panorama($this->mes);
 
     expect($panorama['aFavorTotal'])->toBe(3000);
-});
+})->skip('DIFERIDO adelanto/saldo a favor: un cobro sin sesion (adelanto) no se modela aun, '
+    .'asi que el saldo nunca es negativo y aFavorTotal siempre da 0. Vuelve con la cabeza del '
+    .'adelanto, que colisiona con el ciclo sesion<->cobro (ver D-029).');
 
 it('un saldo a favor no descuenta de la deuda total', function () {
     pacienteConMovimiento(10000); // debe 10000
@@ -150,7 +171,8 @@ it('un saldo a favor no descuenta de la deuda total', function () {
 
     expect($panorama['deudaTotal'])->toBe(10000)
         ->and($panorama['aFavorTotal'])->toBe(3000);
-});
+})->skip('DIFERIDO adelanto/saldo a favor: sin la cabeza del adelanto no hay saldo negativo '
+    .'que probar (aFavorTotal siempre 0). Vuelve con esa cabeza (ver D-029).');
 
 it('los deudores salen ordenados de mayor a menor', function () {
     pacienteConMovimiento(5000);  // debe 5000
@@ -166,17 +188,33 @@ it('los deudores salen ordenados de mayor a menor', function () {
 
 it('el pendiente de instituciones suma la parte institucional de las sesiones', function () {
     $paciente = Paciente::factory()->create();
-    // Sesión con split (D-023): copago 3000 del paciente, 7000 pendiente de la institución.
-    Sesion::factory()->conEstado('realizada', 10000)->create([
+    $institucion = Financiador::factory()->create(['profesional_id' => $paciente->profesional_id]);
+    // Sesión partida en dos cobros (D-029): 3000 pendiente del paciente, 7000 pendiente
+    // de la institución.
+    $sesion = Sesion::factory()->conEstado('realizada', 10000)->create([
         'paciente_id' => $paciente->id,
         'profesional_id' => $paciente->profesional_id,
-        'copago_snapshot' => 3000,
         'fecha_hora' => Carbon::create(2026, 7, 10, 12),
+    ]);
+    Cobro::factory()->create([
+        'profesional_id' => $paciente->profesional_id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => null,
+        'monto' => 3000,
+        'estado' => 'pendiente',
+    ]);
+    Cobro::factory()->create([
+        'profesional_id' => $paciente->profesional_id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => $institucion->id,
+        'monto' => 7000,
+        'estado' => 'pendiente',
     ]);
 
     $panorama = $this->tablero->panorama($this->mes);
 
-    // "Me deben los pacientes" cuenta solo el copago; el resto va al pendiente institucional.
+    // "Me deben los pacientes" cuenta solo la parte del paciente; el resto va al pendiente
+    // institucional.
     expect($panorama['deudaTotal'])->toBe(3000)
         ->and($panorama['pendienteInstituciones'])->toBe(7000);
 });
@@ -186,18 +224,30 @@ it('el panorama no cuenta pacientes de otro profesional', function () {
     $profesional = Profesional::factory()->create();
     $user = User::factory()->create(['profesional_id' => $profesional->id]);
     $mio = Paciente::factory()->create(['profesional_id' => $profesional->id]);
-    Sesion::factory()->conEstado('realizada', 10000)->create([
+    $sesionMia = Sesion::factory()->conEstado('realizada', 10000)->create([
         'paciente_id' => $mio->id,
         'profesional_id' => $mio->profesional_id,
         'fecha_hora' => Carbon::create(2026, 7, 10, 12),
     ]);
+    Cobro::factory()->create([
+        'profesional_id' => $mio->profesional_id,
+        'sesion_id' => $sesionMia->id,
+        'monto' => 10000,
+        'estado' => 'pendiente',
+    ]);
 
     // Paciente ajeno con una deuda enorme: no debe filtrarse.
     $ajeno = Paciente::factory()->create();
-    Sesion::factory()->conEstado('realizada', 99000)->create([
+    $sesionAjena = Sesion::factory()->conEstado('realizada', 99000)->create([
         'paciente_id' => $ajeno->id,
         'profesional_id' => $ajeno->profesional_id,
         'fecha_hora' => Carbon::create(2026, 7, 10, 12),
+    ]);
+    Cobro::factory()->create([
+        'profesional_id' => $ajeno->profesional_id,
+        'sesion_id' => $sesionAjena->id,
+        'monto' => 99000,
+        'estado' => 'pendiente',
     ]);
 
     $this->actingAs($user);

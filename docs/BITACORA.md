@@ -5,6 +5,54 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-29 — Sesión 17: El saldo se deriva de los cobros (Etapa 2 de D-029)
+
+**Qué se hizo:**
+
+- **`CuentaCorriente` reescrito (senior):** el saldo dejó de sumar sesiones+pagos y ahora se deriva
+  de los `cobros` con estado `pendiente`. `saldo() = Σ pendiente`; `deudaPaciente() = pendiente con
+  financiador_id null`; `pendienteInstitucion() = pendiente con financiador_id no-null`. El servicio
+  solo distingue `null` vs no-`null`, no resuelve quién es el financiador. Invariante
+  `deudaPaciente + pendienteInstitucion == saldo` (D-030).
+- **Dos flecos de la Sesión 16 cerrados en el camino:** (1) el default institucional de
+  `GenerarCobrosDeSesion` pasó de `cobertura_financiador_id` (bug) a `pagador_financiador_id` —el
+  pagador es **solo referencial**, editable, sin enforcement (Decisión 2 de D-030); (2) `pagos` se
+  **jubila como fuente del saldo** (Decisión 1): el cobro es el pago mejor orquestado, una sola
+  fuente de verdad (axioma 2).
+- **Seeder remodelado a cobros:** `DatabaseSeeder` arma la base con `cobros` en vez de `pagos`
+  (usa `WithoutModelEvents` + factory directa, así que los hooks de Etapa 1 no disparan y los cobros
+  se crean a mano). Saldos verificados por paciente; estados presentes: cobrado / condonado /
+  pendiente.
+- **Tests:** núcleo del saldo verde (`CuentaCorrienteTest`, `GenerarCobrosDeSesionTest`). La
+  periferia que codifica el modelo viejo se **skippeó con nota**, no se migró (regla nueva: no
+  migrar un test a una UI que todavía no existe; se rehace una vez, en su etapa). Skips: los 3 de
+  saldo en `ActualizarPagoActionTest`, los 5 del ciclo sesión↔cobro en `ActualizarSesionActionTest`,
+  los de a-favor en `TableroTest`, más `GestionarPresentacion`/`Reporte`/ficha `sesiones`.
+- **Suite completa: 178 passed, 18 skipped, 0 failed.**
+
+**Estado en que quedó:**
+
+- Etapa 2 cerrada. El saldo ya es 100% cobros. `Pago`/`Factura`/`Presentacion` intactos pero la
+  UI que los toca quedó **in-between** (escribe a tablas que ya no mueven el saldo) hasta Etapa 3.
+- **Consecuencias aceptadas del diferido:** el saldo a favor desaparece temporalmente (sin adelanto,
+  saldo ≥ 0); el pago parcial se modela como cobro partido (un `cobrado` + un `pendiente`).
+
+**Flecos abiertos (cabezas anotadas — ver D-030):**
+
+1. **Ciclo sesión↔cobro:** cancelar/corregir una sesión realizada no mueve el saldo (no regenera
+   ni condona cobros). Pegado a la cabeza del adelanto.
+2. **Adelanto / saldo a favor:** cobro con `sesion_id` null sin modelar; saldo nunca negativo.
+3. **UI de pagos huérfana hasta Etapa 3:** los Actions de `pagos` escriben a una tabla que ya no
+   mueve el saldo; se rehacen sobre cobros cuando la UI de cobranza dé vuelta `pendiente → cobrado`.
+4. **`Tablero::cobradoEnMes` sigue leyendo `pagos`** como KPI del mes hasta Etapa 3.
+
+**Qué sigue (próxima sesión):**
+
+- **Etapa 3:** la UI de cobranza que da vuelta un cobro `pendiente → cobrado` (y des-huérfana la UI
+  de pagos). Ahí vuelven a la vida los tests de `ActualizarPagoAction` sobre cobros.
+
+---
+
 ## 2026-07-28 — Sesión 16: Cobro como bloque de imputación libre (Etapa 1 de D-029)
 
 **Qué se hizo:**

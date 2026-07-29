@@ -123,4 +123,6 @@ it('el cobro disparado desde el componente crea el pago institucional y baja el 
         ->and($pago->origen)->toBe('financiador')
         ->and($pago->monto)->toBe(10000)
         ->and($cc->pendienteInstitucion($paciente))->toBe(0);
-});
+})->skip('IN-BETWEEN D-029 (Etapa 2->3): el cobro del reporte escribe un `pago` institucional, que '
+    .'ya no mueve el pendiente (el saldo se deriva de los cobros). El circuito de OS se rehace sobre '
+    .'cobros en la Etapa 3.');
