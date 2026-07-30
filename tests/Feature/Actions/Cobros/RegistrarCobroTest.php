@@ -142,6 +142,85 @@ it('condonar un bloque baja el saldo y queda auditado', function () {
         ->and($registro->valor_nuevo)->toBe('condonado');
 });
 
+it('editar el monto de un bloque mueve el saldo sin auditar estado', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = sesionRealizadaParaCobro($paciente, 30000);
+    $cobro = $this->action->crear($sesion, 30000, null, 'cobrado', 'efectivo', '2026-07-20');
+
+    // Se cobro 30000 sobre una deuda de 30000: al dia.
+    expect(($this->saldo)($paciente))->toBe(0);
+
+    // Correccion: en realidad habian entrado 25000. El bloque sigue 'cobrado', solo cambia el monto.
+    $this->action->actualizar($cobro, 25000, null, 'cobrado', 'efectivo', '2026-07-20');
+
+    expect($cobro->fresh()->monto)->toBe(25000)
+        // Ahora tapa 5000 menos: la deuda vuelve a subir por esa diferencia.
+        ->and(($this->saldo)($paciente))->toBe(5000)
+        // El estado no cambio: no es un movimiento del libro de caja, no se audita.
+        ->and(RegistroAuditoria::where('campo', 'estado')->count())->toBe(0);
+});
+
+it('editar un bloque de pendiente a cobrado baja el saldo y audita el estado', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $cobro = cobroPendienteDe($paciente, 20000);
+
+    expect(($this->saldo)($paciente))->toBe(20000);
+
+    $this->action->actualizar($cobro, 20000, null, 'cobrado', 'transferencia', '2026-07-22');
+
+    expect($cobro->fresh()->estado)->toBe('cobrado')
+        ->and($cobro->fresh()->medio_pago)->toBe('transferencia')
+        ->and($cobro->fresh()->fecha_cobro->format('Y-m-d'))->toBe('2026-07-22')
+        ->and(($this->saldo)($paciente))->toBe(0);
+
+    $registro = RegistroAuditoria::where('campo', 'estado')->sole();
+    expect($registro->valor_anterior)->toBe('pendiente')
+        ->and($registro->valor_nuevo)->toBe('cobrado');
+});
+
+it('editar un bloque a condonado limpia medio y fecha', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $cobro = cobroPendienteDe($paciente, 20000);
+    $this->action->cobrar($cobro, 'efectivo', '2026-07-20');
+
+    // Se decide condonarlo: el estado pasa a 'condonado' y medio/fecha se limpian.
+    $this->action->actualizar($cobro, 20000, null, 'condonado', 'efectivo', '2026-07-20');
+
+    expect($cobro->fresh()->estado)->toBe('condonado')
+        ->and($cobro->fresh()->medio_pago)->toBeNull()
+        ->and($cobro->fresh()->fecha_cobro)->toBeNull()
+        // Cobrado y condonado bajan igual: sigue en 0.
+        ->and(($this->saldo)($paciente))->toBe(0);
+});
+
+it('eliminar un bloque cobrado sube el saldo: el monto vuelve a sin asignar', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = sesionRealizadaParaCobro($paciente, 30000);
+    $cobro = $this->action->crear($sesion, 30000, null, 'cobrado', 'efectivo', '2026-07-20');
+
+    // El bloque tapaba toda la deuda: al dia.
+    expect(($this->saldo)($paciente))->toBe(0);
+
+    $this->action->eliminar($cobro);
+
+    // Borrado el bloque, esos 30000 vuelven a estar sin asignar: la sesion los sigue debiendo.
+    expect(Cobro::find($cobro->id))->toBeNull()
+        ->and(($this->saldo)($paciente))->toBe(30000);
+});
+
+it('eliminar un bloque pendiente no mueve el saldo', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $cobro = cobroPendienteDe($paciente, 20000);
+
+    // Un pendiente no tapaba nada: la deuda ya era el valor entero.
+    expect(($this->saldo)($paciente))->toBe(20000);
+
+    $this->action->eliminar($cobro);
+
+    expect(Cobro::find($cobro->id))->toBeNull()
+        ->and(($this->saldo)($paciente))->toBe(20000);
+});
+
 it('revertir un cobro devuelve el bloque a pendiente y sube el saldo', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
     $cobro = cobroPendienteDe($paciente, 30000);

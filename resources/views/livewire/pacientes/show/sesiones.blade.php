@@ -1,9 +1,11 @@
 {{-- ================= SESIONES ================= --}}
-{{-- La tabla central de la ficha: cada sesión con su estado, valor, pendiente y cobrado, la
-     edición inline de celda (lápiz), el cobro rápido y "Ver más" en Acciones, y el sub-row
-     desplegable con los COBROS (bloques de imputación, D-029) — donde se cobra, condona o
-     revierte cada bloque. Recibe $sesiones, $paciente, los mapas de estado de sesión y los
-     arrays $pendientePorSesion / $cobradoPorSesion. --}}
+{{-- La tabla central de la ficha: cada sesión (fila cremita, separada por un borde de 2px) con su
+     estado, valor, pendiente y cobrado. La acción rápida del row es cambiar el estado (lápiz); el
+     valor se corrige desde "Ver más". Debajo de cada sesión, en blanco y siempre a la vista, primero
+     la línea "Sin asignar" (D-036 — la plata de la sesión que no cayó en ningún bloque, con el botón
+     "Asignar cobro") y luego sus COBROS (bloques de imputación, D-029), alineados a las mismas
+     columnas. Cada cobro se edita entero desde "Editar". Recibe $sesiones, $paciente, los mapas de
+     estado de sesión y los arrays $pendientePorSesion / $cobradoPorSesion. --}}
 <div class="mb-8">
     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
         <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Sesiones</h2>
@@ -17,16 +19,17 @@
     </div>
 
     @php
-        $cobroBadge = [
-            'pendiente' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
-            'cobrado' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-            'condonado' => 'bg-gray-100 text-gray-500 ring-gray-500/20',
+        // Estado del cobro: solo texto con color (D-036), no un pill relleno.
+        $cobroText = [
+            'pendiente' => 'text-amber-700',
+            'cobrado' => 'text-emerald-700',
+            'condonado' => 'text-gray-500',
         ];
         $cobroLabel = ['pendiente' => 'Pendiente', 'cobrado' => 'Cobrado', 'condonado' => 'Condonado'];
     @endphp
 
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-        <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <table class="min-w-full text-sm">
             <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
                 <tr>
                     {{-- Encabezados ordenables. El orden vive en la URL, así que el link
@@ -44,7 +47,7 @@
                     <th class="px-4 py-3 text-right">Acciones</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-100">
+            <tbody>
                 @forelse ($sesiones as $s)
                     @php
                         // Una sola regla visual para toda la fila: gris = todavía no es
@@ -54,12 +57,18 @@
                         $tono = $esPlata ? 'text-gray-900' : 'text-gray-400';
                         $pendiente = $pendientePorSesion[$s->id] ?? 0;
                         $cobrado = $cobradoPorSesion[$s->id] ?? 0;
-                        $tieneCobros = $s->cobros->isNotEmpty();
+                        // Sin asignar (D-036): valor_snapshot − Σ montos de sus cobros. La plata de
+                        // la sesión que no cayó en ningún bloque, pero que se debe igual.
+                        $sinAsignar = $esPlata ? ((int) $s->valor_snapshot - (int) $s->cobros->sum('monto')) : 0;
+                        // Pendiente real de la sesión = lo pendiente en bloques + lo sin asignar.
+                        // Que una parte no esté imputada no la hace desaparecer: se sigue debiendo.
+                        $pendienteReal = $pendiente + $sinAsignar;
                     @endphp
-                    <tr wire:key="sesion-{{ $s->id }}" class="hover:bg-gray-50/60">
+                    <tr wire:key="sesion-{{ $s->id }}" class="border-t-2 border-b-1 border-gray-200 bg-amber-50">
                         <td class="whitespace-nowrap px-4 py-3 {{ $tono }}">{{ $s->fecha_hora->format('d/m/Y H:i') }}</td>
 
-                        {{-- Estado: badge + lápiz. Al editar, select + guardar/cancelar. --}}
+                        {{-- Estado: badge + lápiz (única acción rápida del row). Al editar,
+                             select + guardar/cancelar. --}}
                         <td class="px-4 py-3">
                             @if ($filaEditando === $s->id && $campoEditando === 'estado')
                                 <div class="flex items-center gap-1">
@@ -89,141 +98,96 @@
                             @endif
                         </td>
 
-                        {{-- Valor: número + lápiz. Al editar, input + guardar/cancelar. --}}
+                        {{-- Valor: solo lectura en el row. Corregirlo vive en "Ver más" (D-036). --}}
                         <td class="px-4 py-3">
-                            @if ($filaEditando === $s->id && $campoEditando === 'valor')
-                                <div class="flex items-center gap-1">
-                                    <input type="number" wire:model="valorInline" class="w-24 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
-                                    <button type="button" wire:click="guardarCelda" title="Guardar" class="rounded p-1 text-emerald-600 transition hover:bg-emerald-50">
-                                        <x-icono name="check" />
-                                    </button>
-                                    <button type="button" wire:click="cancelarCelda" title="Cancelar" class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700">
-                                        <x-icono name="equis" />
-                                    </button>
-                                </div>
-                                @error('valorInline') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            @if ($s->valorPrevisto() !== null)
+                                <span class="{{ $tono }}">${{ number_format($s->valorPrevisto(), 0, ',', '.') }}</span>
                             @else
-                                <div class="flex items-center gap-1.5">
-                                    @if ($s->valorPrevisto() !== null)
-                                        <span class="{{ $tono }}">${{ number_format($s->valorPrevisto(), 0, ',', '.') }}</span>
-                                    @else
-                                        <a href="{{ route('pacientes.editar', ['paciente' => $paciente, 'volver' => 'ficha']) }}" class="text-xs font-medium text-amber-600 hover:text-amber-800" wire:navigate>Sin arancel</a>
-                                    @endif
-                                    <button type="button" wire:click="editarCelda({{ $s->id }}, 'valor')" title="Corregir valor"
-                                        class="rounded p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
-                                        <x-icono name="lapiz" class="h-3.5 w-3.5" />
-                                    </button>
-                                </div>
+                                <a href="{{ route('pacientes.editar', ['paciente' => $paciente, 'volver' => 'ficha']) }}" class="text-xs font-medium text-amber-600 hover:text-amber-800" wire:navigate>Sin arancel</a>
                             @endif
                         </td>
 
-                        {{-- Un turno que todavía no cobra no debe nada, tenga o no un número
-                             cargado: el pendiente sigue el estado, no la presencia del valor. --}}
+                        {{-- Pendiente real: lo que todavía se debe de la sesión = pendiente en
+                             bloques + sin asignar. Un turno que no cobra no debe nada. --}}
                         <td class="px-4 py-3">
                             @if (! $esPlata)
                                 <span class="text-gray-400">—</span>
-                            @elseif ($pendiente > 0)
-                                <span class="font-medium text-red-600">${{ number_format($pendiente, 0, ',', '.') }}</span>
+                            @elseif ($pendienteReal > 0)
+                                <span class="font-medium text-red-600">${{ number_format($pendienteReal, 0, ',', '.') }}</span>
+                            @elseif ($pendienteReal < 0)
+                                <span class="font-medium text-emerald-600">${{ number_format($pendienteReal, 0, ',', '.') }}</span>
                             @else
                                 <span class="text-gray-500">$0</span>
                             @endif
                         </td>
 
-                        {{-- Cobrado: si la sesión tiene bloques, un chevron los despliega en el
-                             sub-row para operarlos. Muestra lo ya cobrado (Σ bloques cobrado). --}}
+                        {{-- Cobrado: Σ bloques 'cobrado' de la sesión. Los bloques van siempre
+                             desplegados debajo (D-036), sin chevron. --}}
                         <td class="px-4 py-3 {{ $tono }}">
-                            @if ($esPlata && $tieneCobros)
-                                <button type="button" wire:click="toggleCobros({{ $s->id }})"
-                                    class="inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium transition hover:bg-gray-100">
-                                    <x-icono name="{{ $sesionCobrosAbierta === $s->id ? 'flecha-abajo' : 'chevron-derecha' }}" class="h-3.5 w-3.5 text-gray-400" />
-                                    ${{ number_format($cobrado, 0, ',', '.') }}
-                                </button>
-                            @else
-                                {{ $esPlata ? '$0' : '—' }}
-                            @endif
+                            {{ $esPlata ? '$'.number_format($cobrado, 0, ',', '.') : '—' }}
                         </td>
 
-                        {{-- Acciones al final de la fila: "+ Agregar cobro" (alta manual de un
-                             bloque sobre la deuda de la sesión, D-034) —solo si la sesión es plata,
-                             ocupa el lugar donde estaba el "$" de cobro rápido— y "Ver más", que
-                             abre el modal con todos los detalles. Los bloques ya creados se cobran
-                             desde el sub-row (chevron de "Cobrado"). --}}
-                        <td class="px-4 py-3">
-                            <div class="flex items-center justify-end gap-3">
-                                @if ($esPlata)
-                                    <button
-                                        type="button"
-                                        wire:click="abrirNuevoCobro({{ $s->id }})"
-                                        title="Agregar un cobro a esta sesión"
-                                        class="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
-                                    >
-                                        <x-icono name="mas" class="h-3.5 w-3.5" /> Agregar cobro
-                                    </button>
-                                @endif
-                                <button
-                                    type="button"
-                                    wire:click="abrirDetalleSesion({{ $s->id }})"
-                                    title="Ver todos los detalles de la sesión"
-                                    class="text-xs font-medium text-gray-500 transition hover:text-gray-900 hover:underline"
-                                >
-                                    Ver más
-                                </button>
-                            </div>
+                        {{-- Acciones del row: "Ver más" (modal con todos los detalles). Asignar y
+                             editar cada bloque vive en sus propias líneas, abajo. --}}
+                        <td class="px-4 py-3 text-right">
+                            <button
+                                type="button"
+                                wire:click="abrirDetalleSesion({{ $s->id }})"
+                                title="Ver todos los detalles de la sesión"
+                                class="text-xs font-medium text-gray-500 transition hover:text-gray-900 hover:underline"
+                            >
+                                Ver más
+                            </button>
                         </td>
                     </tr>
 
-                    {{-- Sub-row de cobros (D-029): el chevron de "Cobrado" lo abre. Aquí viven
-                         los bloques de esta sesión — quién, monto, estado, medio/fecha si entró —
-                         con los botones para cobrar / condonar un bloque pendiente y revertir uno
-                         ya asentado. --}}
-                    @if ($sesionCobrosAbierta === $s->id)
-                        <tr wire:key="cobros-{{ $s->id }}" class="bg-gray-50/60">
-                            <td colspan="6" class="px-6 py-3">
-                                <table class="min-w-full text-xs">
-                                    <tbody class="divide-y divide-gray-200">
-                                        @foreach ($s->cobros as $c)
-                                            @php $quien = $c->financiador?->nombre ?? 'Paciente'; @endphp
-                                            <tr wire:key="cobro-{{ $c->id }}">
-                                                <td class="py-1.5 pr-3 text-gray-600">{{ $quien }}</td>
-                                                <td class="py-1.5 pr-3 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
-                                                <td class="py-1.5 pr-3">
-                                                    <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $cobroBadge[$c->estado] ?? $cobroBadge['pendiente'] }}">
-                                                        {{ $cobroLabel[$c->estado] ?? $c->estado }}
-                                                    </span>
-                                                </td>
-                                                <td class="py-1.5 pr-3 text-gray-500">
-                                                    @if ($c->estado === 'cobrado')
-                                                        {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}
-                                                    @endif
-                                                </td>
-                                                <td class="py-1.5 text-right">
-                                                    <div class="flex items-center justify-end gap-2">
-                                                        @if ($c->estado === 'pendiente')
-                                                            <button type="button" wire:click="abrirCobro({{ $c->id }})"
-                                                                class="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50">
-                                                                Cobrar
-                                                            </button>
-                                                            <button type="button" wire:click="condonarCobro({{ $c->id }})"
-                                                                wire:confirm="¿Condonar este bloque de ${{ number_format((int) $c->monto, 0, ',', '.') }}? Baja de la deuda sin que entre plata."
-                                                                class="rounded-md px-2 py-1 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-800">
-                                                                Condonar
-                                                            </button>
-                                                        @else
-                                                            <button type="button" wire:click="revertirCobro({{ $c->id }})"
-                                                                wire:confirm="¿Revertir este bloque a pendiente? Vuelve a sumar al saldo."
-                                                                class="rounded-md px-2 py-1 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-800">
-                                                                Revertir
-                                                            </button>
-                                                        @endif
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                    {{-- Sin asignar (D-036): primera línea del desglose, siempre a la vista mientras
+                         la sesión genere saldo. Muestra la plata sin imputar y ofrece "Asignar cobro"
+                         (alta manual de un bloque sobre esa deuda, D-034). Fondo blanco. --}}
+                    @if ($esPlata)
+                        <tr wire:key="sinasignar-{{ $s->id }}" class="bg-white border-b-1 border-gray-200 text-xs">
+                            <td class="px-4 py-1.5"></td>
+                            <td class="px-4 py-1.5 italic text-gray-400">Sin asignar</td>
+                            <td class="px-4 py-1.5 font-medium {{ $sinAsignar > 0 ? 'text-gray-700' : 'text-gray-400' }}">${{ number_format($sinAsignar, 0, ',', '.') }}</td>
+                            <td class="px-4 py-1.5"></td>
+                            <td class="px-4 py-1.5"></td>
+                            <td class="px-4 py-1.5 text-right">
+                                <button type="button" wire:click="abrirNuevoCobro({{ $s->id }})" title="Asignar un cobro a esta sesión"
+                                    class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 transition hover:text-emerald-900 hover:underline">
+                                    <x-icono name="mas" class="h-3.5 w-3.5" /> Asignar cobro
+                                </button>
                             </td>
                         </tr>
                     @endif
+
+                    {{-- Cobros de la sesión (D-029/D-036): un row por bloque, en blanco, alineados a
+                         las columnas de arriba. Estado como texto de color, monto bajo Valor,
+                         financiador tras el monto, y —si entró plata— modo y fecha bajo Cobrado.
+                         "Editar" abre el modal que edita todo (y donde se cobra/condona/elimina). --}}
+                    @foreach ($s->cobros as $c)
+                        @php $quien = $c->financiador?->nombre ?? 'Paciente'; @endphp
+                        <tr wire:key="cobro-{{ $c->id }}" class="bg-white text-xs">
+                            <td class="px-4 py-1.5"></td>
+                            <td class="px-4 py-1.5">
+                                <span class="text-xs font-medium {{ $cobroText[$c->estado] ?? $cobroText['pendiente'] }}">
+                                    {{ $cobroLabel[$c->estado] ?? $c->estado }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-1.5 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
+                            <td class="px-4 py-1.5 text-gray-600">{{ $quien }}</td>
+                            <td class="px-4 py-1.5 text-gray-500">
+                                @if ($c->estado === 'cobrado')
+                                    {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}
+                                @endif
+                            </td>
+                            <td class="px-4 py-1.5 text-right">
+                                <button type="button" wire:click="abrirEditarCobro({{ $c->id }})"
+                                    class="text-xs font-medium text-gray-500 transition hover:text-gray-900 hover:underline">
+                                    Editar
+                                </button>
+                            </td>
+                        </tr>
+                    @endforeach
                 @empty
                     <tr>
                         <td colspan="6" class="px-4 py-8 text-center text-gray-500">Sin sesiones registradas.</td>

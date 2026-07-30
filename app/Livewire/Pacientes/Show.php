@@ -79,9 +79,22 @@ class Show extends Component
 
     public string $fecha_cobro = '';
 
-    // --- Sub-row de cobros de una sesion (chevron -> bloques) ---
-    /** Id de la sesion cuyo sub-row de cobros esta desplegado; null = ninguno. */
-    public ?int $sesionCobrosAbierta = null;
+    // --- Modal de edicion completa de un cobro (D-036: "Editar" del row) ---
+    public bool $mostrarEditarCobro = false;
+
+    /** Id del cobro que se esta editando; null = modal cerrado. */
+    public ?int $cobroEditandoId = null;
+
+    public string $editMonto = '';
+
+    /** '' = a cargo del paciente (financiador_id null); si no, el id del financiador. */
+    public string $editFinanciadorId = '';
+
+    public string $editEstado = 'pendiente';
+
+    public string $editMedio = 'transferencia';
+
+    public string $editFecha = '';
 
     // --- Modal de alta de un cobro (imputacion manual de la deuda de una sesion, D-034) ---
     public bool $mostrarNuevoCobro = false;
@@ -438,13 +451,13 @@ class Show extends Component
     */
 
     /**
-     * Abre la edicion de una celda. Es el camino rapido para el cambio de todos los dias
-     * (marcar una sesion como realizada, corregir un monto); para tocar el resto de los
-     * campos esta el modal.
+     * Abre la edicion de una celda. Es el camino rapido para el cambio de todos los dias:
+     * marcar una sesion como realizada (D-036: la unica accion rapida del row es el estado).
+     * Corregir el valor de la sesion vive en el modal "Ver más", no en el row.
      */
     public function editarCelda(int $sesionId, string $campo): void
     {
-        if (! in_array($campo, ['estado', 'valor'], true)) {
+        if ($campo !== 'estado') {
             return;
         }
 
@@ -467,32 +480,22 @@ class Show extends Component
     }
 
     /**
-     * Guarda la celda en edicion delegando en el Action que corresponda: el estado en
-     * {@see ActualizarSesionAction::cambiarEstado()} (congela el arancel si la sesion cruza
-     * a cobrar) y el valor en {@see ActualizarSesionAction::corregirValor()} (mueve el saldo,
-     * auditado). Este componente no recalcula nada: el saldo que muestra sale de
-     * CuentaCorriente en render().
+     * Guarda el estado en edicion delegando en {@see ActualizarSesionAction::cambiarEstado()}
+     * (congela el arancel si la sesion cruza a cobrar). Es la unica celda editable inline del row
+     * (D-036); el valor se corrige desde el modal "Ver más". Este componente no recalcula nada: el
+     * saldo que muestra sale de CuentaCorriente en render().
      */
     public function guardarCelda(ActualizarSesionAction $accion): void
     {
         $sesion = $this->paciente->sesiones()->findOrFail($this->filaEditando);
 
-        if ($this->campoEditando === 'estado') {
-            // Validacion del borde: el valor llega del cliente y decide si la sesion cobra.
-            $this->validate(['valorInline' => ['required', 'in:'.implode(',', Sesion::ESTADOS)]], [], [
-                'valorInline' => 'estado',
-            ]);
+        // Validacion del borde: el valor llega del cliente y decide si la sesion cobra.
+        $this->validate(['valorInline' => ['required', 'in:'.implode(',', Sesion::ESTADOS)]], [], [
+            'valorInline' => 'estado',
+        ]);
 
-            $accion->cambiarEstado($sesion, $this->valorInline);
-            session()->flash('ok', 'Estado actualizado.');
-        } else {
-            $this->validate(['valorInline' => ['required', 'integer', 'min:0']], [], [
-                'valorInline' => 'valor',
-            ]);
-
-            $accion->corregirValor($sesion, (int) $this->valorInline);
-            session()->flash('ok', 'Valor corregido.');
-        }
+        $accion->cambiarEstado($sesion, $this->valorInline);
+        session()->flash('ok', 'Estado actualizado.');
 
         $this->cancelarCelda();
     }
@@ -504,12 +507,94 @@ class Show extends Component
     */
 
     /**
-     * Despliega (o cierra) el sub-row con los cobros (bloques) de una sesion. Solo estado de
-     * presentacion: cada bloque trae sus propias acciones (cobrar/condonar/revertir).
+     * Abre el modal de edicion completa de un cobro (D-036). Prefillea todos los campos con lo
+     * que el bloque ya tiene; el estado se elige ahi mismo, asi que cobrar/condonar/revertir dejan
+     * de ser botones sueltos y pasan a ser el estado del formulario. Se resuelve por la relacion
+     * del paciente ({@see Paciente::cobros()}): un id ajeno no resuelve.
      */
-    public function toggleCobros(int $sesionId): void
+    public function abrirEditarCobro(int $cobroId): void
     {
-        $this->sesionCobrosAbierta = $this->sesionCobrosAbierta === $sesionId ? null : $sesionId;
+        $cobro = $this->paciente->cobros()->findOrFail($cobroId);
+
+        $this->cobroEditandoId = $cobro->id;
+        $this->editMonto = (string) $cobro->monto;
+        $this->editFinanciadorId = $cobro->financiador_id !== null ? (string) $cobro->financiador_id : '';
+        $this->editEstado = $cobro->estado;
+        $this->editMedio = $cobro->medio_pago ?? ($this->paciente->forma_pago ?? 'transferencia');
+        $this->editFecha = $cobro->fecha_cobro?->format('Y-m-d') ?? now()->format('Y-m-d');
+        $this->resetValidation();
+        $this->mostrarEditarCobro = true;
+    }
+
+    public function cerrarEditarCobro(): void
+    {
+        $this->mostrarEditarCobro = false;
+        $this->cobroEditandoId = null;
+        $this->resetValidation();
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    protected function rulesEditarCobro(): array
+    {
+        $cobrado = $this->editEstado === 'cobrado';
+
+        return [
+            'editMonto' => ['required', 'integer', 'min:1'],
+            'editFinanciadorId' => ['nullable', 'integer'],
+            'editEstado' => ['required', 'in:'.implode(',', Cobro::ESTADOS)],
+            'editMedio' => [$cobrado ? 'required' : 'nullable', 'in:efectivo,transferencia'],
+            'editFecha' => [$cobrado ? 'required' : 'nullable', 'date'],
+        ];
+    }
+
+    /**
+     * Guarda la edicion del cobro via {@see RegistrarCobro::actualizar()}: monto, financiador,
+     * estado y —si queda cobrado— medio y fecha, todo de una. No decide plata acá (axioma 3): el
+     * Action mueve el saldo (que se recalcula en render()) y audita el cambio de estado. El cobro
+     * se resuelve por la relacion del paciente, asi que un id ajeno corta antes de tocar nada.
+     */
+    public function guardarEditarCobro(RegistrarCobro $accion): void
+    {
+        $datos = $this->validate($this->rulesEditarCobro(), [], [
+            'editMonto' => 'monto',
+            'editFinanciadorId' => 'financiador',
+            'editEstado' => 'estado',
+            'editMedio' => 'medio de pago',
+            'editFecha' => 'fecha',
+        ]);
+
+        $cobro = $this->paciente->cobros()->findOrFail($this->cobroEditandoId);
+
+        $cobrado = $datos['editEstado'] === 'cobrado';
+
+        $accion->actualizar(
+            $cobro,
+            (int) $datos['editMonto'],
+            $this->editFinanciadorId !== '' ? (int) $this->editFinanciadorId : null,
+            $datos['editEstado'],
+            $cobrado ? $this->editMedio : null,
+            $cobrado ? $this->editFecha : null,
+        );
+
+        $this->cerrarEditarCobro();
+        session()->flash('ok', 'Cobro actualizado.');
+    }
+
+    /**
+     * Elimina el cobro abierto en el modal via {@see RegistrarCobro::eliminar()}: el monto vuelve
+     * a "sin asignar" en la sesion (la deuda sigue, deja de estar imputada). El saldo se recalcula
+     * en render(). Se resuelve por la relacion del paciente, asi que un id ajeno corta antes.
+     */
+    public function eliminarCobro(RegistrarCobro $accion): void
+    {
+        $cobro = $this->paciente->cobros()->findOrFail($this->cobroEditandoId);
+
+        $accion->eliminar($cobro);
+
+        $this->cerrarEditarCobro();
+        session()->flash('ok', 'Cobro eliminado. El monto volvió a sin asignar.');
     }
 
     /**
@@ -873,6 +958,12 @@ class Show extends Component
             ? $sesiones->firstWhere('id', $this->sesionParaCobroId)
             : null;
 
+        // El bloque que edita el modal de edicion (D-036): se busca entre los cobros ya cargados,
+        // sin una query extra. Null salvo que el modal de edicion este abierto.
+        $cobroEditando = $this->mostrarEditarCobro && $this->cobroEditandoId !== null
+            ? $sesiones->flatMap->cobros->firstWhere('id', $this->cobroEditandoId)
+            : null;
+
         // Opciones de financiador del alta de cobro: el paciente (financiador null) mas los que
         // tiene asignados (pagador y cobertura, deduplicados). El modal agrega "Paciente" arriba.
         $financiadoresCobro = collect([$this->paciente->pagadorFinanciador, $this->paciente->coberturaFinanciador])
@@ -884,6 +975,7 @@ class Show extends Component
             'paciente' => $this->paciente,
             'sesionDetalle' => $sesionDetalle,
             'cobroActivo' => $cobroActivo,
+            'cobroEditando' => $cobroEditando,
             'sesionNuevoCobro' => $sesionNuevoCobro,
             'financiadoresCobro' => $financiadoresCobro,
             'saldo' => $saldo,

@@ -137,6 +137,32 @@ it('revertir un bloque cobrado lo devuelve a pendiente y el paciente vuelve a de
     expect(($this->saldo)())->toBe(30000);
 });
 
+it('eliminar un cobro desde el editar lo borra y el monto vuelve a sin asignar', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+    $cobro = Cobro::factory()->cobrado()->create([
+        'profesional_id' => $this->profesional->id,
+        'sesion_id' => $sesion->id,
+        'financiador_id' => null,
+        'monto' => 30000,
+    ]);
+
+    // El bloque cobrado tapaba toda la deuda: al dia.
+    expect(($this->saldo)())->toBe(0);
+
+    Livewire::actingAs($this->user)
+        ->test(Show::class, ['paciente' => $this->paciente])
+        ->call('abrirEditarCobro', $cobro->id)
+        ->assertSet('cobroEditandoId', $cobro->id)
+        ->call('eliminarCobro')
+        ->assertSet('mostrarEditarCobro', false);
+
+    // Borrado el bloque, la sesion vuelve a deber sus 30000 (sin asignar).
+    expect(Cobro::find($cobro->id))->toBeNull();
+    expect(($this->saldo)())->toBe(30000);
+});
+
 it('el lapiz del estado marca la sesion como realizada y congela el arancel', function () {
     $sesion = Sesion::factory()->programada()->for($this->paciente)->create([
         'profesional_id' => $this->profesional->id,
@@ -154,7 +180,9 @@ it('el lapiz del estado marca la sesion como realizada y congela el arancel', fu
     expect(($this->saldo)())->toBe(30000);
 });
 
-it('el lapiz del valor abre con el previsto derivado y corrige el numero', function () {
+it('la unica celda editable inline del row es el estado', function () {
+    // D-036: el valor dejo de editarse desde el row (vive en el modal "Ver más"). editarCelda
+    // solo abre el estado; cualquier otro campo es un no-op que no abre ninguna fila.
     $sesion = Sesion::factory()->programada()->for($this->paciente)->create([
         'profesional_id' => $this->profesional->id,
     ]);
@@ -162,14 +190,8 @@ it('el lapiz del valor abre con el previsto derivado y corrige el numero', funct
     Livewire::actingAs($this->user)
         ->test(Show::class, ['paciente' => $this->paciente])
         ->call('editarCelda', $sesion->id, 'valor')
-        // Abre con el arancel derivado, que es el numero que se ve en pantalla (D-019).
-        ->assertSet('valorInline', '30000')
-        ->set('valorInline', '18000')
-        ->call('guardarCelda');
-
-    expect($sesion->fresh()->valor_snapshot)->toBe(18000);
-    // Sigue sin cobrar: corregir el valor no cambia el estado (axioma 6).
-    expect(($this->saldo)())->toBe(0);
+        ->assertSet('filaEditando', null)
+        ->assertSet('campoEditando', null);
 });
 
 it('ver mas abre la sesion en modo lectura y el boton editar pasa a inputs', function () {
@@ -227,10 +249,11 @@ it('no se puede tocar la sesion ni el cobro de un paciente ajeno desde esta fich
     $componente = Livewire::actingAs($this->user)->test(Show::class, ['paciente' => $this->paciente]);
 
     expect(fn () => $componente->call('abrirNuevoCobro', $ajena->id))->toThrow(ModelNotFoundException::class);
-    expect(fn () => $componente->call('editarCelda', $ajena->id, 'valor'))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('editarCelda', $ajena->id, 'estado'))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirDetalleSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirEdicionSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('abrirEditarCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('condonarCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('revertirCobro', $cobroAjeno->id))->toThrow(ModelNotFoundException::class);
 

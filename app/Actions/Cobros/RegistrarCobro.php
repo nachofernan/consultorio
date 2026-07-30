@@ -65,6 +65,61 @@ class RegistrarCobro
     }
 
     /**
+     * Edita un bloque entero desde la ficha (D-036): monto, financiador, estado y —si queda
+     * 'cobrado'— medio y fecha, todo de una. Es la via UNICA de correccion completa de un cobro:
+     * el "Editar" del row reemplaza a los botones sueltos de cobrar/condonar/revertir, que pasan
+     * a ser el estado que se elige en este mismo formulario.
+     *
+     * Toca la plata de lleno por dos frentes (axioma 2): el monto cambia cuanto tapa el bloque
+     * y el estado cambia si tapa (cobrado/condonado bajan el saldo, pendiente no). El medio y la
+     * fecha solo viven mientras el estado sea 'cobrado'; en cualquier otro se limpian, igual que
+     * en {@see cobrar()}/{@see condonar()}. Audita el cambio de 'estado' solo si de veras cambio
+     * —una correccion de monto sola no es un movimiento del libro de caja—.
+     *
+     * Cubierto por: RegistrarCobroTest ('editar el monto de un bloque mueve el saldo sin auditar
+     * estado', 'editar un bloque de pendiente a cobrado baja el saldo y audita el estado', 'editar
+     * un bloque a condonado limpia medio y fecha').
+     */
+    public function actualizar(
+        Cobro $cobro,
+        int $monto,
+        ?int $financiadorId,
+        string $estado,
+        ?string $medioPago = null,
+        ?string $fecha = null,
+    ): Cobro {
+        $anterior = $cobro->estado;
+
+        $cobro->update([
+            'financiador_id' => $financiadorId,
+            'monto' => $monto,
+            'estado' => $estado,
+            'medio_pago' => $estado === 'cobrado' ? $medioPago : null,
+            'fecha_cobro' => $estado === 'cobrado' ? $fecha : null,
+        ]);
+
+        if ($anterior !== $estado) {
+            RegistroAuditoria::registrar($cobro, 'estado', $anterior, $estado);
+        }
+
+        return $cobro;
+    }
+
+    /**
+     * Elimina un bloque (D-036): su monto vuelve a quedar "sin asignar" en la sesion, que sigue
+     * debiendo esa parte (la deuda no se va, solo deja de estar imputada). Si el bloque estaba
+     * 'cobrado'/'condonado', el saldo del paciente vuelve a subir por lo que tapaba (axioma 2).
+     * Es la salida del "Editar": borrar el bloque en vez de moverle el estado.
+     *
+     * Cubierto por: RegistrarCobroTest ('eliminar un bloque cobrado sube el saldo: el monto vuelve
+     * a sin asignar', 'eliminar un bloque pendiente no mueve el saldo').
+     */
+    public function eliminar(Cobro $cobro): void
+    {
+        $cobro->delete();
+    }
+
+    /**
      * Cobra un bloque: 'pendiente' → 'cobrado'. Registra con que medio y en que fecha entro
      * la plata, y baja el saldo del paciente por el monto del cobro (axioma 2). Audita el
      * cambio de 'estado'.
