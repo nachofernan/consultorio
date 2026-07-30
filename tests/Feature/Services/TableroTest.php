@@ -23,9 +23,11 @@ use Illuminate\Support\Carbon;
 | Sin auth el global scope no filtra (opera sobre todos los tenants a proposito),
 | asi que cada test crea solo sus filas; el aislamiento se prueba aparte con actingAs.
 |
-| DIFERIDO: los tests del saldo A FAVOR (anticipo) estan skippeados: un cobro sin
-| sesion (adelanto) no se modela todavia, asi que el saldo nunca es negativo y
-| aFavorTotal siempre da 0. Vuelven con la cabeza del adelanto (ver D-029).
+| DIFERIDO: los tests del saldo A FAVOR por ANTICIPO estan skippeados: el cobro sin sesion
+| no se modela todavia (y estos dos aun arman el viejo Pago, ya borrado). El a-favor por
+| SOBREPAGO de una sesion SI es real (imputar de mas deja el saldo negativo, D-035; cubierto
+| en CuentaCorrienteTest); lo diferido es solo la via anticipo. Vuelve con la cabeza del
+| adelanto (ver D-029).
 |
 */
 
@@ -165,9 +167,9 @@ it('a favor suma los saldos negativos', function () {
     $panorama = $this->tablero->panorama($this->mes);
 
     expect($panorama['aFavorTotal'])->toBe(3000);
-})->skip('DIFERIDO adelanto/saldo a favor: un cobro sin sesion (adelanto) no se modela aun, '
-    .'asi que el saldo nunca es negativo y aFavorTotal siempre da 0. Vuelve con la cabeza del '
-    .'adelanto, que colisiona con el ciclo sesion<->cobro (ver D-029).');
+})->skip('DIFERIDO a-favor por ANTICIPO: el cobro sin sesion no se modela aun (este test aun arma '
+    .'un Pago, ya borrado). El a-favor por sobrepago de una sesion si es real (D-035); vuelve la via '
+    .'anticipo con la cabeza del adelanto, que colisiona con el ciclo sesion<->cobro (ver D-029).');
 
 it('un saldo a favor no descuenta de la deuda total', function () {
     pacienteConMovimiento(10000); // debe 10000
@@ -184,8 +186,9 @@ it('un saldo a favor no descuenta de la deuda total', function () {
 
     expect($panorama['deudaTotal'])->toBe(10000)
         ->and($panorama['aFavorTotal'])->toBe(3000);
-})->skip('DIFERIDO adelanto/saldo a favor: sin la cabeza del adelanto no hay saldo negativo '
-    .'que probar (aFavorTotal siempre 0). Vuelve con esa cabeza (ver D-029).');
+})->skip('DIFERIDO a-favor por ANTICIPO: el cobro sin sesion no se modela aun (este test aun arma '
+    .'un Pago, ya borrado). El a-favor por sobrepago de una sesion si es real (D-035). Vuelve la via '
+    .'anticipo con la cabeza del adelanto (ver D-029).');
 
 it('los deudores salen ordenados de mayor a menor', function () {
     pacienteConMovimiento(5000);  // debe 5000

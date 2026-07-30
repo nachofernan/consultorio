@@ -21,8 +21,9 @@ Ninguna decisión de este proyecto —y **menos que ninguna las técnicas**— e
 stack, la base de datos, Livewire vs Filament, la estructura de carpetas: todo es hipótesis de
 trabajo revisable cuando aparece un motivo real. Lo que **sí** es estable son los axiomas de
 arquitectura de más abajo, y aun esos se cambian con una charla explícita, no de contrabando.
-Cuando algo se decide o se revierte, se anota en `docs/DECISIONES.md`. No se reescribe el pasado:
-una decisión que cae se marca con una entrada nueva que la reemplaza.
+Cuando algo se decide o se revierte, se anota en `docs/DECISIONES.md`, que es una **referencia
+viva**, no una bitácora: si una decisión se rompe, se reescribe ahí mismo con el motivo nuevo, no se
+apila una entrada que la derogue.
 
 ## Los modos de trabajo
 
@@ -97,7 +98,7 @@ Son las reglas que no se negocian sin una conversación explícita. Todo lo dem�
    valor anterior/nuevo, cuándo — append-only, sin `updated_at`). Se audita **por campo explícito**,
    no el modelo completo: cada Action que cambia un campo auditable llama al registro a mano, sin
    Observers ni Events genéricos. Campos de contacto (nombre, teléfono, email) no se auditan — si se
-   pisan, se pisan, no son una decisión de seguimiento. Ver D-013.
+   pisan, se pisan, no son una decisión de seguimiento. Ver `docs/DECISIONES.md` → Auditoría.
 
 2. **Cargos y pagos son la fuente de verdad; el saldo se deriva.** La cuenta corriente de un
    paciente es `Σ cargos_del_paciente − Σ pagos_aplicados`. Se puede **cachear** el saldo por
@@ -198,9 +199,11 @@ a lo sumo manda un screenshot con el detalle que vio.
 - `README.md` — el documento del producto: visión, dominio, modelo de datos, reglas de negocio,
   roadmap. Es la fuente de verdad del *qué*. Se actualiza cuando cambia el diseño o se agrega un
   paso de setup relevante.
-- `docs/DECISIONES.md` — bitácora **append-only** de decisiones de diseño y arquitectura, con el
-  motivo y lo que se descartó. Cuando una charla cierra algo, se anota acá. No se reescribe el
-  pasado: si una decisión se revierte, se agrega una entrada nueva que la revierte.
+- `docs/DECISIONES.md` — **referencia viva** de las decisiones de diseño y arquitectura y su
+  porqué, organizada por tema (no por número). Cuando una charla cierra algo, se anota acá; si una
+  decisión se rompe, se reescribe en su lugar con el motivo nuevo. No es una legislación: es una
+  referencia. Donde el motivo de un cambio importa para no repetir el error, queda una línea; el
+  resto del arqueo no se guarda.
 - `docs/ROADMAP.md` — las fases del proyecto, se tachan a medida que avanzan.
 - `docs/CHANGELOG.md` — qué cambió y cuándo, en formato *Keep a Changelog*. Se actualiza al cerrar
   cada etapa que deja algo funcionando.

@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Actions\Cobros\GenerarCobrosDeSesion;
 use App\Models\Concerns\BelongsToProfesional;
+use App\Services\CuentaCorriente;
 use Database\Factories\CobroFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,19 +13,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Cobro: un bloque de imputacion de la deuda de una sesion (D-029). El nombre tecnico del
  * primitivo es "imputacion"; la entidad se llama Cobro por legibilidad (decision del usuario).
  *
- * Una sesion realizada es una deuda por su valor, y esa deuda se divide en uno o varios
- * cobros. Cada cobro dice: cuanto ({@see $monto}), a quien se le imputa ({@see financiador()}
- * null = el paciente) y en que estado esta ({@see ESTADOS}). Ej. una prepaga con copago:
- * un cobro de 6.000 al paciente + un cobro de 14.000 a la institucion.
+ * Una sesion realizada es una deuda por su valor, y el usuario la va dividiendo en uno o
+ * varios cobros. Cada cobro dice: cuanto ({@see $monto}), a quien se le imputa
+ * ({@see financiador()} null = el paciente) y en que estado esta ({@see ESTADOS}). Ej. una
+ * prepaga con copago: un cobro de 6.000 al paciente + un cobro de 14.000 a la institucion.
+ *
+ * La sesion NO los crea sola al realizarse (D-034): genera la necesidad de imputar, no un
+ * bloque. Pueden ser cero (deuda entera sin asignar) o varios; lo sin asignar sigue contando
+ * como deuda del paciente ({@see CuentaCorriente::deudaPaciente()}).
  *
  * La {@see factura()} y la {@see presentacion()} son ETIQUETAS que se le pegan al cobro
  * (D-029 invierte la dependencia de D-025/D-028: el bloque existe primero, el comprobante o
  * el lote se le adjunta), no contenedores.
- *
- * ETAPA 1: los cobros se crean al realizarse la sesion (via
- * {@see GenerarCobrosDeSesion}) pero NO alimentan todavia la cuenta
- * corriente —eso es Etapa 2, donde el saldo se derivara de los cobros en vez de
- * copago_snapshot—. Por eso este modelo no tiene todavia logica de plata: es estructura.
  */
 class Cobro extends Model
 {

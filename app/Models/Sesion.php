@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Actions\Cobros\GenerarCobrosDeSesion;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Concerns\BelongsToProfesional;
 use App\Services\CuentaCorriente;
@@ -305,11 +304,11 @@ class Sesion extends Model
     }
 
     /**
-     * Los cobros (bloques de imputacion) en que se divide la deuda de esta sesion (D-029).
-     * Una sesion realizada arma sus cobros por defecto al realizarse
-     * ({@see GenerarCobrosDeSesion}): uno al paciente, y —si hay parte
-     * institucional— otro a la institucion. La suma de sus montos iguala la deuda de la
-     * sesion. ETAPA 1: existen pero todavia no alimentan el saldo (Etapa 2).
+     * Los cobros (bloques de imputacion) que el usuario fue creando sobre la deuda de esta
+     * sesion (D-034). La sesion NO los arma sola al realizarse: es una deuda por su valor, y
+     * cada cobro es una decision posterior sobre una tajada —a quien se imputa y en que estado
+     * esta—. Pueden ser cero (la deuda entera sin asignar) o varios; la deuda sin bloque sigue
+     * contando en el saldo ({@see CuentaCorriente::saldo()}).
      *
      * @return HasMany<Cobro, $this>
      */

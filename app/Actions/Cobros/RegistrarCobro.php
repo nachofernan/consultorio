@@ -4,6 +4,7 @@ namespace App\Actions\Cobros;
 
 use App\Models\Cobro;
 use App\Models\RegistroAuditoria;
+use App\Models\Sesion;
 use App\Services\CuentaCorriente;
 
 /**
@@ -25,6 +26,44 @@ use App\Services\CuentaCorriente;
  */
 class RegistrarCobro
 {
+    /**
+     * Crea un bloque (cobro) sobre la deuda de una sesion (D-034): el alta MANUAL con la que el
+     * usuario va imputando la deuda a tajadas. La sesion no arma bloques sola; cada uno es una
+     * decision suya sobre cuanto ({@see $monto}), a quien ({@see $financiadorId}, null = el
+     * paciente) y en que estado nace ({@see $estado}: 'pendiente' o 'cobrado').
+     *
+     * Monto LIBRE a proposito: no se valida contra el valor de la sesion. Pasarse (imputar mas
+     * que el valor) esta permitido —el borde solo avisa, no bloquea (decision del usuario)—; el
+     * saldo del paciente absorbe el exceso como cualquier otro numero (axioma 2). Igual que el
+     * resto del Action toca la plata de lleno: un bloque que nace 'cobrado' baja el saldo en el
+     * acto ({@see CuentaCorriente::saldo()}); uno 'pendiente' no lo mueve (todavia se debe).
+     *
+     * profesional_id se fija del de la sesion, no de auth: el bloque pertenece al mismo tenant
+     * que su sesion, sin depender del contexto HTTP. El alta no se audita por ahora (es el
+     * nacimiento del registro; lo auditado son los movimientos de estado posteriores).
+     *
+     * Cubierto por: RegistrarCobroTest ('crear un bloque pendiente no mueve el saldo', 'crear un
+     * bloque cobrado baja el saldo y guarda medio y fecha', 'crear un bloque permite pasarse del
+     * valor de la sesion').
+     */
+    public function crear(
+        Sesion $sesion,
+        int $monto,
+        ?int $financiadorId,
+        string $estado,
+        ?string $medioPago = null,
+        ?string $fecha = null,
+    ): Cobro {
+        return $sesion->cobros()->create([
+            'profesional_id' => $sesion->profesional_id,
+            'financiador_id' => $financiadorId,
+            'monto' => $monto,
+            'estado' => $estado,
+            'medio_pago' => $estado === 'cobrado' ? $medioPago : null,
+            'fecha_cobro' => $estado === 'cobrado' ? $fecha : null,
+        ]);
+    }
+
     /**
      * Cobra un bloque: 'pendiente' → 'cobrado'. Registra con que medio y en que fecha entro
      * la plata, y baja el saldo del paciente por el monto del cobro (axioma 2). Audita el

@@ -83,6 +83,23 @@ class Show extends Component
     /** Id de la sesion cuyo sub-row de cobros esta desplegado; null = ninguno. */
     public ?int $sesionCobrosAbierta = null;
 
+    // --- Modal de alta de un cobro (imputacion manual de la deuda de una sesion, D-034) ---
+    public bool $mostrarNuevoCobro = false;
+
+    /** Id de la sesion sobre cuya deuda se esta creando el bloque; null = modal cerrado. */
+    public ?int $sesionParaCobroId = null;
+
+    public string $nuevoMonto = '';
+
+    /** '' = a cargo del paciente (financiador_id null); si no, el id del financiador. */
+    public string $nuevoFinanciadorId = '';
+
+    public string $nuevoEstadoCobro = 'pendiente';
+
+    public string $nuevoMedio = 'transferencia';
+
+    public string $nuevaFechaCobro = '';
+
     // --- Modal de armado de presentacion (lote de obra social, D-025) ---
     public bool $mostrarPresentacion = false;
 
@@ -496,26 +513,6 @@ class Show extends Component
     }
 
     /**
-     * Camino rapido de cobro desde la fila: si la sesion tiene UN solo bloque pendiente
-     * (el caso particular), abre el modal directo sobre el. Si tiene varios (copago:
-     * paciente + institucion), despliega el sub-row para elegir cual. Las sesiones y sus
-     * cobros se resuelven por la relacion del paciente: un id ajeno no resuelve.
-     */
-    public function cobrarSesion(int $sesionId): void
-    {
-        $sesion = $this->paciente->sesiones()->with('cobros')->findOrFail($sesionId);
-        $pendientes = $sesion->cobros->where('estado', 'pendiente')->values();
-
-        if ($pendientes->count() === 1) {
-            $this->abrirCobro($pendientes->first()->id);
-
-            return;
-        }
-
-        $this->sesionCobrosAbierta = $sesionId;
-    }
-
-    /**
      * Abre el modal de cobro cargado con un bloque puntual. El bloque ya sabe cuanto y de
      * quien; el modal solo pregunta con que medio y en que fecha entro la plata. Se resuelve
      * por la relacion del paciente ({@see Paciente::cobros()}): un id ajeno —de otro paciente
@@ -596,6 +593,86 @@ class Show extends Component
         $accion->revertir($cobro);
 
         session()->flash('ok', 'Cobro revertido a pendiente.');
+    }
+
+    /**
+     * Abre el modal de alta de un bloque sobre la deuda de una sesion. Prefillea el monto con lo
+     * que todavia esta sin asignar (valor − Σ montos de los cobros ya creados): el caso comun es
+     * imputar el resto entero, y desde ese numero el usuario baja si quiere partirlo. El
+     * financiador arranca en el paciente y el estado en 'pendiente'. La sesion se resuelve por la
+     * relacion del paciente: un id ajeno no resuelve.
+     */
+    public function abrirNuevoCobro(int $sesionId): void
+    {
+        $sesion = $this->paciente->sesiones()->with('cobros')->findOrFail($sesionId);
+
+        $sinAsignar = (int) $sesion->valor_snapshot - (int) $sesion->cobros->sum('monto');
+
+        $this->sesionParaCobroId = $sesion->id;
+        $this->nuevoMonto = $sinAsignar > 0 ? (string) $sinAsignar : '';
+        $this->nuevoFinanciadorId = '';
+        $this->nuevoEstadoCobro = 'pendiente';
+        $this->nuevoMedio = $this->paciente->forma_pago ?? 'transferencia';
+        $this->nuevaFechaCobro = now()->format('Y-m-d');
+        $this->resetValidation();
+        $this->mostrarNuevoCobro = true;
+    }
+
+    public function cerrarNuevoCobro(): void
+    {
+        $this->mostrarNuevoCobro = false;
+        $this->sesionParaCobroId = null;
+        $this->resetValidation();
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    protected function rulesNuevoCobro(): array
+    {
+        $cobrado = $this->nuevoEstadoCobro === 'cobrado';
+
+        return [
+            'nuevoMonto' => ['required', 'integer', 'min:1'],
+            'nuevoFinanciadorId' => ['nullable', 'integer'],
+            'nuevoEstadoCobro' => ['required', 'in:pendiente,cobrado'],
+            'nuevoMedio' => [$cobrado ? 'required' : 'nullable', 'in:efectivo,transferencia'],
+            'nuevaFechaCobro' => [$cobrado ? 'required' : 'nullable', 'date'],
+        ];
+    }
+
+    /**
+     * Crea el bloque cargado en el modal via {@see RegistrarCobro::crear()}. No decide plata acá
+     * (axioma 3): el Action lo cuelga de la sesion y —si nace 'cobrado'— baja el saldo, que se
+     * recalcula solo en render(). El monto es libre: pasarse del valor esta permitido (el modal
+     * avisa en vivo, no bloquea). La sesion se resuelve por la relacion del paciente, asi que un
+     * id ajeno corta antes de crear nada.
+     */
+    public function guardarNuevoCobro(RegistrarCobro $accion): void
+    {
+        $datos = $this->validate($this->rulesNuevoCobro(), [], [
+            'nuevoMonto' => 'monto',
+            'nuevoFinanciadorId' => 'financiador',
+            'nuevoEstadoCobro' => 'estado',
+            'nuevoMedio' => 'medio de pago',
+            'nuevaFechaCobro' => 'fecha',
+        ]);
+
+        $sesion = $this->paciente->sesiones()->findOrFail($this->sesionParaCobroId);
+
+        $cobrado = $datos['nuevoEstadoCobro'] === 'cobrado';
+
+        $accion->crear(
+            $sesion,
+            (int) $datos['nuevoMonto'],
+            $this->nuevoFinanciadorId !== '' ? (int) $this->nuevoFinanciadorId : null,
+            $datos['nuevoEstadoCobro'],
+            $cobrado ? $this->nuevoMedio : null,
+            $cobrado ? $this->nuevaFechaCobro : null,
+        );
+
+        $this->cerrarNuevoCobro();
+        session()->flash('ok', 'Cobro creado.');
     }
 
     /*
@@ -790,10 +867,25 @@ class Show extends Component
             ? $sesiones->flatMap->cobros->firstWhere('id', $this->cobroId)
             : null;
 
+        // La sesion sobre cuya deuda se esta creando un bloque (modal de alta): se toma de la
+        // coleccion ya cargada (con sus cobros) para que el modal muestre en vivo el "sin asignar".
+        $sesionNuevoCobro = $this->mostrarNuevoCobro && $this->sesionParaCobroId !== null
+            ? $sesiones->firstWhere('id', $this->sesionParaCobroId)
+            : null;
+
+        // Opciones de financiador del alta de cobro: el paciente (financiador null) mas los que
+        // tiene asignados (pagador y cobertura, deduplicados). El modal agrega "Paciente" arriba.
+        $financiadoresCobro = collect([$this->paciente->pagadorFinanciador, $this->paciente->coberturaFinanciador])
+            ->filter()
+            ->unique('id')
+            ->values();
+
         return view('livewire.pacientes.show', [
             'paciente' => $this->paciente,
             'sesionDetalle' => $sesionDetalle,
             'cobroActivo' => $cobroActivo,
+            'sesionNuevoCobro' => $sesionNuevoCobro,
+            'financiadoresCobro' => $financiadoresCobro,
             'saldo' => $saldo,
             'deudaPaciente' => $deudaPaciente,
             'pendienteInstitucion' => $pendienteInstitucion,

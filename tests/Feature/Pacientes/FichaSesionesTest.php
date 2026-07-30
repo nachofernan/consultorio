@@ -21,8 +21,9 @@ use Livewire\Livewire;
 | error de cableado ahi mueve la plata mal aunque el Action este perfecto. Estos
 | tests cubren ese pegamento, no la logica de dominio de nuevo.
 |
-| Un cobro se opera por bloque: el factory no los genera (los arma GenerarCobrosDeSesion
-| en el flujo real), asi que cada test que cobra crea a mano el bloque pendiente.
+| Un cobro se opera por bloque: no nacen con la sesion (D-034: la sesion realizada es una
+| deuda, el usuario crea los bloques despues), asi que cada test que cobra crea a mano el
+| bloque pendiente.
 |
 */
 
@@ -45,7 +46,39 @@ function bloquePendiente(Sesion $sesion, int $monto): Cobro
     ]);
 }
 
-it('cobrar desde la fila da vuelta el bloque y baja el saldo', function () {
+it('agregar un cobro desde la ficha crea el bloque colgado de la sesion', function () {
+    $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
+        'profesional_id' => $this->profesional->id,
+    ]);
+
+    // Sesion realizada sin bloques: debe su valor entero. El alta manual imputa una tajada.
+    expect(($this->saldo)())->toBe(30000);
+
+    Livewire::actingAs($this->user)
+        ->test(Show::class, ['paciente' => $this->paciente])
+        // El modal prefillea el monto con lo que falta asignar (todo el valor, aca).
+        ->call('abrirNuevoCobro', $sesion->id)
+        ->assertSet('sesionParaCobroId', $sesion->id)
+        ->assertSet('nuevoMonto', '30000')
+        // El usuario parte la deuda: cobra 20000 al paciente ahora, deja el resto sin asignar.
+        ->set('nuevoMonto', '20000')
+        ->set('nuevoEstadoCobro', 'cobrado')
+        ->set('nuevoMedio', 'efectivo')
+        ->set('nuevaFechaCobro', '2026-07-25')
+        ->call('guardarNuevoCobro')
+        ->assertSet('mostrarNuevoCobro', false);
+
+    $cobro = $sesion->cobros()->sole();
+    expect($cobro->monto)->toBe(20000)
+        ->and($cobro->estado)->toBe('cobrado')
+        ->and($cobro->financiador_id)->toBeNull()
+        ->and($cobro->medio_pago)->toBe('efectivo');
+
+    // Entró 20000 de una deuda de 30000: quedan 10000 (el bloque cobrado + lo sin asignar).
+    expect(($this->saldo)())->toBe(10000);
+});
+
+it('cobrar un bloque desde el sub-row da vuelta el bloque y baja el saldo', function () {
     $sesion = Sesion::factory()->conEstado('realizada', 30000)->for($this->paciente)->create([
         'profesional_id' => $this->profesional->id,
     ]);
@@ -55,8 +88,8 @@ it('cobrar desde la fila da vuelta el bloque y baja el saldo', function () {
 
     Livewire::actingAs($this->user)
         ->test(Show::class, ['paciente' => $this->paciente])
-        // Un solo bloque pendiente: el "$" abre el modal directo sobre ese bloque.
-        ->call('cobrarSesion', $sesion->id)
+        // El botón "Cobrar" del sub-row abre el modal directo sobre ese bloque.
+        ->call('abrirCobro', $cobro->id)
         ->assertSet('cobroId', $cobro->id)
         ->assertSet('mostrarCobro', true)
         ->set('fecha_cobro', '2026-07-20')
@@ -193,7 +226,7 @@ it('no se puede tocar la sesion ni el cobro de un paciente ajeno desde esta fich
 
     $componente = Livewire::actingAs($this->user)->test(Show::class, ['paciente' => $this->paciente]);
 
-    expect(fn () => $componente->call('cobrarSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $componente->call('abrirNuevoCobro', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('editarCelda', $ajena->id, 'valor'))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirDetalleSesion', $ajena->id))->toThrow(ModelNotFoundException::class);
     expect(fn () => $componente->call('abrirEdicionSesion', $ajena->id))->toThrow(ModelNotFoundException::class);

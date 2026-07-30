@@ -48,6 +48,62 @@ function cobroPendienteDe(Paciente $paciente, int $monto): Cobro
     ]);
 }
 
+/**
+ * Una sesion realizada del paciente del test, sin ningun cobro todavia (la deuda entera sin
+ * asignar): el punto de partida del alta manual de bloques.
+ */
+function sesionRealizadaParaCobro(Paciente $paciente, int $valor): Sesion
+{
+    return Sesion::factory()->conEstado('realizada', $valor)->create([
+        'paciente_id' => $paciente->id,
+        'profesional_id' => $paciente->profesional_id,
+    ]);
+}
+
+it('crear un bloque pendiente no mueve el saldo', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = sesionRealizadaParaCobro($paciente, 20000);
+
+    // La sesion ya debe su valor entero antes de cualquier bloque (deuda sin asignar).
+    expect(($this->saldo)($paciente))->toBe(20000);
+
+    $cobro = $this->action->crear($sesion, 8000, null, 'pendiente');
+
+    expect($cobro->estado)->toBe('pendiente')
+        ->and($cobro->sesion_id)->toBe($sesion->id)
+        ->and($cobro->profesional_id)->toBe($this->profesional->id)
+        ->and($cobro->medio_pago)->toBeNull()
+        ->and($cobro->fecha_cobro)->toBeNull()
+        // Un bloque pendiente no resuelve nada: la deuda sigue siendo la misma.
+        ->and(($this->saldo)($paciente))->toBe(20000);
+});
+
+it('crear un bloque cobrado baja el saldo y guarda medio y fecha', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = sesionRealizadaParaCobro($paciente, 20000);
+
+    $cobro = $this->action->crear($sesion, 20000, null, 'cobrado', 'efectivo', '2026-07-25');
+
+    expect($cobro->estado)->toBe('cobrado')
+        ->and($cobro->medio_pago)->toBe('efectivo')
+        ->and($cobro->fecha_cobro->format('Y-m-d'))->toBe('2026-07-25')
+        // Entro la plata en el acto: baja el saldo por su monto.
+        ->and(($this->saldo)($paciente))->toBe(0);
+});
+
+it('crear un bloque permite pasarse del valor de la sesion', function () {
+    $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
+    $sesion = sesionRealizadaParaCobro($paciente, 20000);
+
+    // Monto libre: imputar 21000 a una sesion de 20000 esta permitido (el borde avisa, no bloquea).
+    // El Action no rechaza el exceso; que hacer con el saldo resultante (que hoy no deberia ser
+    // negativo) es una decision de dominio aparte, no del alta.
+    $cobro = $this->action->crear($sesion, 21000, null, 'cobrado', 'efectivo', '2026-07-25');
+
+    expect($cobro->monto)->toBe(21000)
+        ->and($cobro->estado)->toBe('cobrado');
+});
+
 it('cobrar un bloque baja el saldo y queda auditado', function () {
     $paciente = Paciente::factory()->create(['profesional_id' => $this->profesional->id]);
     $cobro = cobroPendienteDe($paciente, 30000);

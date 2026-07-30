@@ -18,8 +18,8 @@ use App\Services\CuentaCorriente;
 | (ese va en la factura de la OS), la guarda contra sesiones de otro paciente y el
 | guardrail sagrado —emitir no mueve el saldo ni la invariante—.
 |
-| El bloque no lo genera el factory (lo arma GenerarCobrosDeSesion en el flujo real),
-| asi que el helper crea a mano el bloque del paciente de cada sesion.
+| El bloque no nace con la sesion (D-034: la sesion realizada es una deuda, el usuario crea
+| los bloques despues), asi que el helper crea a mano el bloque del paciente de cada sesion.
 |
 */
 

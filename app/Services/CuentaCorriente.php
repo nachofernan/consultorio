@@ -2,87 +2,82 @@
 
 namespace App\Services;
 
+use App\Models\Cobro;
 use App\Models\Paciente;
+use App\Models\Sesion;
 
 /**
- * Deriva el estado de cuenta de un paciente a partir de la fuente de verdad —sus
- * COBROS (bloques de imputacion, D-029)— sin una tabla Cargo ni un saldo cacheado
- * (axioma 2).
+ * Deriva el estado de cuenta de un paciente (axioma 2), sin una tabla Cargo ni un saldo
+ * cacheado. El ancla es el PACIENTE: su saldo es la deuda entera de sus sesiones realizadas,
+ * sin importar quién termine poniendo la plata (D-034).
  *
- * ETAPA 2 (D-029): el saldo dejo de salir de valor_snapshot/copago_snapshot menos los
- * pagos. Ahora una sesion realizada es una deuda partida en cobros {@see Cobro}, y cada
- * cobro dice cuanto, a quien (financiador_id null = el paciente; no-null = una institucion)
- * y en que estado esta. El saldo es simplemente la plata que TODAVIA no entro: la suma de
- * los cobros 'pendiente'. Los 'cobrado' ya entraron (no son saldo) y los 'condonado' salieron
- * de la deuda sin plata (tampoco): el filtro 'pendiente' cubre los dos.
+ * MODELO (D-034, revisa D-029/D-030): una sesión realizada es una deuda por su valor
+ * congelado ({@see Sesion::valor_snapshot}, axioma 5). Esa deuda NO nace partida
+ * en bloques: la sesión genera una NECESIDAD de imputar, no un bloque. Los {@see Cobro}
+ * (bloques de imputación) son las DECISIONES que el usuario va tomando sobre tajadas de esa
+ * deuda —"esto lo cobré", "esto lo cubre tal financiador", "esto lo condoné"—. La deuda que
+ * todavía no tiene bloque (sin asignar) sigue siendo deuda: es el resto entre el valor y lo
+ * que los bloques ya resolvieron.
  *
- * CuentaCorriente NO discrimina QUIEN es el financiador —solo null vs no-null—: el corte es
- * "lo que debe el propio paciente" contra "lo que espero de una institucion", sin importar
- * cual. Vive en app/Services (axioma 3): logica pura de dominio, testeable sin HTTP ni Livewire.
+ *   saldo = Σ valor_snapshot de sesiones que generan saldo  −  Σ cobros 'cobrado'  −  Σ cobros 'condonado'
  *
- * La tabla `pagos` queda JUBILADA como fuente del saldo (la escribe la UI vieja, huerfana hasta
- * la Etapa 3, pero ya no mueve un peso de este calculo).
+ * 'cobrado' = plata que entró (ya no se debe); 'condonado' = deuda dada de baja sin plata
+ * (tampoco se debe). Lo 'pendiente' y lo sin asignar NO se restan: son justamente lo que
+ * todavía se debe.
+ *
+ * El corte por financiador es una LECTURA SECUNDARIA adentro de ese saldo, no otra verdad:
+ * {@see pendienteInstitucion()} es lo imputado a una institución y aún no cobrado;
+ * {@see deudaPaciente()} es todo el resto —lo del propio paciente MÁS lo sin asignar—. El
+ * pagador final siempre es el paciente; que una tajada se derive a una obra social, coseguro
+ * o IPROSS es una anotación sobre esa tajada, no le cambia el dueño de la deuda.
+ *
+ * Vive en app/Services (axioma 3): lógica pura de dominio, testeable sin HTTP ni Livewire.
  */
 class CuentaCorriente
 {
     /**
-     * Saldo del paciente = Σ monto de sus cobros 'pendiente' (D-029). Es la plata que todavia
-     * no entro, sin importar de quien se espera. Los cobros 'cobrado' ya entraron y los
-     * 'condonado' se dieron de baja sin plata: ninguno de los dos es saldo.
+     * Saldo del paciente = deuda de sus sesiones realizadas menos lo ya resuelto (D-034).
+     * La deuda es Σ valor_snapshot de las sesiones que generan saldo ({@see Sesion::scopeGeneranSaldo()},
+     * axioma 6); de ahí se restan los cobros 'cobrado' (entró la plata) y 'condonado' (baja
+     * sin plata). Lo que quede —bloques 'pendiente' MÁS la deuda sin asignar a ningún bloque—
+     * es el saldo: la plata que todavía se debe.
      *
-     * Suma sobre {@see Paciente::cobros()} (los cobros que cuelgan de las sesiones del
-     * paciente). Los cobros con sesion_id null (adelanto) estan diferidos y no existen aun;
-     * por eso el saldo ya no puede ser negativo (no hay saldo a favor sin la cabeza del
-     * adelanto). Pesos enteros (D-007); 0 = al dia.
+     * Es el punto clave de D-034: una sesión realizada sin ningún cobro debe su valor entero
+     * (no arma bloques sola); el bloque nace cuando el usuario decide algo sobre una tajada.
      *
-     * No se cachea todavia: con ~32 pacientes el recalculo on-the-fly sobra y la estrategia
-     * de cache sigue abierta (README §15). Cuando se cachee, el cache sera una proyeccion de
-     * este calculo, no al reves.
+     * Pesos enteros (D-007); 0 = al día, > 0 debe. PUEDE ser negativo (D-035): imputar de más una
+     * sesión —un cobro 'cobrado' por encima de su deuda— deja saldo a favor, y el alta no lo bloquea
+     * (avisa, no impide). Lo que sigue diferido es la cabeza del adelanto puro (cobro sin sesión). No
+     * se cachea (README §15): con ~32 pacientes el recálculo on-the-fly sobra; si se cachea, el cache
+     * será una proyección de este cálculo, no al revés.
      *
-     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('las sesiones realizada
-     * suman a la deuda via sus cobros', 'un cobro cobrado no suma al saldo', 'un cobro
-     * condonado no suma al saldo', 'un pago parcial es un split de dos cobros').
+     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('una sesion realizada sin
+     * cobros debe su valor entero', 'un cobro cobrado baja el saldo', 'un cobro condonado baja
+     * el saldo sin plata', 'un cobro pendiente no baja el saldo', 'una sesion no realizada no
+     * suma aunque tenga valor', 'imputar de mas una sesion deja el saldo negativo a favor').
      */
     public function saldo(Paciente $paciente): int
     {
-        return (int) $paciente->cobros()
-            ->where('cobros.estado', 'pendiente')
+        $deuda = (int) $paciente->sesiones()->generanSaldo()->sum('valor_snapshot');
+
+        $resuelto = (int) $paciente->cobros()
+            ->whereIn('cobros.estado', ['cobrado', 'condonado'])
             ->sum('cobros.monto');
+
+        return $deuda - $resuelto;
     }
 
     /**
-     * Lo que me debe el PROPIO paciente (D-029): Σ monto de sus cobros 'pendiente' con
-     * financiador_id NULL (los que paga el propio paciente). Es un corte del {@see saldo()},
-     * no otro calculo: junto con {@see pendienteInstitucion()} suma exacto el saldo total
-     * (todo cobro pendiente cae de un lado o del otro; invariante testeada).
+     * Lo que está pendiente de las INSTITUCIONES (D-034): Σ monto de los cobros 'pendiente'
+     * con financiador_id NO-NULL (una tajada imputada a una obra social / prepaga / financiador,
+     * sin importar cuál, y todavía no cobrada). Para un particular puro da 0.
      *
-     * Pesos enteros (D-007). Para un particular es todo el saldo; para una obra social pura da 0.
+     * Es un corte del {@see saldo()}: la parte de la deuda que ya decidiste que la pone una
+     * institución. Pesos enteros (D-007).
      *
-     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('para un particular toda la
-     * deuda es del paciente y no hay pendiente institucional', 'la deuda y el pendiente suman el
-     * saldo total').
-     */
-    public function deudaPaciente(Paciente $paciente): int
-    {
-        return (int) $paciente->cobros()
-            ->where('cobros.estado', 'pendiente')
-            ->whereNull('cobros.financiador_id')
-            ->sum('cobros.monto');
-    }
-
-    /**
-     * Lo que esta pendiente de las INSTITUCIONES (D-029): Σ monto de los cobros 'pendiente' con
-     * financiador_id NO-NULL (imputados a una obra social / prepaga / financiador, sin importar
-     * cual). Para un particular da 0; para prepaga es el resto tras el copago; para obra social
-     * es el valor entero.
-     *
-     * Corte del {@see saldo()} complementario a {@see deudaPaciente()}: los dos suman el saldo
-     * total. Pesos enteros (D-007).
-     *
-     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('para una obra social todo
-     * queda pendiente de la institucion y el paciente no debe nada', 'para un prepaga la deuda
-     * del paciente es el copago y el resto queda pendiente de la institucion', 'la deuda y el
-     * pendiente suman el saldo total').
+     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('un bloque pendiente a una
+     * institucion cuenta como pendiente institucional', 'un bloque institucional cobrado deja
+     * de estar pendiente').
      */
     public function pendienteInstitucion(Paciente $paciente): int
     {
@@ -90,5 +85,24 @@ class CuentaCorriente
             ->where('cobros.estado', 'pendiente')
             ->whereNotNull('cobros.financiador_id')
             ->sum('cobros.monto');
+    }
+
+    /**
+     * Lo que debe el PROPIO paciente (D-034): el saldo total menos lo pendiente de las
+     * instituciones. Absorbe todo lo que no está imputado a una institución —los bloques
+     * pendientes sin financiador Y la deuda sin asignar a ningún bloque—, porque el pagador
+     * final es el paciente hasta que una tajada se derive a otro.
+     *
+     * Definido como resta del saldo para que la invariante `deudaPaciente + pendienteInstitucion
+     * == saldo` valga por construcción (no dos cálculos que puedan divergir, axioma 2). Para un
+     * particular es todo el saldo; para una obra social pura da 0. Pesos enteros (D-007).
+     *
+     * Cubierto por: tests/Feature/Services/CuentaCorrienteTest.php ('la deuda sin asignar cae
+     * del lado del paciente', 'la deuda del paciente y el pendiente institucional suman el
+     * saldo total').
+     */
+    public function deudaPaciente(Paciente $paciente): int
+    {
+        return $this->saldo($paciente) - $this->pendienteInstitucion($paciente);
     }
 }

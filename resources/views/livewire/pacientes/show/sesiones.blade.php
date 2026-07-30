@@ -143,20 +143,21 @@
                             @endif
                         </td>
 
-                        {{-- Acciones al final de la fila: el cobro rápido (un "$" verde, solo si
-                             hay pendiente) y "Ver más", que abre el modal con todos los detalles.
-                             El "$" cobra el bloque directo si hay uno solo; si hay varios, abre
-                             el sub-row para elegir cuál. --}}
+                        {{-- Acciones al final de la fila: "+ Agregar cobro" (alta manual de un
+                             bloque sobre la deuda de la sesión, D-034) —solo si la sesión es plata,
+                             ocupa el lugar donde estaba el "$" de cobro rápido— y "Ver más", que
+                             abre el modal con todos los detalles. Los bloques ya creados se cobran
+                             desde el sub-row (chevron de "Cobrado"). --}}
                         <td class="px-4 py-3">
                             <div class="flex items-center justify-end gap-3">
-                                @if ($pendiente > 0)
+                                @if ($esPlata)
                                     <button
                                         type="button"
-                                        wire:click="cobrarSesion({{ $s->id }})"
-                                        title="Cobrar ${{ number_format($pendiente, 0, ',', '.') }} de esta sesión"
-                                        class="rounded-lg px-1.5 py-1 text-base font-bold leading-none text-emerald-600 transition hover:bg-emerald-50"
+                                        wire:click="abrirNuevoCobro({{ $s->id }})"
+                                        title="Agregar un cobro a esta sesión"
+                                        class="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
                                     >
-                                        $
+                                        <x-icono name="mas" class="h-3.5 w-3.5" /> Agregar cobro
                                     </button>
                                 @endif
                                 <button
