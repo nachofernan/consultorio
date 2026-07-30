@@ -101,6 +101,15 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         (facturar/presentar/cobrar/rechazar) desde el reporte (`ObraSocial\Reporte`), que es
         cross-paciente. El único toque de plata (el cobro) delega en el Action ya testeado y lleva un
         test de cableado. El alcance prepaga vs solo obra social queda abierto. Suite **180 passed**.
+  - [x] **2f — Reconstrucción como "presentaciones" simples (2026-07-30).** El circuito de arriba
+        (2c–2e) era demasiada burocracia y se **desguazó** (reporte transversal `ReporteObraSocial` +
+        su Livewire/ruta/nav, y los tests del circuito). La `Presentacion` quedó como **etiqueta
+        simple** con estados `creada → presentada → cobrada / rechazada` que **hoy no mueven plata**;
+        `periodo` nullable (puede cruzar meses), factura desacoplada. Se opera enteramente desde la
+        ficha: armar (`ArmarPresentacion`, filtra por el financiador elegido), **editar**
+        (`EditarPresentacion`) y avanzar la etiqueta (`GestionarPresentacion::cambiarEstado`).
+        *Diferido:* que *cobrada* salde los cobros (cascada), las fechas del circuito, la asociación
+        con `Factura` y un visualizador transversal — al unificar cables con los pagos de las sesiones.
 - [x] **Facturación (satélite — D-028).** Entidad `Factura` **única para todos** (particular *y* obra
       social), fina, de seguimiento: **no toca plata, ni el saldo, ni AFIP**. Tabla `facturas`
       (`numero` sin `unique`, `fecha_emision`, `tipo`, receptor `paciente_id`/`financiador_id` como en

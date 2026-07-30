@@ -7,21 +7,15 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Presentacion / lote de facturacion de obra social (D-025, Capa 2 / paso 2b).
-     * Agrupa las sesiones de un (financiador, paciente, periodo) para seguirle el
-     * circuito temporal a su cobro: que se facturo (y con que nro), cuando se presento
-     * la documentacion, cuando deberia ingresar el pago y cuando ingreso.
+     * Presentacion: el lote de sesiones que se le presenta a una obra social / prestador de
+     * un paciente. Es una ETIQUETA de seguimiento —no una maquina de plata—: agrupa los cobros
+     * institucionales de las sesiones elegidas y les sigue el circuito con un estado simple
+     * (creada -> presentada -> cobrada / rechazada). El monto se DERIVA de esos cobros
+     * ({@see \App\Models\Presentacion::monto()}), no se guarda; los estados son etiquetas y
+     * todavia no mueven plata (las acciones detras de cada etiqueta se cablean despues).
      *
-     * NO es una entidad de plata: el monto del lote se DERIVA de la parte institucional
-     * ya congelada de sus sesiones (Sesion::parteInstitucion, D-023), no se guarda aca.
-     * Esta tabla carga estado NUEVO —el seguimiento de gestion— a un grano NUEVO —el
-     * lote—; no re-snapshotea nada ni toca saldo(). Por eso IPROSS queda afuera: paga la
-     * familia, no hay factura a una institucion que presentar (D-025).
-     *
-     * La tabla nace completa (todos los campos del circuito) aunque 2b solo cablee el
-     * armado y el monto derivado: las fechas y las transiciones de estado_gestion son
-     * 2c. Partir el create en dos migraciones seria churn; las columnas cuestan poco, lo
-     * que se estagea es la logica.
+     * La factura NO vive aca: la presentacion ya no carga el comprobante. Su relacion con la
+     * entidad Factura se resuelve por separado, mas adelante.
      */
     public function up(): void
     {
@@ -34,41 +28,34 @@ return new class extends Migration
                 ->constrained('profesionales')
                 ->cascadeOnDelete();
 
-            // La institucion a la que se le factura este lote (la obra social). No es
-            // nullable: una presentacion sin financiador no tiene sentido.
+            // La obra social / prestador al que se le presenta el lote. No es nullable:
+            // una presentacion sin financiador no tiene sentido.
             $table->foreignId('financiador_id')
                 ->constrained('financiadores')
                 ->cascadeOnDelete();
 
-            // El paciente cuyas sesiones agrupa. Grano financiador x paciente x periodo
-            // (D-025): la cuenta corriente es por paciente, asi el pago institucional
-            // sabe a que paciente atribuirse. Hipotesis hasta ver la planilla real.
+            // El paciente cuyas sesiones agrupa. Una presentacion es de UN paciente (por
+            // ahora); juntar varios pacientes en un lote es una etapa futura.
             $table->foreignId('paciente_id')
                 ->constrained('pacientes')
                 ->cascadeOnDelete();
 
-            // El mes atendido que cubre el lote. Se guarda normalizado al primer dia del
-            // mes (la Action lo hace); el esquema 'mes_vencido' ancla su proyeccion de
-            // cobro en este periodo, no en cuando se presento (D-025).
-            $table->date('periodo');
+            // El mes que cubre el lote, a criterio del usuario. NULLABLE: una presentacion
+            // puede cruzar meses o no tener periodo asignado ("sin periodo"). Se guarda
+            // normalizado al primer dia del mes cuando viene.
+            $table->date('periodo')->nullable();
 
-            // Numero de factura emitida. SIN unique por ahora (D-025): se decide con el
-            // dato real de la planilla. Nullable: se carga recien al facturar (2c).
-            $table->string('nro_factura')->nullable();
+            // Donde esta parada la presentacion: creada -> presentada -> cobrada / rechazada.
+            // String (SQLite no tiene enum); se valida en el borde contra
+            // Presentacion::ESTADOS. Por ahora son etiquetas: la transicion mueve el estado,
+            // no la plata.
+            $table->string('estado')->default('creada');
 
-            // Las tres fechas del circuito de gestion. Nullable: se van cargando a medida
-            // que la presentacion avanza (2c). fecha_cobro_real es cuando ingreso la
-            // plata; la fecha ESTIMADA de cobro no se guarda, se deriva con
-            // CalculadorVencimiento (proyeccion blanda, D-025).
-            $table->date('fecha_facturacion')->nullable();
+            // Fechas del circuito. Nullable: columnas dormidas hasta que se cableen las
+            // acciones de cada etiqueta (presentar carga fecha_presentacion, cobrar carga
+            // fecha_cobro_real).
             $table->date('fecha_presentacion')->nullable();
             $table->date('fecha_cobro_real')->nullable();
-
-            // Donde esta parada la gestion del lote (D-025): pendiente_facturacion ->
-            // facturado -> presentado -> cobrado / rechazado. String (SQLite no tiene
-            // enum); se valida en el borde contra Presentacion::ESTADOS_GESTION. Las
-            // transiciones son 2c; en 2b una presentacion nace y se queda en el default.
-            $table->string('estado_gestion')->default('pendiente_facturacion');
 
             $table->text('observaciones')->nullable();
 

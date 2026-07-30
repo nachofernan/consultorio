@@ -5,6 +5,37 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-30 — Sesión 21: Reconstrucción del circuito de obra social como "presentaciones" simples
+
+**Qué se hizo:**
+
+- **Desguace del circuito viejo.** La máquina de estados con facturación/cobro y el reporte
+  transversal eran demasiada burocracia. Se borraron `ReporteObraSocial`, `ObraSocial\Reporte`
+  (Livewire + vista), la ruta `/obra-social`, el link del nav y los tests del circuito viejo
+  (`ReporteTest`, `ReporteObraSocialTest`, `PresentacionTest`, `ArmarPresentacionTest`,
+  `GestionarPresentacionTest`).
+- **`Presentacion` = etiqueta simple.** Estados `creada → presentada → cobrada / rechazada`, que
+  **hoy son etiquetas** (cambiar el estado no mueve plata). Modelo adelgazado (queda `monto()`
+  derivado + relaciones; se fueron `montoCobrado`/`pendiente`/proyecciones de vencimiento y la
+  relación `factura`). Migración reescrita: `periodo` nullable, `estado` default `creada`, sin
+  `factura_id` ni columnas de facturación; se borró la migración `move_factura`.
+- **Todo se opera desde la ficha.** `ArmarPresentacion` acepta período opcional y filtra por el
+  financiador elegido (de los que tiene el paciente); nuevo `EditarPresentacion` re-etiqueta los
+  cobros al cambiar el conjunto de sesiones. `GestionarPresentacion` quedó en `cambiarEstado()`
+  (embudo único para cuando la plata se cablee). UI nueva: bloque "Presentaciones" con fila + sub-
+  listado de sesiones (monto, estado del cobro y forma), modal de armado (select de financiador,
+  período opcional, sesiones agrupadas por mes) y modal de edición.
+- **Docs acomodados:** `README`, `DECISIONES` y `CHANGELOG` reflejan el modelo nuevo; la factura
+  desacoplada y el circuito de plata quedan como decisiones abiertas.
+
+**Estado:** primera etapa cerrada. La estructura es un satélite (no mueve saldo), probado a mano por
+Nacho; sin tests dedicados por decisión suya. `render()` de la ficha verde (`FichaSesionesTest`,
+10 passed); `migrate:fresh --seed` limpio. **Qué sigue:** cablear que *cobrada* salde los cobros
+(efecto en cascada), las fechas del circuito, la asociación `Presentacion ↔ Factura` y el
+visualizador transversal de presentaciones — al unificar cables con los pagos de las sesiones.
+
+---
+
 ## 2026-07-29 — Sesión 20: La presentación es etiqueta de los cobros (Etapa 5 de D-029)
 
 **Qué se hizo:**

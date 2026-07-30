@@ -60,5 +60,6 @@
     @include('livewire.pacientes.show.modal-nuevo-cobro')
     @include('livewire.pacientes.show.modal-editar-cobro')
     @include('livewire.pacientes.show.modal-presentacion')
+    @include('livewire.pacientes.show.modal-editar-presentacion')
     @include('livewire.pacientes.show.modal-factura')
 </div>

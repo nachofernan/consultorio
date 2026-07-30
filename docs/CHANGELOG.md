@@ -8,6 +8,28 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
 
 ## [No liberado]
 
+### Cambiado
+
+- **Circuito de obra social reconstruido como "presentaciones" simples.** Se reemplazó la máquina
+  de estados con facturación/cobro (`pendiente_facturacion → facturado → presentado → cobrado`) por
+  una etiqueta liviana con estados `creada → presentada → cobrada / rechazada`. **Hoy son etiquetas:**
+  cambiar el estado no mueve plata (el efecto en cascada de *cobrada* y las fechas del circuito se
+  difieren). `Presentacion` adelgazado (queda `monto()` derivado + relaciones); `GestionarPresentacion`
+  reducido a un `cambiarEstado()`; `ArmarPresentacion` acepta período opcional y filtra por el
+  financiador elegido.
+- **La presentación se opera enteramente desde la ficha del paciente:** armar, **editar** (cambiar
+  sesiones, período y estado, vía el nuevo `EditarPresentacion`) y avanzar la etiqueta. El período es
+  opcional (un mes o "sin período") y puede cruzar meses. El financiador se elige entre los que tiene
+  el paciente. Bajo cada presentación se listan sus sesiones con monto, estado del cobro y forma.
+- **La factura quedó desacoplada de la presentación:** se fueron `presentaciones.factura_id` y las
+  columnas de facturación; la asociación `Presentacion ↔ Factura` se cablea más adelante.
+
+### Eliminado
+
+- **Sección transversal "Obra social"**: se borraron el reporte `ReporteObraSocial`, su Livewire
+  `ObraSocial\Reporte`, la vista, la ruta `/obra-social` y el link del nav. Un visualizador
+  cross-paciente de presentaciones es etapa futura.
+
 ### Agregado
 
 - Base técnica del proyecto: Laravel 12.64, Livewire 4.3, Tailwind 4.

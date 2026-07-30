@@ -1,29 +1,35 @@
-{{-- ================= OBRA SOCIAL (PRESENTACIONES) ================= --}}
-{{-- Los lotes de facturación del paciente, en solo lectura: el circuito (facturar,
-     presentar, cobrar, rechazar) se opera desde el reporte "Pendiente por obra social"
-     (D-025), no desde acá. Solo se arma el lote nuevo. Recibe $presentaciones,
-     $financiadorInstitucional y $sesionesElegibles (para el modal de armado). --}}
+{{-- ================= PRESENTACIONES ================= --}}
+{{-- Los lotes que el paciente le presenta a sus obras sociales / prestadores. Cada
+     presentación es una fila con su total y, debajo, el listado de sesiones que agrupa con
+     cuánto se cobra de cada una. Los estados (creada → presentada → cobrada / rechazada) son
+     etiquetas: el botón cambia el estado, todavía no mueve plata. Recibe $presentaciones,
+     $financiadoresPresentacion (para habilitar el armado) y los datos del modal. --}}
 <div class="mb-8">
     @php
-        $estadoGestionLabel = [
-            'pendiente_facturacion' => 'Pendiente de facturar',
-            'facturado' => 'Facturado',
-            'presentado' => 'Presentado',
-            'cobrado' => 'Cobrado',
-            'rechazado' => 'Rechazado',
+        $estadoLabel = [
+            'creada' => 'Creada',
+            'presentada' => 'Presentada',
+            'cobrada' => 'Cobrada',
+            'rechazada' => 'Rechazada',
         ];
-        $estadoGestionBadge = [
-            'pendiente_facturacion' => 'bg-gray-100 text-gray-600 ring-gray-500/20',
-            'facturado' => 'bg-blue-50 text-blue-700 ring-blue-600/20',
-            'presentado' => 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
-            'cobrado' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-            'rechazado' => 'bg-red-50 text-red-700 ring-red-600/20',
+        $estadoBadge = [
+            'creada' => 'bg-gray-100 text-gray-600 ring-gray-500/20',
+            'presentada' => 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+            'cobrada' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+            'rechazada' => 'bg-red-50 text-red-700 ring-red-600/20',
         ];
+        // Estado del cobro de cada sesión: mismo lenguaje visual que la tabla de sesiones.
+        $cobroText = [
+            'pendiente' => 'text-amber-700',
+            'cobrado' => 'text-emerald-700',
+            'condonado' => 'text-gray-500',
+        ];
+        $cobroLabel = ['pendiente' => 'Pendiente', 'cobrado' => 'Cobrado', 'condonado' => 'Condonado'];
     @endphp
 
     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-2.5">
-        <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Obra social</h2>
-        @if ($financiadorInstitucional !== null)
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-gray-900 before:block before:h-4 before:w-1 before:rounded-full before:bg-terracota-600 before:content-['']">Presentaciones</h2>
+        @if ($financiadoresPresentacion->isNotEmpty())
             <button
                 type="button"
                 wire:click="abrirPresentacion"
@@ -34,48 +40,76 @@
         @endif
     </div>
 
-    @if ($financiadorInstitucional === null)
-        <p class="mb-3 text-sm text-gray-400">Este paciente no tiene financiador institucional.</p>
+    @if ($financiadoresPresentacion->isEmpty())
+        <p class="mb-3 text-sm text-gray-400">Este paciente no tiene financiador para presentar.</p>
     @endif
 
-    <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-        <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
-                <tr>
-                    <th class="px-4 py-3">Período</th>
-                    <th class="px-4 py-3">Financiador</th>
-                    <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3 text-right">Monto</th>
-                    <th class="px-4 py-3 text-right">Cobrado</th>
-                    <th class="px-4 py-3 text-right">Pendiente</th>
-                    <th class="px-4 py-3"></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100">
-                @forelse ($presentaciones as $p)
-                    <tr wire:key="presentacion-{{ $p->id }}">
-                        <td class="whitespace-nowrap px-4 py-3 text-gray-900">{{ ucfirst($p->periodo->translatedFormat('M Y')) }}</td>
-                        <td class="px-4 py-3 text-gray-600">{{ $p->financiador->nombre }}</td>
-                        <td class="px-4 py-3">
-                            <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoGestionBadge[$p->estado_gestion] }}">
-                                {{ $estadoGestionLabel[$p->estado_gestion] }}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3 text-right text-gray-900">${{ number_format($p->monto(), 0, ',', '.') }}</td>
-                        <td class="px-4 py-3 text-right text-gray-600">${{ number_format($p->montoCobrado(), 0, ',', '.') }}</td>
-                        <td class="px-4 py-3 text-right font-medium text-amber-600">${{ number_format($p->pendiente(), 0, ',', '.') }}</td>
-                        <td class="px-4 py-3 text-right">
-                            <a href="{{ route('obra-social.reporte') }}" class="text-sm text-gray-500 hover:text-gray-900 hover:underline" wire:navigate>
-                                Gestionar en Obra social
-                            </a>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="7" class="px-4 py-8 text-center text-gray-500">Sin presentaciones armadas.</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
+    @forelse ($presentaciones as $p)
+        <div class="mb-3 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" wire:key="presentacion-{{ $p->id }}">
+            {{-- Cabecera de la presentación --}}
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
+                <div class="flex items-center gap-3">
+                    <span class="font-medium text-gray-900">{{ $p->financiador->nombre }}</span>
+                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">
+                        {{ $p->periodo !== null ? ucfirst($p->periodo->translatedFormat('M Y')) : 'Sin período' }}
+                    </span>
+                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoBadge[$p->estado] }}">
+                        {{ $estadoLabel[$p->estado] }}
+                    </span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <span class="text-sm font-semibold text-gray-900">${{ number_format($p->cobros->sum('monto'), 0, ',', '.') }}</span>
+
+                    @if ($p->estado === 'creada')
+                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'presentada')"
+                            class="rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50">Marcar presentada</button>
+                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'rechazada')"
+                            class="rounded-lg px-2 py-1.5 text-xs text-gray-400 transition hover:text-red-600">Rechazar</button>
+                    @elseif ($p->estado === 'presentada')
+                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'cobrada')"
+                            class="rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50">Marcar cobrada</button>
+                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'rechazada')"
+                            class="rounded-lg px-2 py-1.5 text-xs text-gray-400 transition hover:text-red-600">Rechazar</button>
+                    @endif
+
+                    <button type="button" wire:click="abrirEditarPresentacion({{ $p->id }})" title="Editar presentación"
+                        class="rounded p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
+                        <x-icono name="lapiz" class="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            </div>
+
+            {{-- Sesiones que agrupa: fecha, monto, estado del cobro y —si entró— la forma. Compacto,
+                 alineado al sub-row de la tabla de sesiones. --}}
+            <table class="min-w-full text-xs">
+                <tbody class="divide-y divide-gray-50">
+                    @forelse ($p->cobros->sortBy(fn ($c) => optional($c->sesion)->fecha_hora) as $c)
+                        <tr>
+                            <td class="px-4 py-1.5 text-gray-600">
+                                {{ $c->sesion !== null ? $c->sesion->fecha_hora->format('d/m/Y') : 'Sesión —' }}
+                            </td>
+                            <td class="px-4 py-1.5 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
+                            <td class="px-4 py-1.5">
+                                <span class="font-medium {{ $cobroText[$c->estado] ?? $cobroText['pendiente'] }}">
+                                    {{ $cobroLabel[$c->estado] ?? $c->estado }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-1.5 text-gray-500">
+                                @if ($c->estado === 'cobrado')
+                                    {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td class="px-4 py-2 text-gray-400">Sin sesiones en esta presentación.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    @empty
+        <div class="rounded-xl border border-gray-200 bg-white px-4 py-8 text-center text-sm text-gray-500 shadow-sm">
+            Sin presentaciones armadas.
+        </div>
+    @endforelse
 </div>

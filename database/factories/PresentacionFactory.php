@@ -16,10 +16,10 @@ class PresentacionFactory extends Factory
     protected $model = Presentacion::class;
 
     /**
-     * Estado por defecto: un lote recien armado (pendiente_facturacion, sin fechas ni
-     * nro de factura todavia). Como el resto de las factories del dominio, cada FK cae
-     * bajo un profesional nuevo por defecto; los tests pasan profesional/financiador/
-     * paciente explicitos y compartidos para armar escenarios de tenant y atribucion.
+     * Estado por defecto: una presentacion recien armada ('creada', sin fechas todavia).
+     * Como el resto de las factories del dominio, cada FK cae bajo un profesional nuevo por
+     * defecto; los tests pasan profesional/financiador/paciente explicitos y compartidos para
+     * armar escenarios de tenant y atribucion.
      *
      * @return array<string, mixed>
      */
@@ -30,10 +30,9 @@ class PresentacionFactory extends Factory
             'financiador_id' => Financiador::factory(),
             'paciente_id' => Paciente::factory(),
             'periodo' => now()->startOfMonth(),
-            'factura_id' => null,
+            'estado' => 'creada',
             'fecha_presentacion' => null,
             'fecha_cobro_real' => null,
-            'estado_gestion' => 'pendiente_facturacion',
             'observaciones' => null,
         ];
     }

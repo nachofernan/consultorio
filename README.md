@@ -1,7 +1,7 @@
 # Sistema de gestión de pacientes y cobros para profesionales de la salud
 
 > **Nombre provisional:** *Consultorio* (a definir — ver *Decisiones abiertas*).
-> **Estado:** núcleo financiero funcionando de punta a punta (Laravel 12 + Livewire 4 + Tailwind 4). Pacientes, sesiones, pagos, cuenta corriente, circuito de obra social, facturación y tablero, con la agenda liviana como soporte. Suite en verde (~180 tests).
+> **Estado:** núcleo financiero funcionando de punta a punta (Laravel 12 + Livewire 4 + Tailwind 4). Pacientes, sesiones, cobros, cuenta corriente, presentaciones de obra social (etiqueta de seguimiento), facturación y tablero, con la agenda liviana como soporte.
 > **Vertical inicial:** psicología (consultorio unipersonal). Pensado para escalar a otros profesionales de la salud que hoy administran todo en Excel.
 
 > ⚠️ **Nota sobre el modelo de datos.** Este README describe el sistema **como está construido hoy**. El diseño *real* difiere del plan original en dos puntos grandes, ya decididos y registrados en `docs/DECISIONES.md`: **no existe la entidad `Cargo` ni la tabla `aplicaciones_pago`** (el "debe" se deriva de las sesiones realizadas y el "haber" de los pagos — D-014/D-023), y **no existe `valores_sesion`** (el arancel vive en el paciente y la sesión lo congela — D-018/D-019). Las secciones §8 y §9 reflejan el modelo vigente; si algo choca con `docs/DECISIONES.md`, manda la decisión más reciente.
@@ -10,7 +10,7 @@
 
 ## 0. Estado del proyecto y cómo levantarlo
 
-El **núcleo financiero está construido y probado**: pacientes con multi-tenant, sesiones con congelamiento de valor, pagos, cuenta corriente con saldo partido paciente/institución, el circuito completo de obra social (presentaciones, facturación, cobro y alertas), facturas de seguimiento, el tablero de cobros y una agenda liviana. Se sigue trabajando en pasos chicos siguiendo el `CLAUDE.md`.
+El **núcleo financiero está construido y probado**: pacientes con multi-tenant, sesiones con congelamiento de valor, cobros (bloques de imputación), cuenta corriente con saldo partido paciente/institución, presentaciones de obra social como etiqueta de seguimiento, facturas de seguimiento, el tablero de cobros y una agenda liviana. Se sigue trabajando en pasos chicos siguiendo el `CLAUDE.md`.
 
 **Requisitos:** PHP 8.2+, Composer 2, Node 18+. En Windows, XAMPP ya trae PHP y la base.
 
@@ -130,7 +130,7 @@ Definiciones que Claude Code debe respetar en todo el código (nombres de modelo
 - **Cargo**: *concepto, no entidad.* El "debe" **no** se materializa en una tabla: se **deriva** de las sesiones que generan saldo (`realizada`/`recuperada`), partido entre `partePaciente()` y `parteInstitucion()` según el copago congelado (D-014/D-023).
 - **Pago**: dinero efectivamente recibido (el "haber"). Tiene `origen` (`paciente` | `financiador`) y puede o no colgar de una sesión (`sesion_id` nullable); un anticipo suelto suma igual. No hay tabla de aplicaciones: un pago parcial o un cobro agrupado se modelan como varios `Pago`.
 - **Cuenta corriente**: `Σ sesiones_que_cobran − Σ pagos` de un paciente. Saldo 0 = al día; > 0 = deuda; < 0 = a favor. Se parte en `deudaPaciente()` + `pendienteInstitucion()`, con la invariante `deuda + pendiente == saldo`.
-- **Presentación**: lote de **sesiones** de obra social de un mismo `financiador × paciente × período` que se facturan, presentan y cobran juntas. Su `monto()` se deriva de `Σ parteInstitucion` de sus sesiones. Es la entidad que le sigue el circuito temporal a la plata que tarda (D-025).
+- **Presentación**: etiqueta simple sobre los **cobros institucionales** de un paciente que se presentan juntos a una obra social/prestador. Recorre `creada → presentada → cobrada / rechazada` (hoy son **etiquetas**: cambiar el estado no mueve plata). Su `monto()` se deriva de la Σ de esos cobros; el período es opcional. Se arma y edita desde la ficha (D-025).
 - **Factura**: comprobante de **seguimiento**, único para particular y obra social (D-028). Agrupa sesiones y deriva su monto; **no toca el saldo ni AFIP**.
 - **Arancel de referencia**: valor mínimo recomendado configurable, usado para detectar pacientes con valores desactualizados.
 
@@ -206,13 +206,14 @@ Dinero recibido. **No hay tabla de aplicaciones** (D-014): un pago que cubre var
 - `presentacion_id`: nullable (`nullOnDelete`) — si es el cobro de un lote de OS, cuelga de él (trazabilidad).
 - `medio_pago`: `transferencia` | `efectivo` (nullable). `observaciones`.
 
-#### `presentaciones` (circuito de obra social — D-025)
-Lote de **sesiones** de un mismo `financiador × paciente × período` que se factura, presenta y cobra junto. No materializa plata: su monto se deriva.
+#### `presentaciones` (etiqueta de obra social — D-025)
+Etiqueta sobre los cobros institucionales de un paciente (vía `cobros.presentacion_id`) que se presentan juntos. No materializa plata: su monto se deriva.
 - `id`, `profesional_id`, `financiador_id`, `paciente_id`
-- `periodo`: date (normalizado al primer día del mes)
-- `estado_gestion`: `pendiente_facturacion` → `facturado` → `presentado` → `cobrado` / `rechazado`
-- `nro_factura` (sin `unique`), `fecha_facturacion`, `fecha_presentacion`, `fecha_cobro_real`, `factura_id`
-- **Derivados:** `monto()` (`Σ parteInstitucion` de sus sesiones), `montoCobrado()`, `pendiente()`, `fechaCobroEstimada()`, `fechaLimitePresentacion()`.
+- `periodo`: date **nullable** (un mes, normalizado al primer día; o sin período — puede cruzar meses)
+- `estado`: `creada` → `presentada` → `cobrada` / `rechazada` (**etiquetas**: no mueven plata todavía)
+- `fecha_presentacion`, `fecha_cobro_real`: nullable (columnas dormidas hasta cablear las acciones)
+- **Derivado:** `monto()` (Σ del monto de sus cobros).
+- La **factura** está desacoplada: la presentación ya no la carga; su asociación con `Factura` se cablea más adelante.
 
 #### `facturas` (comprobante de seguimiento — D-028)
 Registro de comprobantes emitidos, **único** para particular y obra social. Fino: **no toca plata, ni el saldo, ni AFIP**.
@@ -239,7 +240,7 @@ Estas reglas son el corazón del sistema. Deben implementarse de forma centraliz
 4. **Ausencia (no-show)** sin aviso: política **configurable** (por defecto no genera saldo). *Aún no implementada como setting.*
 5. **Reprogramación / recuperación.** La logística se traza con `repone_sesion_id`, independiente del estado (D-020): una sesión que se hizo es `realizada` y cobra como cualquier otra, reponga o no a otra.
 6. **Split paciente / institución (D-023).** Cada sesión se parte según **quién paga** (`partePaciente()` / `parteInstitucion()`), usando el `copago_snapshot`: particular/IPROSS todo al paciente, obra social todo a la institución, prepaga el copago al paciente y el resto a la institución. **No hay doble cargo**: es una sesión que recibe pagos de dos orígenes.
-7. **Obra social = circuito de gestión (D-025).** Las sesiones se agrupan en una `Presentacion` que recorre `pendiente_facturacion → facturado → presentado → cobrado` (o `rechazado`). La fecha estimada de cobro se deriva según el `esquema_pago`/`plazo_dias` del financiador; el cobro es un `Pago` `origen=financiador` a nivel lote.
+7. **Obra social = etiqueta de seguimiento (D-025).** Los cobros institucionales se agrupan en una `Presentacion` que recorre `creada → presentada → cobrada` (o `rechazada`). Hoy son **etiquetas**: cambiar el estado no mueve plata. Que *cobrada* salde los cobros del lote (efecto en cascada) y las fechas del circuito se difieren hasta unificar cables con los pagos de las sesiones.
 8. **IPROSS = familia, mes vencido.** El saldo es del paciente/familia, pero con vencimiento el mes siguiente. Fuera del circuito de presentación (no hay factura que presentar).
 9. **Un pago, varias sesiones (D-014).** Sin `aplicaciones_pago`: un cobro agrupado son varios `Pago`; un parcial, dos registros con la misma sesión. El saldo se recalcula sobre las filas de `Pago`.
 10. **Cuenta corriente (axioma 2).** `saldo = Σ sesiones_que_cobran − Σ pagos`, partido en `deudaPaciente() + pendienteInstitucion()` con la invariante `deuda + pendiente == saldo`. La fuente de verdad son las sesiones y los pagos; el cache (si se agrega) es una proyección. *Estrategia de cache aún abierta.*
@@ -265,9 +266,9 @@ Estas reglas son el corazón del sistema. Deben implementarse de forma centraliz
 2. El copago se cobra como pago `origen=paciente`; la parte de la prepaga sigue su circuito institucional.
 
 **Gestión de obra social**
-1. Se arma una `Presentacion` con las sesiones realizadas del mes (desde la ficha).
-2. Se factura y presenta (se cargan nº y fechas) → `presentado`, con fecha estimada de cobro derivada.
-3. Cuando ingresa el pago → `cobrado` (un `Pago` `origen=financiador`), con `fecha_cobro_real`. El circuito se opera desde el reporte de obra social.
+1. Se arma una `Presentacion` desde la ficha: se elige el financiador (de los que tiene el paciente), un período opcional y las sesiones a presentar (con su cobro institucional).
+2. Se puede **editar** (cambiar sesiones, período y estado) y avanzar la etiqueta: `presentada`, `cobrada` o `rechazada`.
+3. Todo se opera desde la ficha del paciente. Un visualizador transversal (cross-paciente) es etapa futura.
 
 ---
 
@@ -276,7 +277,7 @@ Estas reglas son el corazón del sistema. Deben implementarse de forma centraliz
 Vistas que responden directamente a los dolores del profesional:
 
 - **Resumen del mes:** sesiones realizadas (cuánto trabajé), pagos recibidos (cuánto cobré), cargos pendientes (cuánto falta cobrar).
-- **Pendiente por obra social:** por institución, con montos y fechas estimadas de cobro; alerta de facturaciones por presentar.
+- **Pendiente por obra social:** *(pendiente de reconstruir como visualizador transversal de presentaciones — el reporte anterior se desguazó junto con el circuito viejo).*
 - **Deudores:** pacientes con saldo > 0, monto exacto y antigüedad de la deuda.
 - **Estado de cuenta por paciente:** detalle de cargos y pagos, saldo al día.
 - **Pacientes desactualizados:** por debajo del `arancel_referencia` o sin aumento hace más de N meses (candidatos a ajuste).

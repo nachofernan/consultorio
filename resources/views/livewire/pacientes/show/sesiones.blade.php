@@ -154,7 +154,7 @@
                             <td class="px-4 py-1.5 text-right">
                                 <button type="button" wire:click="abrirNuevoCobro({{ $s->id }})" title="Asignar un cobro a esta sesión"
                                     class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 transition hover:text-emerald-900 hover:underline">
-                                    <x-icono name="mas" class="h-3.5 w-3.5" /> Asignar cobro
+                                    Asignar cobro
                                 </button>
                             </td>
                         </tr>
@@ -168,13 +168,13 @@
                         @php $quien = $c->financiador?->nombre ?? 'Paciente'; @endphp
                         <tr wire:key="cobro-{{ $c->id }}" class="bg-white text-xs">
                             <td class="px-4 py-1.5"></td>
+                            <td class="px-4 py-1.5 text-gray-600">{{ $quien }}</td>
+                            <td class="px-4 py-1.5 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
                             <td class="px-4 py-1.5">
                                 <span class="text-xs font-medium {{ $cobroText[$c->estado] ?? $cobroText['pendiente'] }}">
                                     {{ $cobroLabel[$c->estado] ?? $c->estado }}
                                 </span>
                             </td>
-                            <td class="px-4 py-1.5 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
-                            <td class="px-4 py-1.5 text-gray-600">{{ $quien }}</td>
                             <td class="px-4 py-1.5 text-gray-500">
                                 @if ($c->estado === 'cobrado')
                                     {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}

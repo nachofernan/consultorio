@@ -120,23 +120,29 @@ nada.
 
 ## Presentaciones / circuito de obra social
 
-- **`Presentacion` = etiqueta opcional** sobre los cobros institucionales (`cobros.presentacion_id`)
-  de un grupo de sesiones. Sirve para seguir el circuito y los vencimientos de una OS; el que
-  trabaja limpio no está obligado a usarla. No toca el saldo.
-- **`monto` / `montoCobrado` / `pendiente` derivan de sus cobros.** Estado del lote:
-  `pendiente_facturacion → facturado → presentado → cobrado / rechazado`.
-- **Dónde se opera cada acto:** *armar* el lote en la **ficha** (es por-paciente: se eligen las
-  sesiones); *facturar / presentar / cobrar / rechazar* en el **reporte "Obra social"**
-  (cross-paciente: evita ir ficha por ficha para una tanda). La ficha lista los lotes read-only.
-- **Cobrar un lote** da vuelta a `cobrado` sus cobros institucionales, vía `RegistrarCobro`. Atómico
-  (el cobro parcial de OS está abierto).
-- **Reporte `ReporteObraSocial`:** solo lectura, derivado. Agrupa lo pendiente por institución y
-  clasifica **por fecha** (por presentar / por cobrar / vencida / rechazada) con tres alertas. Los
-  vencimientos se derivan (`CalculadorVencimiento`), no se guardan; el "mes siguiente" como ancla
-  del día límite es hipótesis revisable cuando la profesional aporte cómo funciona de verdad.
+El circuito viejo (máquina de estados con facturación, cobro en cascada y reporte transversal) se
+**desguazó** por ser demasiada burocracia para lo que resuelve. Se reconstruyó como algo simple y
+explicable a alguien lejano a los circuitos de pago.
+
+- **`Presentacion` = etiqueta simple** sobre los cobros institucionales (`cobros.presentacion_id`)
+  de un paciente. Agrupa sesiones para seguirle el circuito a una OS/prestador; no toca el saldo.
+  Su `monto` **deriva** de los cobros que agrupa (solo para mostrar el total).
+- **Estados `creada → presentada → cobrada / rechazada`, hoy son ETIQUETAS:** cambiar el estado
+  mueve la etiqueta, **no la plata**. Las acciones detrás de cada etiqueta (que *cobrada* salde los
+  cobros —efecto en cascada— y cargar las fechas del circuito) se **difieren** hasta unificar cables
+  con los pagos de las sesiones. `GestionarPresentacion::cambiarEstado()` es el embudo único donde
+  esa lógica va a entrar.
+- **Todo se opera desde la ficha del paciente:** armar (elegir financiador + período + sesiones),
+  **editar** (cambiar sesiones, período y estado, vía `EditarPresentacion` que re-etiqueta los
+  cobros) y cambiar estado. Un **visualizador transversal** de presentaciones (cross-paciente) es
+  etapa futura; por eso se borraron `ReporteObraSocial`, su Livewire y la ruta/sección "Obra social".
+- **Una presentación es de UN paciente** (por ahora). El **financiador** es uno de los que tiene el
+  paciente (pagador/cobertura); con dos, se elige en el armado y define qué cobros entran. El
+  **período** es opcional (un mes o "sin período") y puede **cruzar meses**, a criterio del usuario.
+- **La factura está desacoplada:** la presentación ya no carga el comprobante (se fueron `factura_id`
+  y las columnas de facturación). La asociación `Presentacion ↔ Factura` se cablea más adelante.
 - **IPROSS queda afuera del circuito:** paga la familia, todo a cargo del paciente, fluye por
-  `deudaPaciente`. Lo único que hereda es el vencimiento mes vencido. (Clasificación de dominio,
-  revisable.)
+  `deudaPaciente`. (Clasificación de dominio, revisable.)
 
 ## Auditoría
 
@@ -175,8 +181,10 @@ Se cierran acá, reescribiendo el tema de arriba, cuando se resuelvan:
 - **Doble factura por sesión de prepaga:** hoy un cobro tiene un solo receptor y una sola factura.
   Si la prepaga necesita copago-al-paciente y parte-institucional en dos comprobantes de verdad, se
   resuelve entonces.
-- **Cobro parcial de obra social:** el bloque es atómico, el lote se salda entero. Cómo se **parte**
-  un bloque cuando la OS paga menos que el lote está pendiente.
+- **Circuito de plata de la presentación:** hoy los estados son etiquetas. Falta cablear que
+  *cobrada* salde los cobros institucionales del lote (efecto en cascada), las fechas del circuito y
+  la asociación con la factura. Se retoma al unificar cables con los pagos de las sesiones. Ahí
+  también entra el **cobro parcial** (la OS paga menos que el lote) y cómo se parte un bloque.
 - **Ciclo sesión↔cobro:** cancelar o corregir una sesión ya realizada todavía no regenera ni condona
   sus cobros. El diseño correcto probablemente sea preguntarle al profesional, no mover bloques en
   silencio.

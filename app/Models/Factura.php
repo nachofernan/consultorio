@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Actions\Facturas\EmitirFactura;
 use App\Models\Concerns\BelongsToProfesional;
+use App\Services\CuentaCorriente;
 use Database\Factories\FacturaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,16 +17,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * o el financiador (parte institucional de obra social o prepaga)—, para que el profesional
  * tenga un solo registro de las facturas que hizo. Simetrica con el registro de cobros.
  *
- * NO es una maquina de plata: no toca {@see \App\Services\CuentaCorriente::saldo()} ni el
+ * NO es una maquina de plata: no toca {@see CuentaCorriente::saldo()} ni el
  * congelamiento, no pega a AFIP (el numero se carga a mano). Es una ETIQUETA que se le pega a
  * los {@see cobros()} (bloques de imputacion, D-029 invierte D-028: el bloque existe primero,
  * el comprobante se le adjunta) y deriva su {@see monto()} de la Σ de esos bloques ya
  * congelados —no lo guarda—. La invariante saldo == deudaPaciente + pendienteInstitucion queda
  * intacta: adjuntar un comprobante a un bloque no cambia su monto ni su estado.
  *
- * Se crea por dos vias: {@see \App\Actions\Facturas\EmitirFactura} para el particular desde
- * la ficha, y {@see \App\Actions\Presentaciones\GestionarPresentacion::facturar()} para el
- * lote de obra social (que ademas le cuelga su circuito temporal).
+ * Hoy se crea por una sola via: {@see EmitirFactura} para el particular
+ * desde la ficha. La factura del lote de obra social (su asociacion con una
+ * {@see Presentacion}) se cablea mas adelante.
  */
 class Factura extends Model
 {

@@ -5,10 +5,14 @@ namespace App\Livewire\Pacientes;
 use App\Actions\Cobros\RegistrarCobro;
 use App\Actions\Facturas\EmitirFactura;
 use App\Actions\Presentaciones\ArmarPresentacion;
+use App\Actions\Presentaciones\EditarPresentacion;
+use App\Actions\Presentaciones\GestionarPresentacion;
 use App\Actions\Sesiones\ActualizarSesionAction;
 use App\Actions\Sesiones\AgendarSesionesEnSerie;
 use App\Models\Cobro;
+use App\Models\Financiador;
 use App\Models\Paciente;
+use App\Models\Presentacion;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
 use Carbon\Carbon;
@@ -113,11 +117,32 @@ class Show extends Component
 
     public string $nuevaFechaCobro = '';
 
-    // --- Modal de armado de presentacion (lote de obra social, D-025) ---
+    // --- Modal de armado de presentacion (lote de obra social) ---
     public bool $mostrarPresentacion = false;
 
-    /** Ids de las sesiones elegibles tildadas para entrar en el lote nuevo. */
+    /** Id del financiador (de los que tiene el paciente) al que se le arma la presentacion. */
+    public string $financiadorPresentacionId = '';
+
+    /** Mes que cubre la presentacion, formato 'YYYY-MM' (input month). '' = sin periodo. */
+    public string $periodoPresentacion = '';
+
+    /** Ids de las sesiones elegibles tildadas para entrar en la presentacion nueva. */
     public array $sesionesParaPresentacion = [];
+
+    // --- Modal de edicion de una presentacion ---
+    public bool $mostrarEditarPresentacion = false;
+
+    /** Id de la presentacion que se edita; null = modal cerrado. */
+    public ?int $presentacionEditandoId = null;
+
+    /** Mes de la presentacion editada, formato 'YYYY-MM'. '' = sin periodo. */
+    public string $editPeriodoPresentacion = '';
+
+    /** Estado actual (editable) de la presentacion. */
+    public string $editEstadoPresentacion = 'creada';
+
+    /** Ids de las sesiones tildadas para la presentacion editada. */
+    public array $editSesionesPresentacion = [];
 
     // --- Modal de emision de factura al paciente (particular / copago, D-028) ---
     public bool $mostrarFactura = false;
@@ -762,14 +787,35 @@ class Show extends Component
 
     /*
     |--------------------------------------------------------------------------
-    | Armado de una presentacion (lote de obra social, D-025 paso 2b)
+    | Presentaciones (lote de obra social / prestador)
     |--------------------------------------------------------------------------
-    | Solo arma el lote desde la ficha; el circuito (facturar/presentar/cobrar/rechazar)
-    | se opera desde el reporte "Pendiente por obra social" (App\Livewire\ObraSocial\Reporte).
+    | Se arma y se opera enteramente desde la ficha del paciente. Los estados son
+    | etiquetas (creada -> presentada -> cobrada / rechazada) y todavia no mueven plata.
     */
+
+    /**
+     * Devuelve los financiadores que tiene el paciente (pagador + cobertura, deduplicados y
+     * sin los null): la lista del select de armado. Hoy suele ser uno; puede ser dos.
+     *
+     * @return Collection<int, Financiador>
+     */
+    protected function financiadoresDelPaciente(): Collection
+    {
+        return collect([$this->paciente->pagadorFinanciador, $this->paciente->coberturaFinanciador])
+            ->filter()
+            ->unique('id')
+            ->values();
+    }
 
     public function abrirPresentacion(): void
     {
+        $financiadores = $this->financiadoresDelPaciente();
+
+        // Si el paciente tiene un solo financiador, queda elegido; con dos, el usuario elige.
+        $this->financiadorPresentacionId = $financiadores->count() === 1
+            ? (string) $financiadores->first()->id
+            : '';
+        $this->periodoPresentacion = '';
         $this->sesionesParaPresentacion = [];
         $this->resetValidation();
         $this->mostrarPresentacion = true;
@@ -783,38 +829,126 @@ class Show extends Component
     }
 
     /**
-     * Arma un lote nuevo con las sesiones elegibles tildadas, via {@see ArmarPresentacion}.
-     * El financiador es el institucional del paciente (pagador y, si no tiene, cobertura);
-     * el periodo toma el mes de la sesion mas antigua tildada —si el usuario mezcla meses,
-     * el Action igual normaliza a startOfMonth—. No decide plata: el lote nace en
-     * 'pendiente_facturacion' y su monto se deriva de la parte institucional ya congelada
-     * de las sesiones (axioma 2), esta pantalla solo agrupa. Las sesiones se resuelven por
-     * la relacion del paciente, asi que un id ajeno no entra al lote.
+     * Al cambiar el financiador del select se limpia la selección de sesiones: las elegibles
+     * son distintas según el financiador, así no queda tildada una que ya no aplica.
+     */
+    public function updatedFinanciadorPresentacionId(): void
+    {
+        $this->sesionesParaPresentacion = [];
+    }
+
+    /**
+     * Arma la presentación con las sesiones elegibles tildadas, via {@see ArmarPresentacion}.
+     * El financiador sale del select (uno de los que tiene el paciente) y el período es opcional
+     * (un mes o "sin período"). No decide plata: la presentación nace en 'creada' y su monto se
+     * deriva de los cobros institucionales que agrupa; esta pantalla solo agrupa. Las sesiones
+     * se resuelven por la relación del paciente, así que un id ajeno no entra.
      */
     public function armarPresentacion(ArmarPresentacion $accion): void
     {
+        $financiadores = $this->financiadoresDelPaciente();
+
         $this->validate([
+            'financiadorPresentacionId' => ['required', 'in:'.$financiadores->pluck('id')->implode(',')],
+            'periodoPresentacion' => ['nullable', 'date_format:Y-m'],
             'sesionesParaPresentacion' => ['required', 'array', 'min:1'],
             'sesionesParaPresentacion.*' => ['integer'],
         ], [
+            'financiadorPresentacionId.required' => 'Elegí a qué financiador se presenta.',
+            'financiadorPresentacionId.in' => 'Ese financiador no es del paciente.',
             'sesionesParaPresentacion.required' => 'Elegí al menos una sesión.',
             'sesionesParaPresentacion.min' => 'Elegí al menos una sesión.',
         ]);
 
-        $financiador = $this->paciente->pagadorFinanciador ?? $this->paciente->coberturaFinanciador;
-
-        if ($financiador === null) {
-            return;
-        }
+        $financiador = $financiadores->firstWhere('id', (int) $this->financiadorPresentacionId);
 
         $sesiones = $this->paciente->sesiones()->whereIn('id', $this->sesionesParaPresentacion)->get();
 
-        $periodo = $sesiones->sortBy('fecha_hora')->first()->fecha_hora;
+        $periodo = $this->periodoPresentacion !== ''
+            ? Carbon::parse($this->periodoPresentacion.'-01')
+            : null;
 
         $accion->ejecutar($financiador, $this->paciente, $periodo, $sesiones);
 
         session()->flash('ok', 'Presentación armada.');
         $this->cerrarPresentacion();
+    }
+
+    /**
+     * Mueve la etiqueta de estado de una presentación (presentada / cobrada / rechazada), via
+     * {@see GestionarPresentacion}. Por ahora es puro cambio de etiqueta: no mueve plata. La
+     * presentación se resuelve por la relación del paciente, así que un id ajeno no resuelve.
+     */
+    public function cambiarEstadoPresentacion(int $presentacionId, string $estado, GestionarPresentacion $accion): void
+    {
+        $presentacion = $this->paciente->presentaciones()->findOrFail($presentacionId);
+
+        $accion->cambiarEstado($presentacion, $estado);
+
+        session()->flash('ok', 'Presentación actualizada.');
+    }
+
+    /**
+     * Abre el modal de edición de una presentación: precarga su período, su estado actual y las
+     * sesiones que agrupa (los sesion_id de sus cobros) tildadas. La presentación se resuelve por
+     * la relación del paciente, así que un id ajeno no resuelve.
+     */
+    public function abrirEditarPresentacion(int $presentacionId): void
+    {
+        $presentacion = $this->paciente->presentaciones()->with('cobros')->findOrFail($presentacionId);
+
+        $this->presentacionEditandoId = $presentacion->id;
+        $this->editEstadoPresentacion = $presentacion->estado;
+        $this->editPeriodoPresentacion = $presentacion->periodo?->format('Y-m') ?? '';
+        $this->editSesionesPresentacion = $presentacion->cobros
+            ->pluck('sesion_id')
+            ->filter()
+            ->unique()
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+        $this->resetValidation();
+        $this->mostrarEditarPresentacion = true;
+    }
+
+    public function cerrarEditarPresentacion(): void
+    {
+        $this->mostrarEditarPresentacion = false;
+        $this->presentacionEditandoId = null;
+        $this->editSesionesPresentacion = [];
+        $this->resetValidation();
+    }
+
+    /**
+     * Guarda la edición de la presentación via {@see EditarPresentacion}: re-sincroniza las
+     * sesiones que agrupa (para su financiador), el período y el estado. No decide plata (axioma 3):
+     * re-etiquetar cobros no mueve el saldo. La presentación se resuelve por la relación del
+     * paciente, así que un id ajeno corta antes de tocar nada.
+     */
+    public function guardarEditarPresentacion(EditarPresentacion $accion): void
+    {
+        $this->validate([
+            'editPeriodoPresentacion' => ['nullable', 'date_format:Y-m'],
+            'editEstadoPresentacion' => ['required', 'in:'.implode(',', Presentacion::ESTADOS)],
+            'editSesionesPresentacion' => ['required', 'array', 'min:1'],
+            'editSesionesPresentacion.*' => ['integer'],
+        ], [
+            'editSesionesPresentacion.required' => 'Elegí al menos una sesión.',
+            'editSesionesPresentacion.min' => 'Elegí al menos una sesión.',
+        ]);
+
+        $presentacion = $this->paciente->presentaciones()->findOrFail($this->presentacionEditandoId);
+
+        $sesiones = $this->paciente->sesiones()->whereIn('id', $this->editSesionesPresentacion)->get();
+
+        $periodo = $this->editPeriodoPresentacion !== ''
+            ? Carbon::parse($this->editPeriodoPresentacion.'-01')
+            : null;
+
+        $accion->ejecutar($presentacion, $periodo, $this->editEstadoPresentacion, $sesiones);
+
+        session()->flash('ok', 'Presentación actualizada.');
+        $this->cerrarEditarPresentacion();
     }
 
     /*
@@ -823,8 +957,8 @@ class Show extends Component
     |--------------------------------------------------------------------------
     | El eje FISCAL, gemelo del armado de presentacion pero para la parte del paciente
     | (particular / copago). Es un satelite de seguimiento: no toca la plata, solo agrupa
-    | sesiones bajo un comprobante. La factura de obra social se emite desde el reporte
-    | (via GestionarPresentacion::facturar), no desde aca.
+    | sesiones bajo un comprobante. La factura de obra social (asociada a una presentacion)
+    | se cablea mas adelante.
     */
 
     public function abrirFactura(): void
@@ -908,23 +1042,74 @@ class Show extends Component
 
         $sesiones = $this->ordenar($sesiones, $cobradoPorSesion, $pendientePorSesion);
 
-        // Circuito de obra social (D-025): los lotes ya armados, read-only aca (se operan
-        // desde el reporte), y las sesiones sueltas que podrian entrar en un lote nuevo.
-        $presentaciones = $this->paciente->presentaciones()->orderByDesc('periodo')->get();
-
-        $financiadorInstitucional = $this->paciente->pagadorFinanciador ?? $this->paciente->coberturaFinanciador;
-
-        // Elegibles para un lote nuevo: sesiones con un bloque institucional (financiador no
-        // null, no condonado) todavia sin presentacion (D-029, Etapa 5). Mismo patron que
-        // sesionesFacturables: el bloque solo existe si la sesion se realizo, asi que whereHas
-        // ya filtra las que no generan saldo, sin el parteInstitucion() a mano.
-        $sesionesElegibles = $this->paciente->sesiones()
-            ->whereHas('cobros', fn ($q) => $q
-                ->whereNotNull('financiador_id')
-                ->where('estado', '!=', 'condonado')
-                ->whereNull('presentacion_id'))
-            ->orderBy('fecha_hora')
+        // Presentaciones ya armadas del paciente, con su financiador, sus cobros y la sesión de
+        // cada uno, para mostrar el sub-listado (sesión + monto + estado) bajo cada fila. Más
+        // nuevas primero.
+        $presentaciones = $this->paciente->presentaciones()
+            ->with(['financiador', 'cobros.sesion'])
+            ->orderByDesc('created_at')
             ->get();
+
+        // Los financiadores que tiene el paciente: la lista del select de armado.
+        $financiadoresPresentacion = $this->financiadoresDelPaciente();
+
+        // Elegibles para una presentación nueva: sesiones con un cobro institucional del
+        // financiador ELEGIDO (no condonado) todavía sin presentación. Depende del select:
+        // sin financiador elegido no hay lista (con dos financiadores, el usuario elige uno
+        // y recién ahí aparecen sus sesiones y montos). $montoElegiblePorSesion lleva cuánto
+        // se cobraría de cada una para ese financiador.
+        $sesionesElegibles = collect();
+        $montoElegiblePorSesion = [];
+
+        if ($this->financiadorPresentacionId !== '') {
+            $fid = (int) $this->financiadorPresentacionId;
+
+            $filtroCobros = fn ($q) => $q
+                ->where('financiador_id', $fid)
+                ->where('estado', '!=', 'condonado')
+                ->whereNull('presentacion_id');
+
+            $sesionesElegibles = $this->paciente->sesiones()
+                ->whereHas('cobros', $filtroCobros)
+                ->with(['cobros' => $filtroCobros])
+                ->orderBy('fecha_hora')
+                ->get();
+
+            foreach ($sesionesElegibles as $s) {
+                $montoElegiblePorSesion[$s->id] = (int) $s->cobros->sum('monto');
+            }
+        }
+
+        // Modal de edición: las sesiones candidatas para la presentación que se edita son las que
+        // tienen un cobro del financiador del lote (no condonado) que YA está en este lote o está
+        // suelto (sin presentación). Así se pueden sacar las de adentro y sumar las de afuera.
+        $presentacionEditando = null;
+        $sesionesEditables = collect();
+        $montoEditablePorSesion = [];
+
+        if ($this->mostrarEditarPresentacion && $this->presentacionEditandoId !== null) {
+            $presentacionEditando = $presentaciones->firstWhere('id', $this->presentacionEditandoId);
+
+            if ($presentacionEditando !== null) {
+                $fid = $presentacionEditando->financiador_id;
+                $pid = $presentacionEditando->id;
+
+                $filtroEdit = fn ($q) => $q
+                    ->where('financiador_id', $fid)
+                    ->where('estado', '!=', 'condonado')
+                    ->where(fn ($qq) => $qq->whereNull('presentacion_id')->orWhere('presentacion_id', $pid));
+
+                $sesionesEditables = $this->paciente->sesiones()
+                    ->whereHas('cobros', $filtroEdit)
+                    ->with(['cobros' => $filtroEdit])
+                    ->orderBy('fecha_hora')
+                    ->get();
+
+                foreach ($sesionesEditables as $s) {
+                    $montoEditablePorSesion[$s->id] = (int) $s->cobros->sum('monto');
+                }
+            }
+        }
 
         // Facturas (comprobantes) emitidas al paciente y las sesiones facturables sueltas para el
         // modal de emision (D-028): las que tienen un bloque del paciente (financiador null, no
@@ -988,8 +1173,12 @@ class Show extends Component
             'cobradoPorSesion' => $cobradoPorSesion,
             'pendientePorSesion' => $pendientePorSesion,
             'presentaciones' => $presentaciones,
-            'financiadorInstitucional' => $financiadorInstitucional,
+            'financiadoresPresentacion' => $financiadoresPresentacion,
             'sesionesElegibles' => $sesionesElegibles,
+            'montoElegiblePorSesion' => $montoElegiblePorSesion,
+            'presentacionEditando' => $presentacionEditando,
+            'sesionesEditables' => $sesionesEditables,
+            'montoEditablePorSesion' => $montoEditablePorSesion,
             'facturas' => $facturas,
             'sesionesFacturables' => $sesionesFacturables,
         ]);

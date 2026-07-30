@@ -2,9 +2,11 @@
 
 namespace App\Actions\Facturas;
 
+use App\Actions\Presentaciones\ArmarPresentacion;
 use App\Models\Cobro;
 use App\Models\Factura;
 use App\Models\Paciente;
+use App\Models\Presentacion;
 use App\Models\Sesion;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -12,10 +14,10 @@ use InvalidArgumentException;
 
 /**
  * Emite una factura a un PACIENTE (particular / copago / IPROSS) desde la ficha, agrupando
- * las sesiones indicadas (D-028). Es el gemelo de {@see \App\Actions\Presentaciones\ArmarPresentacion}
+ * las sesiones indicadas (D-028). Es el gemelo de {@see ArmarPresentacion}
  * para el eje fiscal: crea el comprobante y le linkea sesiones. La factura de obra social
- * (receptor = financiador) la crea {@see \App\Actions\Presentaciones\GestionarPresentacion::facturar()},
- * que ademas le cuelga el circuito temporal; aca no hay circuito: el particular no presenta.
+ * (receptor = financiador) todavia no se emite desde el codigo: la asociacion de una
+ * {@see Presentacion} con su factura se cablea mas adelante.
  *
  * NO toca la plata: la factura es un satelite de seguimiento, deriva su monto de la Σ de los
  * bloques que etiqueta ({@see Factura::monto()}), y adjuntar el comprobante a un bloque no
@@ -31,9 +33,9 @@ class EmitirFactura
      * cobros linkeados.
      *
      * Etiqueta solo la parte del paciente porque una factura a particular es del paciente: los
-     * bloques institucionales de esas mismas sesiones van en la factura de la obra social
-     * ({@see \App\Actions\Presentaciones\GestionarPresentacion::facturar()}), no aca. Y salta los
-     * bloques 'condonado': no se emite un comprobante fiscal de algo que se decidio no cobrar.
+     * bloques institucionales de esas mismas sesiones se facturan aparte (circuito de obra
+     * social), no aca. Y salta los bloques 'condonado': no se emite un comprobante fiscal de
+     * algo que se decidio no cobrar.
      *
      * Guarda contra atribuir mal el comprobante: toda sesion debe pertenecer al $paciente (una
      * sesion ajena facturaria la plata de otro; misma guarda que ArmarPresentacion).
