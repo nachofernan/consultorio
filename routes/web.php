@@ -8,6 +8,7 @@ use App\Livewire\Financiadores\Index as FinanciadoresIndex;
 use App\Livewire\Pacientes\Form as PacienteForm;
 use App\Livewire\Pacientes\Index as PacientesIndex;
 use App\Livewire\Pacientes\Show as PacienteShow;
+use App\Livewire\Presentaciones\Index as PresentacionesIndex;
 use App\Livewire\Tablero;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/pacientes/{paciente}', PacienteShow::class)->name('pacientes.ficha');
 
     Route::get('/facturas', FacturasIndex::class)->name('facturas.index');
+
+    Route::get('/presentaciones', PresentacionesIndex::class)->name('presentaciones.index');
 
     Route::get('/financiadores', FinanciadoresIndex::class)->name('financiadores.index');
     Route::get('/financiadores/crear', FinanciadorForm::class)->name('financiadores.crear');

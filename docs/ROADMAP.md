@@ -108,8 +108,11 @@ El orden interno es de menor a mayor dependencia; cada paso deja algo testeable.
         `periodo` nullable (puede cruzar meses), factura desacoplada. Se opera enteramente desde la
         ficha: armar (`ArmarPresentacion`, filtra por el financiador elegido), **editar**
         (`EditarPresentacion`) y avanzar la etiqueta (`GestionarPresentacion::cambiarEstado`).
-        *Diferido:* que *cobrada* salde los cobros (cascada), las fechas del circuito, la asociación
-        con `Factura` y un visualizador transversal — al unificar cables con los pagos de las sesiones.
+        **Visualizador transversal** en `/presentaciones` (`Presentaciones\Index`, nav
+        "Presentaciones"): listado cross-paciente de todos los lotes con buscador (paciente/
+        financiador) y filtro por estado, y un "Ver más" que despliega las sesiones del lote. Solo
+        lectura. *Diferido:* que *cobrada* salde los cobros (cascada), las fechas del circuito y la
+        asociación con `Factura` — al unificar cables con los pagos de las sesiones.
 - [x] **Facturación (satélite — D-028).** Entidad `Factura` **única para todos** (particular *y* obra
       social), fina, de seguimiento: **no toca plata, ni el saldo, ni AFIP**. Tabla `facturas`
       (`numero` sin `unique`, `fecha_emision`, `tipo`, receptor `paciente_id`/`financiador_id` como en

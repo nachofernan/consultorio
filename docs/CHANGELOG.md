@@ -27,11 +27,15 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
 ### Eliminado
 
 - **Sección transversal "Obra social"**: se borraron el reporte `ReporteObraSocial`, su Livewire
-  `ObraSocial\Reporte`, la vista, la ruta `/obra-social` y el link del nav. Un visualizador
-  cross-paciente de presentaciones es etapa futura.
+  `ObraSocial\Reporte`, la vista, la ruta `/obra-social` y el link del nav. En su lugar quedó el
+  nuevo visualizador de presentaciones (ver *Agregado*).
 
 ### Agregado
 
+- **Visualizador de presentaciones** (`/presentaciones`): el listado cross-paciente de todos los
+  lotes presentados, con buscador (por paciente o financiador) y filtro por estado. Columnas:
+  creación, período, paciente, financiador, estado y monto. Un "Ver más" despliega el modal con
+  las sesiones que agrupa el lote y su total. Solo lectura: armar/editar sigue en la ficha.
 - Base técnica del proyecto: Laravel 12.64, Livewire 4.3, Tailwind 4.
 - Configuración regional argentina (timezone Buenos Aires, locale `es`, faker `es_AR`).
 - Base de datos SQLite con las migraciones base de Laravel (`users`, `cache`, `jobs`).

@@ -132,10 +132,12 @@ explicable a alguien lejano a los circuitos de pago.
   cobros —efecto en cascada— y cargar las fechas del circuito) se **difieren** hasta unificar cables
   con los pagos de las sesiones. `GestionarPresentacion::cambiarEstado()` es el embudo único donde
   esa lógica va a entrar.
-- **Todo se opera desde la ficha del paciente:** armar (elegir financiador + período + sesiones),
-  **editar** (cambiar sesiones, período y estado, vía `EditarPresentacion` que re-etiqueta los
-  cobros) y cambiar estado. Un **visualizador transversal** de presentaciones (cross-paciente) es
-  etapa futura; por eso se borraron `ReporteObraSocial`, su Livewire y la ruta/sección "Obra social".
+- **Armar/editar se opera desde la ficha del paciente:** armar (elegir financiador + período +
+  sesiones), **editar** (cambiar sesiones, período y estado, vía `EditarPresentacion` que re-etiqueta
+  los cobros) y cambiar estado. El **visualizador transversal** (cross-paciente) es solo lectura y
+  vive aparte, en `/presentaciones` (`Presentaciones\Index`): un listado de todos los lotes con
+  buscador (paciente/financiador) y filtro por estado, y un "Ver más" que despliega las sesiones del
+  lote. Reemplaza al viejo `ReporteObraSocial`/sección "Obra social" (desguazados).
 - **Una presentación es de UN paciente** (por ahora). El **financiador** es uno de los que tiene el
   paciente (pagador/cobertura); con dos, se elige en el armado y define qué cobros entran. El
   **período** es opcional (un mes o "sin período") y puede **cruzar meses**, a criterio del usuario.

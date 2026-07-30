@@ -5,6 +5,25 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-30 — Sesión 22: Visualizador de presentaciones (cross-paciente)
+
+**Qué se hizo:**
+
+- **Nueva pestaña `/presentaciones`** (`App\Livewire\Presentaciones\Index`, nav "Presentaciones"),
+  el reemplazo del viejo reporte transversal de obra social. **Solo lectura:** lista todos los lotes
+  de todos los pacientes en una tabla (creación, período, paciente, financiador, estado, monto) con
+  buscador (por paciente o financiador, `whereHas`) y filtro por estado. El monto se muestra vía
+  `withSum('cobros','monto')` (derivado, no recalcula nada). Un **"Ver más"** abre un modal con las
+  sesiones que agrupa el lote (fecha, monto, estado del cobro y forma) + total.
+- **Test de humo** (`Presentaciones\IndexTest`, 4 casos, verde): que liste con monto derivado, que
+  filtre por estado, que busque por paciente/financiador y que el "Ver más" abra/cierre el detalle.
+
+**Estado:** cerrado. Ruta registrada, Pint limpio, 4 passed. Sigue siendo satélite (no mueve plata).
+**Qué sigue:** lo diferido de siempre — que *cobrada* salde los cobros (cascada), las fechas del
+circuito y la asociación `Presentacion ↔ Factura`, al unificar cables con los pagos de las sesiones.
+
+---
+
 ## 2026-07-30 — Sesión 21: Reconstrucción del circuito de obra social como "presentaciones" simples
 
 **Qué se hizo:**
