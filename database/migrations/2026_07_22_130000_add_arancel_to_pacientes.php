@@ -12,7 +12,7 @@ return new class extends Migration
      * Hasta ahora ese valor era implicito —se infería del valor_snapshot de la ultima
      * sesion— y se quedaba corto para pacientes sin historia y para proyectar en la
      * agenda (turnos 'programada' con valor_snapshot null). Con esta columna la agenda
-     * proyecta el arancel en el turno y, al pasar a realizada/recuperada, lo congela.
+     * proyecta el arancel en el turno y, al pasar a realizada, lo congela.
      *
      * Nullable a proposito: si un paciente no lo tiene cargado, el alta de sesion sigue
      * cayendo al ingreso manual como hasta hoy. unsignedInteger de pesos enteros, nunca

@@ -27,32 +27,33 @@ apila una entrada que la derogue.
 
 ## Los modos de trabajo
 
-Este proyecto se conversa antes de codearse. Hay tres roles, encarnados como agentes en
-`.claude/agents/`, y hay que saber en cuál se está:
+Este proyecto se conversa antes de codearse. **El hilo principal —donde vos y el usuario piensan,
+deciden y tocan la plata— es el centro.** Ahí se discute dominio, se cierra un diseño y se
+implementa todo lo que toca el circuito de dinero: la exactitud de la plata se protege con
+*presencia* (el usuario en la conversación), no con potencia. La plata no se delega.
 
-- **Mentor** (`mentor` — Opus, effort xhigh, solo lectura). La voz de asesor del proyecto: se
-  discute dominio, modelo de datos, economía de la cobranza, arquitectura multi-tenant, roadmap y
-  decisiones de largo plazo. No escribe código ni "aprovecha" la charla para dejar un archivo
-  hecho. La sesión principal trabaja por defecto con este stance; el agente `mentor` es para
-  clavarse en una decisión pesada y devolver un análisis de un tiro. Si de la charla sale una
-  decisión, se anota en `docs/DECISIONES.md` y ahí termina.
-- **Senior** (`senior` — Opus, effort high, todas las tools). Implementa lo que toca la plata: los
-  services/actions del núcleo financiero (generación de cargos, aplicación de pagos, cuenta
-  corriente, circuito de obra social), las migraciones del dominio, los modelos y sus relaciones.
-  Con criterio, en pasos chicos explicados antes. Acá **los tests importan y mucho**: la exactitud
-  de la plata es sagrada y se prueba antes de cerrar. Durante el trabajo corre el test local; la
-  suite completa la reserva para el checkpoint (cerrar un bloque grande o commitear plata).
-  Commitea al cerrar un bloque grande.
-- **Junior** (`junior` — Sonnet, effort medium, todas las tools). Ejecuta ediciones directas:
-  componentes Livewire de CRUD, vistas Blade, estilos Tailwind, textos, tweaks de UI. Cumple lo
-  que se le pide, sin dudar mucho y con poco preámbulo. Por defecto no commitea, no corre la suite
-  completa y no testea visualmente (nada de `curl`/Playwright/navegador) — solo si se lo piden.
-  Testea solo si la rotura de lo que tocó puede propagar; una boludez cerrada no lleva test. Si
-  siente que tocó un nervio (algo de `app/Services/`, `app/Actions/`, cálculo de saldos, generación
-  de cargos, montos), corta y avisa en vez de seguir de largo.
+Los agentes de `.claude/agents/` **no son rangos** (un junior, un senior, un jefe): son **fases del
+trabajo**. Un subagente no le sirve al usuario, le sirve al hilo principal: es una función acotada
+que corre en su propia ventana de contexto y devuelve un resultado destilado, para no ensuciar la
+conversación con material crudo. Se delega el trabajo *mecánico o de fan-out*, no el juicio.
 
-Si el rol no está claro, se pregunta cuál corresponde antes de hacer nada. Ante la duda, mentor:
-un archivo escrito de más cuesta más que una pregunta de más.
+- **Explorador** (`explorador` — Haiku, solo lectura). El sabueso: rastrea dónde vive una lógica,
+  cómo se conecta algo, si ya existe un service para X, y **devuelve la conclusión con rutas
+  exactas, no el volcado de archivos.** Se usa cuando contestar algo implica barrer muchos archivos
+  y solo importa el resultado. Buscar bien es mecánico y barato; por eso es Haiku, no porque sea
+  tonto.
+- **Ejecutor** (`ejecutor` — Sonnet, edita). Ejecuta **decisiones ya tomadas** en la **periferia**:
+  CRUD Livewire, Blade, Tailwind, textos, tweaks de UI. Cumple con poco preámbulo y sin reabrir lo
+  decidido. Si el pedido roza un nervio de plata (`app/Services/`, `app/Actions/`, saldos, cobros,
+  montos), **corta y avisa**: eso vuelve al hilo principal.
+- **Testeador** (`testeador` — Haiku, solo corre y reporta). Corre `php artisan test` y devuelve un
+  veredicto destilado —`142 passed`, o los que fallan con su detalle— sin cargar el volcado verde
+  en la conversación. **No arregla:** un test que falla nunca se maquilla para que pase; el arreglo
+  se decide en el hilo principal.
+
+Regla que ordena todo: **planear y ejecutar la plata pasan por el hilo principal, con el usuario
+presente.** Los subagentes están para lo que *no* es esa decisión — encontrar, ejecutar periferia,
+verificar. Si dudás de si algo es plata o periferia, es plata: preguntá antes de delegar.
 
 ### Cómo se pregunta
 
@@ -60,8 +61,8 @@ un archivo escrito de más cuesta más que una pregunta de más.
   con un "¿cómo querés que lo haga?" abierto.
 - Si el concepto es lo bastante grande como para que la respuesta correcta dependa de cosas que
   todavía no están decididas, no se ofrecen opciones: se pide charlarlo. Ejemplo: "esto toca cómo
-  se aplican los pagos a los cargos, que todavía no está cerrado — conviene hablarlo antes de que
-  escriba nada."
+  un cobro imputa una sesión y afecta el split paciente/institución, que todavía no está cerrado —
+  conviene hablarlo antes de que escriba nada."
 - Nunca se resuelve una ambigüedad de **diseño** eligiendo por cuenta propia y avisando después.
   Una ambigüedad de **implementación** (nombre de una variable, orden de dos métodos), sí.
 
@@ -73,9 +74,9 @@ un archivo escrito de más cuesta más que una pregunta de más.
   varios cambios de golpe.
 - Si un cambio obliga a tocar otra capa, se marca explícitamente como **efecto en cascada** antes
   de hacerlo. Nunca silencioso.
-- **Tocar el cálculo de saldos, la generación de cargos o la aplicación de pagos = efecto en
-  cascada garantizado.** Cambia lo que ve el profesional en cada estado de cuenta. No se toca sin
-  avisarlo como lo que es y sin un test que lo respalde.
+- **Tocar el cálculo de saldos, o cómo un cobro imputa una sesión = efecto en cascada
+  garantizado.** Cambia lo que ve el profesional en cada estado de cuenta. No se toca sin avisarlo
+  como lo que es y sin un test que lo respalde.
 - Si en el camino aparece algo necesario que no estaba pedido, se explica después, con el motivo.
 - Git: commit al cerrar un **bloque grande**, no cada pantalla ni cada capa suelta. Una tanda de
   cambios chicos (colores, tamaños, una validación tonta, treinta tweaks de UI) se commitea junto,
@@ -100,32 +101,36 @@ Son las reglas que no se negocian sin una conversación explícita. Todo lo dem�
    Observers ni Events genéricos. Campos de contacto (nombre, teléfono, email) no se auditan — si se
    pisan, se pisan, no son una decisión de seguimiento. Ver `docs/DECISIONES.md` → Auditoría.
 
-2. **Cargos y pagos son la fuente de verdad; el saldo se deriva.** La cuenta corriente de un
-   paciente es `Σ cargos_del_paciente − Σ pagos_aplicados`. Se puede **cachear** el saldo por
-   performance, pero el cache es una proyección: la verdad son los cargos y las aplicaciones de
-   pago. Si el cache y el recálculo no coinciden, el cache está mal, no al revés.
+2. **Sesiones y cobros son la fuente de verdad; el saldo se deriva.** No hay entidad `Cargo`: una
+   sesión realizada es una deuda por su valor congelado, y un **cobro** es un bloque de imputación
+   sobre esa deuda (con su `financiador_id` —null = el paciente— y su estado). El saldo es
+   `Σ sesiones que cobran − Σ cobros resueltos`, partido en `deudaPaciente + pendienteInstitucion`
+   con la invariante `deuda + pendiente == saldo`. Nunca se calcula "a ojo" en una vista. Hoy no se
+   cachea (a esta escala el recálculo sobra); si algún día se cachea, el cache es una proyección, no
+   la verdad.
 
 3. **La lógica de negocio vive en `app/Services/` y `app/Actions/`, no en controllers ni en
-   componentes Livewire.** Generación de cargos, aplicación de pagos, congelamiento de valor,
-   circuito de obra social: todo eso es lógica pura de dominio, testeable sin HTTP y sin Livewire.
-   Un componente Livewire orquesta y muestra; no decide cuánto debe alguien.
+   componentes Livewire.** Creación e imputación de cobros, congelamiento de valor, cuenta
+   corriente, circuito de obra social: todo eso es lógica pura de dominio, testeable sin HTTP y sin
+   Livewire. Un componente Livewire orquesta y muestra; no decide cuánto debe alguien.
 
 4. **`profesional_id` viaja en TODAS las tablas del dominio desde el día uno.** Aunque en el MVP
    haya un solo profesional. El aislamiento multi-tenant se prepara ahora (FK + global scope), no
    se improvisa con una migración dolorosa cuando aparezca el segundo usuario.
 
-5. **Congelamiento de valor.** Una sesión, al pasar a `realizada`/`recuperada`, snapshotea el valor
-   vigente del paciente. Si después cambia el arancel, las sesiones ya realizadas **no** se
+5. **Congelamiento de valor.** Una sesión, al pasar a `realizada`, snapshotea el valor vigente del
+   paciente (`valor_snapshot`). Si después cambia el arancel, las sesiones ya realizadas **no** se
    recalculan. El pasado no se reescribe.
 
-6. **Solo las sesiones `realizada`/`recuperada` generan cargo.** `programada`, `cancelada` y
-   `reprogramada` no. La cancelación con anticipación no se cobra. El no-show es política
-   configurable. Estas reglas viven centralizadas, no dispersas en la UI.
+6. **Solo las sesiones `realizada` generan saldo.** `programada`, `cancelada` y `ausente` no. La
+   cancelación con anticipación no se cobra; el no-show (`ausente`) es política configurable. Que
+   una sesión reponga a otra (`repone_sesion_id`, eje logístico separado del estado) no cambia si
+   cobra. Estas reglas viven centralizadas en el modelo `Sesion`, no dispersas en la UI.
 
 7. **El dominio se nombra en castellano y respeta el glosario.** Paciente, financiador, cobertura,
-   sesión, arancel, cargo, pago, aplicación de pago, cuenta corriente, presentación. Los nombres de
-   modelos, tablas, variables y vistas siguen el glosario del `README.md`. Nada de mezclar
-   `Patient` con `paciente`.
+   sesión, arancel, cobro, cuenta corriente, presentación, factura. Los nombres de modelos, tablas,
+   variables y vistas siguen el glosario del `README.md` §7. Nada de mezclar `Patient` con
+   `paciente`, ni de resucitar `Cargo`/`Pago`: la entidad es `Cobro`.
 
 ## Principios de código
 
@@ -141,50 +146,43 @@ Son las reglas que no se negocian sin una conversación explícita. Todo lo dem�
 - Sin código defensivo para casos que no pueden pasar. Validación en los bordes (form requests,
   reglas de Livewire).
 - Tres líneas repetidas son mejores que una abstracción prematura.
-- Plata: se maneja en enteros de centavos o con tipo decimal/`Money`, nunca con `float`. Se decide
-  el enfoque exacto al construir el primer `Cargo` y se registra en `docs/DECISIONES.md`.
+- Plata: **pesos enteros, sin centavos** (el dominio no genera fracciones — D-007); `unsignedInteger`,
+  se formatea con separador de miles solo en la vista. Nunca `float`. Se reevalúa si aparece un caso
+  real con fracciones (IVA, dólar).
 
 ## Testing
 
-El testing se dosifica por **zona** (qué se tocó) y por **checkpoint** (cuándo se corre qué). La
-exactitud de la plata sigue siendo sagrada; lo que se calibra es cuánto ritual se aplica *fuera* de
-la plata. No se gastan diez unidades de esfuerzo en programar y cien en re-testear cosas ya probadas.
+El default es **no testear**. La plata que importa lleva test; casi todo lo demás, no. La trampa a
+evitar es la que ya pasó: testear un cambio de color, y de ahí el bloque, y de ahí la suite entera.
+Escribir tests con IA salió barato, y "barato" tienta a testear de más — pero un test que nadie iba
+a romper es esfuerzo tirado y ruido que tapa a los que sí importan. Este es un consultorio, no un
+ERP: la plata son cinco cuentas de enteros, no un balance con cien proveedores.
 
-- El framework de test se define al escribir el primer test real (PHPUnit viene por defecto; Pest
-  está habilitado en `composer.json` y es candidato). Decisión abierta en `docs/DECISIONES.md`.
+**Lo que sí lleva test (y no se discute):** las reglas del núcleo de plata en `app/Services/` y
+`app/Actions/`. Que una sesión realizada deba su valor, que un cobro baje el saldo, que si falta se
+vea y si sobra también, que el congelamiento no se recalcule, que la invariante
+`deudaPaciente + pendienteInstitucion == saldo` valga. No porque las cuentas sean difíciles, sino
+porque son **el producto**: si el saldo miente, no hay sistema. Se prueba el caso feo además del
+feliz cuando el feo es plausible (un cobro que excede la sesión, una sesión cancelada que no genera
+deuda). Esta lógica se testea sin levantar Livewire: si para probar un saldo hay que montar un
+componente, está en el lugar equivocado.
 
-**Núcleo financiero (`app/Services/`, `app/Actions/`, cálculo de saldos, cargos, pagos):**
+**Lo que no lleva test:** la periferia. Un color, un texto, el formato de un input, una validación
+tonta, un componente de CRUD aislado. Se da por bueno con que la suite no se rompa. Test solo si la
+rotura **puede propagar** a la plata o a otra pantalla — y ahí es *un* test, no tres.
 
-- **Toda regla que toca plata lleva test antes de considerarse terminada.** Generación de cargos,
-  aplicación de pagos (incluidos parciales y pagos agrupados de varios meses), cálculo de saldo,
-  doble cargo de prepaga, circuito y vencimientos de obra social. Nada de "test pendiente para
-  después" en el núcleo financiero.
-- La lógica de `app/Services/` y `app/Actions/` se testea unitariamente. Si para probar un cálculo
-  de saldo hay que levantar Livewire, la lógica está en el lugar equivocado.
-- Los flujos se testean también contra el caso feo, no solo el feliz: un pago que excede el cargo,
-  una sesión cancelada que no debe generar deuda, una obra social presentada fuera de fecha.
+**Cuándo se corre qué:**
 
-**Periferia (CRUD Livewire, Blade, Tailwind, textos, tweaks de UI):**
+- Durante el trabajo, **solo el/los test relevantes** a lo que se tocó (`--filter`). Nunca la suite
+  entera por un cambio chico.
+- La **suite completa** es un evento raro: cerrar un bloque grande de plata antes de commitear, o
+  tocar algo transversal (un modelo base, un scope global, config). No después de mover un input.
+- Se reporta el **resumen** (`180 passed`, o los que fallan con su detalle), no el volcado verde. El
+  costo no es correr los tests: es cargar su output en la conversación.
 
-- Test **solo si la rotura puede propagar** a otra cosa. Lógica cerrada y trivial que si se rompe se
-  rompe sola —un color, un tamaño, una validación tonta, un `true`/`false`— no lleva test propio: es
-  esfuerzo al pedo.
-- Un elemento nuevo y aislado se da por bueno con que la suite no se rompa; no exige test dedicado.
-
-**Alcance de la corrida (aplica a las dos zonas):**
-
-- Durante el trabajo se corre **solo el/los test locales relevantes** a lo que se terminó, cuando
-  sirve barrer bugs generales de eso. No la suite entera.
-- La **suite completa** es un evento de *checkpoint*, no de cada paso: se corre al cerrar un bloque
-  realmente grande, antes de commitear algo del núcleo financiero, o cuando se tocó algo transversal
-  (config, un modelo base, un scope global). No después de agregar un campo a un form.
-- Se reporta el **resumen** de la corrida (`110 passed`, o los que fallan con su detalle), no el
-  volcado verde línea por línea. El costo real no es correr los tests: es cargar su output en la
-  conversación para siempre.
-
-**Testeo visual:** no lo hace Claude. Nada de `curl`, nada de Playwright, nada de levantar navegador
-para "ver" una pantalla — salvo pedido explícito del usuario. La revisión visual la hace el usuario;
-a lo sumo manda un screenshot con el detalle que vio.
+**Framework:** Pest (sobre PHPUnit). **Testeo visual:** no lo hace Claude —nada de `curl`,
+Playwright ni navegador, salvo pedido explícito—; lo mira el usuario y, si hace falta, manda un
+screenshot.
 
 ## Documentación
 
@@ -226,12 +224,19 @@ a lo sumo manda un screenshot con el detalle que vio.
 
 ## Estado
 
-Base técnica montada, **sin código del dominio todavía**. Lo que está cerrado son los axiomas de
-arquitectura de arriba. Lo que está abierto, y se decide charlando, está en el `README.md`
-(sección *Decisiones abiertas*) y en `docs/DECISIONES.md`: la política de no-show, cómo se modelan
-los lotes de facturación de obra social, si la aplicación de pagos es manual o FIFO con override,
-si el saldo se cachea, el enum de frecuencia, y el nombre del producto.
+El **núcleo financiero está construido y andando**: pacientes con cobertura, sesiones con
+congelamiento de valor, cobros como bloques de imputación, cuenta corriente derivada (con el split
+paciente/institución), presentaciones de obra social como etiquetas de seguimiento, facturas
+satélite, tablero de cobros y manual de uso. La suite ronda los ~180 tests en verde. Se está
+entrando a la **agenda** (Fase 2). El estado fino y ordenado por fase vive en `docs/ROADMAP.md`; el
+*por qué* de cada decisión, en `docs/DECISIONES.md`. Los dos mandan sobre este párrafo si divergen.
 
-Ver `docs/ROADMAP.md` para el orden. **Regla de arranque: el núcleo financiero (pacientes →
-sesiones → cargos → pagos → cuenta corriente) viene antes que la agenda y antes que cualquier
-pantalla linda.** Si el estado de cuenta no es confiable, nada de lo demás vale la pena.
+Lo que sigue **abierto** —y se decide charlando— vive en `docs/DECISIONES.md` → *Decisiones
+abiertas*: la política de no-show, el enum de frecuencia, el nombre comercial, y el cableado de
+plata del circuito de presentaciones (hoy son etiquetas que no mueven saldo). Varias cosas que este
+documento listaba como abiertas ya se **cerraron**: los tests son **Pest**, la plata va en **pesos
+enteros** sin centavos, el saldo **no se cachea** a esta escala, y los lotes de OS se modelaron como
+`Presentacion`.
+
+**Regla de arranque (sigue vigente):** el núcleo financiero viene antes que la agenda y antes que
+cualquier pantalla linda. Si el estado de cuenta no es confiable, nada de lo demás vale la pena.

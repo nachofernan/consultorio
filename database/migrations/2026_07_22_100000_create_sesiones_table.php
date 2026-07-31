@@ -30,15 +30,16 @@ return new class extends Migration
 
             $table->dateTime('fecha_hora');
 
-            // Estado de la sesion: programada | realizada | cancelada | reprogramada |
-            // recuperada | ausente. Solo 'realizada' y 'recuperada' generan saldo
-            // (axioma 6). Se guarda como string (SQLite no tiene enum); se valida en el
+            // Estado de la sesion: programada | realizada | cancelada | ausente. Solo
+            // 'realizada' genera saldo (axioma 6). La logistica de reposicion no va en el
+            // estado sino en repone_sesion_id (D-020: se retiraron 'reprogramada' y
+            // 'recuperada'). Se guarda como string (SQLite no tiene enum); se valida en el
             // borde. La regla de que estados generan saldo vive centralizada en el
             // modelo Sesion, no en esta columna.
             $table->string('estado')->default('programada');
 
-            // Congelamiento de valor (axioma 5): al pasar la sesion a realizada/recuperada
-            // se snapshotea aca el valor vigente del paciente. Si despues cambia el
+            // Congelamiento de valor (axioma 5): al pasar la sesion a realizada se
+            // snapshotea aca el valor vigente del paciente. Si despues cambia el
             // arancel, esta sesion NO se recalcula. Nullable hasta que se congele.
             // unsignedInteger de pesos enteros, nunca float (D-007): SQLite no tiene
             // DECIMAL real y su afinidad NUMERIC puede degradar a REAL en silencio.

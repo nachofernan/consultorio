@@ -13,9 +13,10 @@ return new class extends Migration
      * varios cobros; cada cobro tiene monto, a quien se le imputa (paciente si financiador_id
      * es null, o esa institucion) y un estado (pendiente | cobrado | condonado).
      *
-     * ETAPA 1 (esta): los cobros se CREAN al realizarse la sesion y se testean, pero todavia
-     * NO manejan la cuenta corriente (eso es Etapa 2). CuentaCorriente sigue leyendo
-     * valor_snapshot/copago_snapshot como hasta hoy; esta tabla convive con el modelo viejo.
+     * D-034 (completado): el saldo YA se deriva de estos cobros. CuentaCorriente hace
+     * Σ valor_snapshot de sesiones que cobran − Σ cobros 'cobrado'/'condonado', y se retiro el
+     * split automatico por copago_snapshot del modelo viejo. El usuario crea cada cobro a
+     * mano; la sesion genera la necesidad de imputar, no un bloque.
      *
      * factura_id / presentacion_id son ETIQUETAS que se le pegan al cobro (D-029 invierte la
      * dependencia: el bloque existe primero, el comprobante/lote se le adjunta), no
