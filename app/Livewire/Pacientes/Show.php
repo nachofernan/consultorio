@@ -144,6 +144,15 @@ class Show extends Component
     /** Ids de las sesiones tildadas para la presentacion editada. */
     public array $editSesionesPresentacion = [];
 
+    /** Si al pasar el lote a 'cobrada' se saldan tambien sus cobros pendientes. Siempre opcional. */
+    public bool $editSaldarCobros = false;
+
+    /** Fecha con la que se saldan los cobros del lote (formato 'YYYY-MM-DD'). */
+    public string $editSaldarFecha = '';
+
+    /** Medio con el que se saldan los cobros del lote ('efectivo' | 'transferencia'). */
+    public string $editSaldarMedio = 'transferencia';
+
     // --- Modal de emision de factura al paciente (particular / copago, D-028) ---
     public bool $mostrarFactura = false;
 
@@ -875,17 +884,18 @@ class Show extends Component
     }
 
     /**
-     * Mueve la etiqueta de estado de una presentación (presentada / cobrada / rechazada), via
-     * {@see GestionarPresentacion}. Por ahora es puro cambio de etiqueta: no mueve plata. La
-     * presentación se resuelve por la relación del paciente, así que un id ajeno no resuelve.
+     * Borra una presentación via {@see GestionarPresentacion::eliminar()}: suelta la etiqueta de
+     * sus cobros y borra la fila. No mueve plata (los cobros quedan). La presentación se resuelve
+     * por la relación del paciente, así que un id ajeno corta antes de tocar nada.
      */
-    public function cambiarEstadoPresentacion(int $presentacionId, string $estado, GestionarPresentacion $accion): void
+    public function eliminarPresentacion(GestionarPresentacion $accion): void
     {
-        $presentacion = $this->paciente->presentaciones()->findOrFail($presentacionId);
+        $presentacion = $this->paciente->presentaciones()->findOrFail($this->presentacionEditandoId);
 
-        $accion->cambiarEstado($presentacion, $estado);
+        $accion->eliminar($presentacion);
 
-        session()->flash('ok', 'Presentación actualizada.');
+        $this->cerrarEditarPresentacion();
+        session()->flash('ok', 'Presentación eliminada.');
     }
 
     /**
@@ -907,6 +917,9 @@ class Show extends Component
             ->map(fn ($id) => (string) $id)
             ->values()
             ->all();
+        $this->editSaldarCobros = false;
+        $this->editSaldarFecha = now()->format('Y-m-d');
+        $this->editSaldarMedio = 'transferencia';
         $this->resetValidation();
         $this->mostrarEditarPresentacion = true;
     }
@@ -916,25 +929,37 @@ class Show extends Component
         $this->mostrarEditarPresentacion = false;
         $this->presentacionEditandoId = null;
         $this->editSesionesPresentacion = [];
+        $this->editSaldarCobros = false;
         $this->resetValidation();
     }
 
     /**
      * Guarda la edición de la presentación via {@see EditarPresentacion}: re-sincroniza las
-     * sesiones que agrupa (para su financiador), el período y el estado. No decide plata (axioma 3):
-     * re-etiquetar cobros no mueve el saldo. La presentación se resuelve por la relación del
-     * paciente, así que un id ajeno corta antes de tocar nada.
+     * sesiones que agrupa (para su financiador), el período y el estado. Ese paso NO mueve plata
+     * (axioma 3): re-etiquetar cobros no toca el saldo.
+     *
+     * Efecto en cascada OPCIONAL: si el lote queda 'cobrada' y el usuario tildó el checkbox, se
+     * saldan además sus cobros pendientes via {@see GestionarPresentacion::saldar()} (que baja el
+     * saldo y audita, por el embudo real). Nunca es automático: sin el tilde, 'cobrada' es solo la
+     * etiqueta. La presentación se resuelve por la relación del paciente: un id ajeno corta antes.
      */
-    public function guardarEditarPresentacion(EditarPresentacion $accion): void
+    public function guardarEditarPresentacion(EditarPresentacion $accion, GestionarPresentacion $gestionar, RegistrarCobro $registrar): void
     {
+        $saldar = $this->editEstadoPresentacion === 'cobrada' && $this->editSaldarCobros;
+
         $this->validate([
             'editPeriodoPresentacion' => ['nullable', 'date_format:Y-m'],
             'editEstadoPresentacion' => ['required', 'in:'.implode(',', Presentacion::ESTADOS)],
             'editSesionesPresentacion' => ['required', 'array', 'min:1'],
             'editSesionesPresentacion.*' => ['integer'],
+            'editSaldarFecha' => [$saldar ? 'required' : 'nullable', 'date'],
+            'editSaldarMedio' => [$saldar ? 'required' : 'nullable', 'in:efectivo,transferencia'],
         ], [
             'editSesionesPresentacion.required' => 'Elegí al menos una sesión.',
             'editSesionesPresentacion.min' => 'Elegí al menos una sesión.',
+        ], [
+            'editSaldarFecha' => 'fecha de cobro',
+            'editSaldarMedio' => 'medio de cobro',
         ]);
 
         $presentacion = $this->paciente->presentaciones()->findOrFail($this->presentacionEditandoId);
@@ -947,7 +972,13 @@ class Show extends Component
 
         $accion->ejecutar($presentacion, $periodo, $this->editEstadoPresentacion, $sesiones);
 
-        session()->flash('ok', 'Presentación actualizada.');
+        if ($saldar) {
+            $saldados = $gestionar->saldar($presentacion, $this->editSaldarMedio, $this->editSaldarFecha, $registrar);
+            session()->flash('ok', $saldados > 0 ? "Presentación cobrada: {$saldados} cobro(s) saldado(s)." : 'Presentación actualizada.');
+        } else {
+            session()->flash('ok', 'Presentación actualizada.');
+        }
+
         $this->cerrarEditarPresentacion();
     }
 
@@ -1086,6 +1117,7 @@ class Show extends Component
         $presentacionEditando = null;
         $sesionesEditables = collect();
         $montoEditablePorSesion = [];
+        $estadoEditablePorSesion = [];
 
         if ($this->mostrarEditarPresentacion && $this->presentacionEditandoId !== null) {
             $presentacionEditando = $presentaciones->firstWhere('id', $this->presentacionEditandoId);
@@ -1107,6 +1139,9 @@ class Show extends Component
 
                 foreach ($sesionesEditables as $s) {
                     $montoEditablePorSesion[$s->id] = (int) $s->cobros->sum('monto');
+                    // Estado del cobro institucional de la sesion: pendiente si queda algo por cobrar,
+                    // cobrado si ya entro todo (los condonados los filtra $filtroEdit).
+                    $estadoEditablePorSesion[$s->id] = $s->cobros->contains('estado', 'pendiente') ? 'pendiente' : 'cobrado';
                 }
             }
         }
@@ -1179,6 +1214,7 @@ class Show extends Component
             'presentacionEditando' => $presentacionEditando,
             'sesionesEditables' => $sesionesEditables,
             'montoEditablePorSesion' => $montoEditablePorSesion,
+            'estadoEditablePorSesion' => $estadoEditablePorSesion,
             'facturas' => $facturas,
             'sesionesFacturables' => $sesionesFacturables,
         ]);

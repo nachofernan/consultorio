@@ -33,10 +33,10 @@
         <div class="relative flex-1 min-w-56">
             <input type="text" wire:model.live.debounce.300ms="busqueda"
                 placeholder="Buscar por paciente o financiador…"
-                class="w-full rounded-lg border-gray-300 pl-3 text-sm focus:border-gray-500 focus:ring-gray-500">
+                class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
         </div>
         <select wire:model.live="estado"
-            class="rounded-lg border-gray-300 text-sm focus:border-gray-500 focus:ring-gray-500">
+            class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500">
             <option value="">Todos los estados</option>
             @foreach (\App\Models\Presentacion::ESTADOS as $e)
                 <option value="{{ $e }}">{{ $estadoLabel[$e] ?? $e }}</option>
@@ -48,13 +48,26 @@
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-gray-200 text-sm">
             <thead class="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-600">
+                @php
+                    $flecha = fn ($campo) => $orden === $campo ? ($dir === 'asc' ? '↑' : '↓') : '';
+                @endphp
                 <tr>
-                    <th class="px-4 py-3">Creación</th>
-                    <th class="px-4 py-3">Período</th>
-                    <th class="px-4 py-3">Paciente</th>
-                    <th class="px-4 py-3">Financiador</th>
-                    <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3 text-right">Monto</th>
+                    @foreach (['created_at' => 'Creación', 'periodo' => 'Período', 'paciente' => 'Paciente', 'financiador' => 'Financiador', 'estado' => 'Estado'] as $campo => $titulo)
+                        <th class="px-4 py-3">
+                            <button type="button" wire:click="ordenarPor('{{ $campo }}')"
+                                class="inline-flex items-center gap-1 uppercase tracking-wide transition hover:text-gray-900">
+                                {{ $titulo }}
+                                <span class="text-gray-400">{{ $flecha($campo) }}</span>
+                            </button>
+                        </th>
+                    @endforeach
+                    <th class="px-4 py-3 text-right">
+                        <button type="button" wire:click="ordenarPor('monto')"
+                            class="inline-flex items-center gap-1 uppercase tracking-wide transition hover:text-gray-900">
+                            <span class="text-gray-400">{{ $flecha('monto') }}</span>
+                            Monto
+                        </button>
+                    </th>
                     <th class="px-4 py-3"></th>
                 </tr>
             </thead>

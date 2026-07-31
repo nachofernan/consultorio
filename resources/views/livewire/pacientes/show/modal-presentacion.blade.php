@@ -21,9 +21,8 @@
                 {{-- Financiador y período --}}
                 <div class="mb-4 grid grid-cols-2 gap-3">
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Financiador</label>
-                        <select wire:model.live="financiadorPresentacionId"
-                            class="w-full rounded-lg border-gray-300 text-sm focus:border-gray-500 focus:ring-gray-500">
+                        <label class="{{ $labelBase }}">Financiador</label>
+                        <select wire:model.live="financiadorPresentacionId" class="{{ $inputBase }}">
                             <option value="">Elegir…</option>
                             @foreach ($financiadoresPresentacion as $f)
                                 <option value="{{ $f->id }}">{{ $f->nombre }}</option>
@@ -32,9 +31,8 @@
                         @error('financiadorPresentacionId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Período <span class="text-gray-400">(opcional)</span></label>
-                        <input type="month" wire:model="periodoPresentacion"
-                            class="w-full rounded-lg border-gray-300 text-sm focus:border-gray-500 focus:ring-gray-500">
+                        <label class="{{ $labelBase }}">Período <span class="text-gray-400">(opcional)</span></label>
+                        <input type="month" wire:model="periodoPresentacion" class="{{ $inputBase }}">
                         @error('periodoPresentacion') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>

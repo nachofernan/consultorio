@@ -166,7 +166,7 @@
                          "Editar" abre el modal que edita todo (y donde se cobra/condona/elimina). --}}
                     @foreach ($s->cobros as $c)
                         @php $quien = $c->financiador?->nombre ?? 'Paciente'; @endphp
-                        <tr wire:key="cobro-{{ $c->id }}" class="bg-white text-xs">
+                        <tr wire:key="cobro-{{ $c->id }}" class="bg-white text-xs hover:bg-amber-50">
                             <td class="px-4 py-1.5"></td>
                             <td class="px-4 py-1.5 text-gray-600">{{ $quien }}</td>
                             <td class="px-4 py-1.5 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
@@ -183,7 +183,7 @@
                             <td class="px-4 py-1.5 text-right">
                                 <button type="button" wire:click="abrirEditarCobro({{ $c->id }})"
                                     class="text-xs font-medium text-gray-500 transition hover:text-gray-900 hover:underline">
-                                    Editar
+                                    <x-icono name="lapiz" class="h-3 w-3" />
                                 </button>
                             </td>
                         </tr>

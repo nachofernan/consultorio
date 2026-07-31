@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Presentaciones;
 
+use App\Models\Financiador;
+use App\Models\Paciente;
 use App\Models\Presentacion;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Livewire\Attributes\Layout;
@@ -29,6 +31,28 @@ class Index extends Component
     /** La presentacion cuyo detalle (sus sesiones) se está viendo en el modal. Null = cerrado. */
     public ?int $verId = null;
 
+    /** Columna por la que se ordena el listado. */
+    #[Url]
+    public string $orden = 'created_at';
+
+    /** Direccion del orden: 'asc' o 'desc'. */
+    #[Url]
+    public string $dir = 'desc';
+
+    /**
+     * Ordena por una columna. Si ya se ordenaba por ella, invierte la direccion; si es una
+     * columna nueva, arranca descendente.
+     */
+    public function ordenarPor(string $campo): void
+    {
+        if ($this->orden === $campo) {
+            $this->dir = $this->dir === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->orden = $campo;
+            $this->dir = 'desc';
+        }
+    }
+
     public function verDetalle(int $id): void
     {
         $this->verId = $id;
@@ -54,7 +78,7 @@ class Index extends Component
                         ->orWhereHas('financiador', fn (Builder $q) => $q->where('nombre', 'like', $term));
                 });
             })
-            ->orderByDesc('created_at')
+            ->orderBy($this->columnaOrden(), $this->dir === 'asc' ? 'asc' : 'desc')
             ->orderByDesc('id')
             ->get();
 
@@ -66,5 +90,24 @@ class Index extends Component
             'presentaciones' => $presentaciones,
             'detalle' => $detalle,
         ]);
+    }
+
+    /**
+     * Traduce la columna elegida a algo que la query pueda ordenar. Paciente y financiador son
+     * relaciones: se ordenan con una subconsulta correlacionada (sin joins que rompan el withSum).
+     * El monto usa el alias del withSum('cobros', 'monto').
+     *
+     * @return string|\Illuminate\Contracts\Database\Query\Builder
+     */
+    private function columnaOrden()
+    {
+        return match ($this->orden) {
+            'periodo' => 'periodo',
+            'estado' => 'estado',
+            'monto' => 'cobros_sum_monto',
+            'paciente' => Paciente::select('apellido')->whereColumn('pacientes.id', 'presentaciones.paciente_id'),
+            'financiador' => Financiador::select('nombre')->whereColumn('financiadores.id', 'presentaciones.financiador_id'),
+            default => 'created_at',
+        };
     }
 }

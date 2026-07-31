@@ -3,11 +3,14 @@
 namespace Database\Seeders;
 
 use App\Models\Cobro;
+use App\Models\Factura;
 use App\Models\Financiador;
 use App\Models\Paciente;
+use App\Models\Presentacion;
 use App\Models\Profesional;
 use App\Models\Sesion;
 use App\Models\User;
+use App\Services\CuentaCorriente;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -28,7 +31,7 @@ class DatabaseSeeder extends Seeder
      * que la ficha, el tablero y el split paciente/institucion muestren datos reales tras
      * un migrate:fresh --seed, mas una cola de particulares al azar para dar volumen.
      *
-     * El saldo se deriva de los cobros 'pendiente' ({@see \App\Services\CuentaCorriente}),
+     * El saldo se deriva de los cobros 'pendiente' ({@see CuentaCorriente}),
      * no de los pagos: por eso aca se siembran cobros, no pagos. Como el seeder crea las
      * sesiones con factory directa + WithoutModelEvents, el hook que arma los cobros por
      * defecto NO dispara: los cobros se crean a mano con el helper $cobro, uno por bloque
@@ -101,6 +104,48 @@ class DatabaseSeeder extends Seeder
             ]);
         };
 
+        // Crea una PRESENTACION (lote de obra social, etiqueta pura D-029) y le pega su id a los
+        // cobros institucionales que agrupa. NO mueve plata: solo setea presentacion_id, el monto
+        // se deriva de los cobros. Las fechas del circuito son opcionales segun el estado.
+        //
+        // @param  list<Cobro>  $cobros
+        $presentacion = function (Paciente $p, Financiador $f, Carbon $periodo, string $estado, array $cobros, ?Carbon $presentada = null, ?Carbon $cobrada = null) use ($profesional): Presentacion {
+            $pres = Presentacion::factory()->create([
+                'profesional_id' => $profesional->id,
+                'paciente_id' => $p->id,
+                'financiador_id' => $f->id,
+                'periodo' => $periodo->copy()->startOfMonth(),
+                'estado' => $estado,
+                'fecha_presentacion' => $presentada?->format('Y-m-d'),
+                'fecha_cobro_real' => $cobrada?->format('Y-m-d'),
+            ]);
+            foreach ($cobros as $c) {
+                $c->update(['presentacion_id' => $pres->id]);
+            }
+
+            return $pres;
+        };
+
+        // Crea una FACTURA (comprobante, etiqueta pura D-029) y le pega su id a los cobros que
+        // etiqueta. Receptor = paciente (financiador null) o institucion. NO mueve plata: setea
+        // factura_id, el monto se deriva de los cobros.
+        //
+        // @param  list<Cobro>  $cobros
+        $factura = function (Paciente $p, ?Financiador $f, string $numero, Carbon $emision, array $cobros) use ($profesional): Factura {
+            $fac = Factura::factory()->create([
+                'profesional_id' => $profesional->id,
+                'paciente_id' => $f === null ? $p->id : null,
+                'financiador_id' => $f?->id,
+                'numero' => $numero,
+                'fecha_emision' => $emision->format('Y-m-d'),
+            ]);
+            foreach ($cobros as $c) {
+                $c->update(['factura_id' => $fac->id]);
+            }
+
+            return $fac;
+        };
+
         // --- Escenarios nombrados -------------------------------------------
 
         // 1) Particular con deuda: tres realizadas. Una cobrada, una parcial (split de
@@ -109,7 +154,7 @@ class DatabaseSeeder extends Seeder
             'nombre' => 'Laura', 'apellido' => 'Benitez', 'arancel' => 22000,
         ]);
         $s = $sesion($laura, now()->subWeeks(3), 'realizada', 22000);
-        $cobro($s, null, 22000, 'cobrado', now()->subWeeks(3));
+        $cLauraCobrado = $cobro($s, null, 22000, 'cobrado', now()->subWeeks(3));
         $s = $sesion($laura, now()->subWeeks(2), 'realizada', 22000);
         $cobro($s, null, 10000, 'cobrado', now()->subWeek()); // el parcial: parte que entro
         $cobro($s, null, 12000, 'pendiente');                 //  + parte que quedo pendiente
@@ -143,12 +188,13 @@ class DatabaseSeeder extends Seeder
         // Sesion vieja: copago cobrado y la prepaga ya ingreso su parte.
         $s = $sesion($diego, now()->subWeeks(5), 'realizada', 20000);
         $cobro($s, null, 6000, 'cobrado', now()->subWeeks(5));
-        $cobro($s, $prepaga->id, 14000, 'cobrado', now()->subWeeks(2));
+        $cSwissVieja = $cobro($s, $prepaga->id, 14000, 'cobrado', now()->subWeeks(2));
         // Dos recientes: copago cobrado, la prepaga todavia no pago (pendiente institucion).
+        $cSwiss = [];
         foreach ([2, 1] as $semanas) {
             $s = $sesion($diego, now()->subWeeks($semanas), 'realizada', 20000);
             $cobro($s, null, 6000, 'cobrado', now()->subWeeks($semanas));
-            $cobro($s, $prepaga->id, 14000, 'pendiente');
+            $cSwiss[] = $cobro($s, $prepaga->id, 14000, 'pendiente');
         }
         $sesion($diego, now()->addWeek(), 'programada', null);
 
@@ -161,11 +207,11 @@ class DatabaseSeeder extends Seeder
             'arancel' => 25000,
         ]);
         $s = $sesion($elena, now()->subMonths(2), 'realizada', 25000);
-        $cobro($s, $obraSocial->id, 25000, 'cobrado', now()->subWeeks(3)); // mes vencido, ya cobro
+        $cOsdeVieja = $cobro($s, $obraSocial->id, 25000, 'cobrado', now()->subWeeks(3)); // mes vencido, ya cobro
         $s = $sesion($elena, now()->subWeeks(2), 'realizada', 25000);
-        $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
+        $cOsde1 = $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
         $s = $sesion($elena, now()->subWeeks(1), 'realizada', 25000);
-        $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
+        $cOsde2 = $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
         $sesion($elena, now()->addDays(5), 'programada', null);
 
         // 5) IPROSS: paga la familia (mes vencido), asi que debe como un particular (el
@@ -203,6 +249,41 @@ class DatabaseSeeder extends Seeder
         ]);
         $s = $sesion($nora, now()->subWeeks(1), 'realizada', 19000);
         $cobro($s, null, 19000, 'condonado'); // se decidio no cobrarla
+
+        // 8) Paciente con un lote rechazado por la obra social. Institucional pendiente que
+        //    quedo etiquetado 'rechazada' (la OS reboto el lote): la etiqueta no mueve plata,
+        //    el cobro sigue pendiente. Deuda institucion +25000.
+        $raul = Paciente::factory()->for($profesional)->create([
+            'nombre' => 'Raul', 'apellido' => 'Sosa',
+            'cobertura_financiador_id' => $obraSocial->id,
+            'pagador_financiador_id' => $obraSocial->id,
+            'arancel' => 25000,
+        ]);
+        $s = $sesion($raul, now()->subMonths(1), 'realizada', 25000);
+        $cRaul = $cobro($s, $obraSocial->id, 25000, 'pendiente');
+
+        // --- Etiquetas: presentaciones y facturas ---------------------------
+        // Etiquetas puras (D-029) sobre los cobros ya creados: no mueven plata, el monto se
+        // deriva. Cubren los cuatro estados del lote y las dos caras del comprobante para que
+        // los visualizadores /presentaciones y /facturas muestren datos tras un migrate:fresh.
+
+        // Presentaciones (una por paciente + financiador + periodo), los cuatro ESTADOS:
+        // - Elena/OSDE mes vencido: ya cobrada (el institucional viejo).
+        $presentacion($elena, $obraSocial, now()->subMonths(2), 'cobrada', [$cOsdeVieja], now()->subMonths(2)->addWeek(), now()->subWeeks(3));
+        // - Elena/OSDE del mes: presentada, esperando el pago de la OS.
+        $presentacion($elena, $obraSocial, now(), 'presentada', [$cOsde1, $cOsde2], now()->subDays(6));
+        // - Diego/Swiss mes viejo: cobrada (la prepaga ya ingreso).
+        $presentacion($diego, $prepaga, now()->subWeeks(5), 'cobrada', [$cSwissVieja], now()->subWeeks(4), now()->subWeeks(2));
+        // - Diego/Swiss del mes: recien armada, todavia sin presentar.
+        $presentacion($diego, $prepaga, now(), 'creada', $cSwiss);
+        // - Raul/OSDE: rechazada.
+        $presentacion($raul, $obraSocial, now()->subMonths(1), 'rechazada', [$cRaul], now()->subWeeks(3));
+
+        // Facturas: una a particular (Laura) y una institucional al lote de OSDE de Elena. La
+        // institucional etiqueta los mismos cobros que la presentacion 'presentada' (se factura
+        // y se presenta el mismo lote): son ejes independientes sobre el cobro.
+        $factura($laura, null, 'B-0001-00000012', now()->subWeeks(3), [$cLauraCobrado]);
+        $factura($elena, $obraSocial, 'B-0001-00000013', now()->subDays(6), [$cOsde1, $cOsde2]);
 
         // --- Volumen: particulares al azar ----------------------------------
         // Cada uno con una realizada. id par => cobro cobrado (al dia), id impar => cobro

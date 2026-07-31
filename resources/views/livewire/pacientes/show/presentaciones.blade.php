@@ -46,13 +46,15 @@
 
     @forelse ($presentaciones as $p)
         <div class="mb-3 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm" wire:key="presentacion-{{ $p->id }}">
-            {{-- Cabecera de la presentación --}}
+            {{-- Cabecera de la presentación: período y prestadora en texto, el estado como pill. El
+                 estado se cambia solo desde el modal de edición (el lápiz), no con acciones rápidas. --}}
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
-                <div class="flex items-center gap-3">
-                    <span class="font-medium text-gray-900">{{ $p->financiador->nombre }}</span>
-                    <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">
+                <div class="flex items-center gap-2 text-sm">
+                    <span class="font-medium text-gray-900">
                         {{ $p->periodo !== null ? ucfirst($p->periodo->translatedFormat('M Y')) : 'Sin período' }}
                     </span>
+                    <span class="text-gray-300">·</span>
+                    <span class="text-gray-600">{{ $p->financiador->nombre }}</span>
                     <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoBadge[$p->estado] }}">
                         {{ $estadoLabel[$p->estado] }}
                     </span>
@@ -60,18 +62,6 @@
 
                 <div class="flex items-center gap-2">
                     <span class="text-sm font-semibold text-gray-900">${{ number_format($p->cobros->sum('monto'), 0, ',', '.') }}</span>
-
-                    @if ($p->estado === 'creada')
-                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'presentada')"
-                            class="rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50">Marcar presentada</button>
-                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'rechazada')"
-                            class="rounded-lg px-2 py-1.5 text-xs text-gray-400 transition hover:text-red-600">Rechazar</button>
-                    @elseif ($p->estado === 'presentada')
-                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'cobrada')"
-                            class="rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50">Marcar cobrada</button>
-                        <button type="button" wire:click="cambiarEstadoPresentacion({{ $p->id }}, 'rechazada')"
-                            class="rounded-lg px-2 py-1.5 text-xs text-gray-400 transition hover:text-red-600">Rechazar</button>
-                    @endif
 
                     <button type="button" wire:click="abrirEditarPresentacion({{ $p->id }})" title="Editar presentación"
                         class="rounded p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
@@ -86,16 +76,16 @@
                 <tbody class="divide-y divide-gray-50">
                     @forelse ($p->cobros->sortBy(fn ($c) => optional($c->sesion)->fecha_hora) as $c)
                         <tr>
-                            <td class="px-4 py-1.5 text-gray-600">
+                            <td class="px-4 py-1.5 text-gray-600 w-2/10">
                                 {{ $c->sesion !== null ? $c->sesion->fecha_hora->format('d/m/Y') : 'Sesión —' }}
                             </td>
-                            <td class="px-4 py-1.5 font-medium text-gray-900">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
-                            <td class="px-4 py-1.5">
+                            <td class="px-4 py-1.5 font-medium text-gray-900 w-2/10">${{ number_format((int) $c->monto, 0, ',', '.') }}</td>
+                            <td class="px-4 py-1.5 w-2/10">
                                 <span class="font-medium {{ $cobroText[$c->estado] ?? $cobroText['pendiente'] }}">
                                     {{ $cobroLabel[$c->estado] ?? $c->estado }}
                                 </span>
                             </td>
-                            <td class="px-4 py-1.5 text-gray-500">
+                            <td class="px-4 py-1.5 text-gray-500 w-4/10">
                                 @if ($c->estado === 'cobrado')
                                     {{ ucfirst($c->medio_pago) }} · {{ $c->fecha_cobro?->format('d/m/Y') }}
                                 @endif
