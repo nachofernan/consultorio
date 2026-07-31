@@ -803,14 +803,15 @@ class Show extends Component
     */
 
     /**
-     * Devuelve los financiadores que tiene el paciente (pagador + cobertura, deduplicados y
-     * sin los null): la lista del select de armado. Hoy suele ser uno; puede ser dos.
+     * Devuelve los financiadores que tiene el paciente (hoy solo su cobertura, sin el null):
+     * la lista del select de armado. Es cero o uno; se deja como colección porque el circuito
+     * de presentación/cobro elige "si hay uno queda fijo, si hay varios el usuario elige".
      *
      * @return Collection<int, Financiador>
      */
     protected function financiadoresDelPaciente(): Collection
     {
-        return collect([$this->paciente->pagadorFinanciador, $this->paciente->coberturaFinanciador])
+        return collect([$this->paciente->coberturaFinanciador])
             ->filter()
             ->unique('id')
             ->values();
@@ -1152,11 +1153,16 @@ class Show extends Component
         // se realizo, asi que whereHas ya filtra las que no generan saldo.
         $facturas = $this->paciente->facturas()->orderByDesc('fecha_emision')->get();
 
+        // Filtro de bloques del paciente aun sin comprobante: define que sesiones son facturables
+        // y —eager-loaded en 'cobros'— cuanto se factura de cada una (el modal suma esos montos).
+        $bloquesFacturables = fn ($q) => $q
+            ->whereNull('financiador_id')
+            ->where('estado', '!=', 'condonado')
+            ->whereNull('factura_id');
+
         $sesionesFacturables = $this->paciente->sesiones()
-            ->whereHas('cobros', fn ($q) => $q
-                ->whereNull('financiador_id')
-                ->where('estado', '!=', 'condonado')
-                ->whereNull('factura_id'))
+            ->whereHas('cobros', $bloquesFacturables)
+            ->with(['cobros' => $bloquesFacturables])
             ->orderBy('fecha_hora')
             ->get();
 
@@ -1184,12 +1190,9 @@ class Show extends Component
             ? $sesiones->flatMap->cobros->firstWhere('id', $this->cobroEditandoId)
             : null;
 
-        // Opciones de financiador del alta de cobro: el paciente (financiador null) mas los que
-        // tiene asignados (pagador y cobertura, deduplicados). El modal agrega "Paciente" arriba.
-        $financiadoresCobro = collect([$this->paciente->pagadorFinanciador, $this->paciente->coberturaFinanciador])
-            ->filter()
-            ->unique('id')
-            ->values();
+        // Opciones de financiador del alta de cobro: el paciente (financiador null) mas su
+        // cobertura si la tiene. El modal agrega "Paciente" arriba.
+        $financiadoresCobro = $this->financiadoresDelPaciente();
 
         return view('livewire.pacientes.show', [
             'paciente' => $this->paciente,

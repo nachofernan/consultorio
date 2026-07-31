@@ -15,9 +15,8 @@ use Livewire\Component;
  * es un alta. El profesional_id no se toca aca — lo autocompleta el trait
  * BelongsToProfesional al crear.
  *
- * La cobertura (que tiene) y el pagador habitual (quien le paga; vacio =
- * particular) son dos ejes independientes que pueden no coincidir. El tipo de
- * cobertura no se edita: se deriva de la cobertura elegida.
+ * La cobertura es el unico eje financiador de la ficha (que cobertura tiene el
+ * paciente). El tipo de cobertura no se edita: se deriva de la cobertura elegida.
  */
 #[Layout('components.layouts.panel')]
 class Form extends Component
@@ -28,15 +27,19 @@ class Form extends Component
 
     public string $apellido = '';
 
+    public string $fecha_nacimiento = '';
+
+    public string $dni = '';
+
     public string $telefono = '';
 
     public string $email = '';
 
     public string $cobertura_financiador_id = '';
 
-    public string $pagador_financiador_id = '';
-
     public string $estado = 'activo';
+
+    public string $frecuencia_atencion = '';
 
     public string $forma_pago = '';
 
@@ -65,11 +68,13 @@ class Form extends Component
             $this->paciente = $paciente;
             $this->nombre = $paciente->nombre;
             $this->apellido = $paciente->apellido;
+            $this->fecha_nacimiento = $paciente->fecha_nacimiento?->format('Y-m-d') ?? '';
+            $this->dni = $paciente->dni ?? '';
             $this->telefono = $paciente->telefono ?? '';
             $this->email = $paciente->email ?? '';
             $this->cobertura_financiador_id = (string) ($paciente->cobertura_financiador_id ?? '');
-            $this->pagador_financiador_id = (string) ($paciente->pagador_financiador_id ?? '');
             $this->estado = $paciente->estado;
+            $this->frecuencia_atencion = $paciente->frecuencia_atencion ?? '';
             $this->forma_pago = $paciente->forma_pago ?? '';
             $this->arancel = (string) ($paciente->arancel ?? '');
             $this->copago = (string) ($paciente->copago ?? '');
@@ -87,19 +92,21 @@ class Form extends Component
         return [
             'nombre' => ['required', 'string', 'max:255'],
             'apellido' => ['required', 'string', 'max:255'],
+            'fecha_nacimiento' => ['nullable', 'date'],
+            'dni' => ['nullable', 'string', 'max:20'],
             'telefono' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'cobertura_financiador_id' => ['nullable', 'exists:financiadores,id'],
-            'pagador_financiador_id' => ['nullable', 'exists:financiadores,id'],
             'estado' => ['required', 'in:activo,pausado,en_alta,inactivo'],
+            'frecuencia_atencion' => ['nullable', 'in:semanal,dos_semanales,quincenal,mensual'],
             'forma_pago' => ['nullable', 'in:transferencia,efectivo'],
             // Es plata pero es un input directo, no un calculo: entero de pesos, no
             // negativo (D-007). Nullable: sin arancel el alta de sesion cae al ingreso
             // manual (D-018).
             'arancel' => ['nullable', 'integer', 'min:0'],
-            // La parte fija que paga el paciente en prepaga (D-023). Entero de pesos,
-            // no negativo. Solo se usa si el pagador es una prepaga; en el resto queda
-            // vacio. Si supera el valor de una sesion, el congelamiento lo acota.
+            // La parte fija que paga el paciente en prepaga. Dato de referencia de la
+            // ficha: entero de pesos, no negativo. Sin logica que lo dispare desde que el
+            // split real vive en los cobros (D-034).
             'copago' => ['nullable', 'integer', 'min:0'],
             'solicita_factura' => ['boolean'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
@@ -115,9 +122,11 @@ class Form extends Component
         return [
             'nombre' => 'nombre',
             'apellido' => 'apellido',
+            'fecha_nacimiento' => 'fecha de nacimiento',
+            'dni' => 'DNI',
             'email' => 'email',
             'cobertura_financiador_id' => 'cobertura',
-            'pagador_financiador_id' => 'pagador',
+            'frecuencia_atencion' => 'frecuencia de atención',
             'forma_pago' => 'forma de pago',
             'arancel' => 'arancel',
             'copago' => 'copago',
@@ -130,7 +139,7 @@ class Form extends Component
         $datos = $this->validate();
 
         // Los opcionales vacios se guardan como null, no como cadena vacia.
-        foreach (['telefono', 'email', 'cobertura_financiador_id', 'pagador_financiador_id', 'observaciones', 'forma_pago', 'arancel', 'copago', 'fecha_alta'] as $campo) {
+        foreach (['fecha_nacimiento', 'dni', 'telefono', 'email', 'cobertura_financiador_id', 'frecuencia_atencion', 'observaciones', 'forma_pago', 'arancel', 'copago', 'fecha_alta'] as $campo) {
             if ($datos[$campo] === '') {
                 $datos[$campo] = null;
             }
@@ -138,7 +147,7 @@ class Form extends Component
 
         if ($this->paciente) {
             // La Action aplica el cambio y audita los campos de seguimiento (D-013):
-            // estado, forma de pago y cobertura/pagador.
+            // estado, frecuencia, forma de pago, cobertura, arancel y copago.
             app(ActualizarPacienteAction::class)->ejecutar($this->paciente, $datos);
             session()->flash('ok', 'Paciente actualizado.');
         } else {
@@ -157,8 +166,8 @@ class Form extends Component
 
     public function render()
     {
-        // Solo los financiadores activos del profesional (global scope) para los
-        // selects de cobertura y pagador.
+        // Solo los financiadores activos del profesional (global scope) para el
+        // select de cobertura.
         $financiadores = Financiador::query()
             ->where('activo', true)
             ->orderBy('nombre')

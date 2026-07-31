@@ -12,8 +12,8 @@
             <div class="mt-1 text-2xl font-semibold text-gray-500">Al día</div>
         @endif
 
-        {{-- El split del saldo (D-023): sólo cuando hay algo de una institución de por medio.
-             Para un particular el saldo ya es todo del paciente y esto no aporta. --}}
+        {{-- El split del saldo (D-034): sólo cuando hay algo pendiente de una institución de
+             por medio. Para un particular el saldo ya es todo del paciente y esto no aporta. --}}
         @if ($pendienteInstitucion != 0)
             <div class="mt-2 space-y-0.5 border-t border-gray-100 pt-2 text-xs text-gray-500">
                 <div class="flex justify-between gap-2">
@@ -21,7 +21,7 @@
                     <span class="font-medium text-gray-700">${{ number_format($deudaPaciente, 0, ',', '.') }}</span>
                 </div>
                 <div class="flex justify-between gap-2">
-                    <span>Pendiente {{ $paciente->pagadorFinanciador?->nombre ?? 'institución' }}</span>
+                    <span>Pendiente institución</span>
                     <span class="font-medium text-gray-700">${{ number_format($pendienteInstitucion, 0, ',', '.') }}</span>
                 </div>
             </div>

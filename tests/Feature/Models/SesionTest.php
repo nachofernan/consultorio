@@ -1,8 +1,6 @@
 <?php
 
-use App\Models\Financiador;
 use App\Models\Paciente;
-use App\Models\Profesional;
 use App\Models\Sesion;
 use App\Services\CuentaCorriente;
 use Carbon\Carbon;
@@ -88,73 +86,7 @@ it('congelarValor deja null si el paciente no tiene arancel y no viene valor', f
 
     $sesion->congelarValor();
 
-    expect($sesion->valor_snapshot)->toBeNull()
-        ->and($sesion->copago_snapshot)->toBeNull();
-});
-
-/*
-|--------------------------------------------------------------------------
-| Congelamiento del split (D-023): congelarValor congela copago_snapshot
-|--------------------------------------------------------------------------
-|
-| Junto al valor se congela la parte a cargo del paciente (axioma 5): así un
-| cambio posterior de pagador o copago no reescribe el pasado. De ahí salen
-| partePaciente() y parteInstitucion(), con fallback "paga todo" para las filas
-| anteriores al split (copago_snapshot null).
-|
-*/
-
-it('congelarValor congela la parte del paciente: un particular, todo el valor', function () {
-    $paciente = Paciente::factory()->create(['arancel' => 20000, 'pagador_financiador_id' => null]);
-    $sesion = Sesion::factory()->for($paciente)->make(['valor_snapshot' => null, 'copago_snapshot' => null]);
-
-    $sesion->congelarValor();
-
-    expect($sesion->valor_snapshot)->toBe(20000)
-        ->and($sesion->copago_snapshot)->toBe(20000)
-        ->and($sesion->parteInstitucion())->toBe(0);
-});
-
-it('congelarValor congela el copago de un prepaga y deriva la parte de la institución', function () {
-    $profesional = Profesional::factory()->create();
-    $prepaga = Financiador::factory()->for($profesional)->create(['tipo' => 'prepaga']);
-    $paciente = Paciente::factory()->for($profesional)->create([
-        'arancel' => 20000,
-        'copago' => 5000,
-        'pagador_financiador_id' => $prepaga->id,
-    ]);
-    $sesion = Sesion::factory()->for($paciente)->make(['valor_snapshot' => null, 'copago_snapshot' => null]);
-
-    $sesion->congelarValor();
-
-    expect($sesion->valor_snapshot)->toBe(20000)
-        ->and($sesion->copago_snapshot)->toBe(5000)
-        ->and($sesion->partePaciente())->toBe(5000)
-        ->and($sesion->parteInstitucion())->toBe(15000);
-});
-
-it('congelarValor pone en cero la parte del paciente de una obra social', function () {
-    $profesional = Profesional::factory()->create();
-    $os = Financiador::factory()->for($profesional)->create(['tipo' => 'obra_social']);
-    $paciente = Paciente::factory()->for($profesional)->create([
-        'arancel' => 20000,
-        'pagador_financiador_id' => $os->id,
-    ]);
-    $sesion = Sesion::factory()->for($paciente)->make(['valor_snapshot' => null, 'copago_snapshot' => null]);
-
-    $sesion->congelarValor();
-
-    expect($sesion->copago_snapshot)->toBe(0)
-        ->and($sesion->partePaciente())->toBe(0)
-        ->and($sesion->parteInstitucion())->toBe(20000);
-});
-
-it('partePaciente cae a "paga todo" en una sesión anterior al split (copago_snapshot null)', function () {
-    $paciente = Paciente::factory()->create();
-    $sesion = Sesion::factory()->for($paciente)->make(['valor_snapshot' => 10000, 'copago_snapshot' => null]);
-
-    expect($sesion->partePaciente())->toBe(10000)
-        ->and($sesion->parteInstitucion())->toBe(0);
+    expect($sesion->valor_snapshot)->toBeNull();
 });
 
 /*

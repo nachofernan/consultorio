@@ -13,7 +13,6 @@
                 @php
                     $s = $sesionDetalle;
                     $pendiente = $pendientePorSesion[$s->id] ?? 0;
-                    $parteInstitucion = $s->parteInstitucion();
                     $cobroBadge = [
                         'pendiente' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
                         'cobrado' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
@@ -66,19 +65,6 @@
                                 @endif
                             </dd>
                         </div>
-
-                        {{-- El split del valor (D-023) sólo cuando una institución pone parte: para un
-                             particular es todo del paciente y la línea no aporta. --}}
-                        @if ($parteInstitucion > 0)
-                            <div>
-                                <dt class="text-xs font-medium text-gray-500">A cargo del paciente</dt>
-                                <dd class="text-gray-900">${{ number_format((int) $s->partePaciente(), 0, ',', '.') }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-xs font-medium text-gray-500">A cargo de la institución</dt>
-                                <dd class="text-gray-900">${{ number_format($parteInstitucion, 0, ',', '.') }}</dd>
-                            </div>
-                        @endif
                     </dl>
 
                     <div>

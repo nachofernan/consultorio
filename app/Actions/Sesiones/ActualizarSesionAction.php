@@ -128,10 +128,9 @@ class ActualizarSesionAction
      * cargado. Mueve el saldo del paciente al nuevo valor y deja registro del par
      * anterior/nuevo (valores como string, igual que el resto de la auditoria).
      *
-     * Reacomoda tambien copago_snapshot al nuevo total (D-023): la parte del paciente vuelve a
-     * salir de {@see Paciente::montoACargoDelPaciente()} —en particular sigue al total, en
-     * prepaga el copago queda fijo y cambia la parte de la institucion—. No se audita aparte:
-     * es derivado del valor corregido (que si se audita), no una decision independiente.
+     * El reparto paciente/institucion no vive en la sesion: lo llevan los cobros (D-034), asi
+     * que corregir el valor no reacomoda ningun snapshot de copago —eso se ajusta editando los
+     * cobros de la sesion—.
      *
      * Cubierto por: tests de ActualizarSesionActionTest ('corregir el valor_snapshot
      * mueve el saldo y queda auditado').
@@ -141,7 +140,6 @@ class ActualizarSesionAction
         $valorAnterior = $sesion->valor_snapshot;
 
         $sesion->valor_snapshot = $nuevoValor;
-        $sesion->copago_snapshot = $sesion->paciente->montoACargoDelPaciente($nuevoValor);
         $sesion->save();
 
         RegistroAuditoria::registrar(

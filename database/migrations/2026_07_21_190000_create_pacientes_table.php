@@ -24,6 +24,11 @@ return new class extends Migration
             $table->string('nombre');
             $table->string('apellido');
 
+            // Datos personales de la ficha; todos opcionales. No son decision de
+            // seguimiento: si se pisan, se pisan (no se auditan).
+            $table->date('fecha_nacimiento')->nullable();
+            $table->string('dni')->nullable();
+
             // Contacto de la ficha; opcional (un paciente puede no tener mail cargado).
             $table->string('telefono')->nullable();
             $table->string('email')->nullable();
@@ -35,6 +40,11 @@ return new class extends Migration
 
             // Ciclo de vida del paciente: activo | pausado | en_alta | inactivo.
             $table->string('estado')->default('activo');
+
+            // Frecuencia de atencion de referencia: semanal | dos_semanales | quincenal
+            // | mensual. Es una guia, no un contrato: la cadencia real la define cada
+            // sesion. Nullable = todavia no fijada. Es decision de seguimiento (se audita).
+            $table->string('frecuencia_atencion')->nullable();
 
             // Forma de pago habitual del paciente: transferencia | efectivo. El medio
             // real de cada cobro vive en el pago; esto es el default de la ficha.

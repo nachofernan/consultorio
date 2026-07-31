@@ -26,12 +26,14 @@ class PacienteFactory extends Factory
             'profesional_id' => Profesional::factory(),
             'nombre' => fake()->firstName(),
             'apellido' => fake()->lastName(),
+            'fecha_nacimiento' => fake()->optional()->dateTimeBetween('-70 years', '-8 years')?->format('Y-m-d'),
+            'dni' => fake()->optional()->numerify('########'),
             'telefono' => fake()->optional()->phoneNumber(),
             'email' => fake()->optional()->safeEmail(),
             // Sin financiador por defecto => particular (tipo_cobertura derivado).
             'cobertura_financiador_id' => null,
-            'pagador_financiador_id' => null,
             'estado' => 'activo',
+            'frecuencia_atencion' => fake()->optional()->randomElement(['semanal', 'dos_semanales', 'quincenal', 'mensual']),
             'forma_pago' => fake()->randomElement(['transferencia', 'efectivo']),
             'duracion_sesion_min' => 50,
             // Arancel redondo en pesos enteros (D-007): multiplos de 1000 para que

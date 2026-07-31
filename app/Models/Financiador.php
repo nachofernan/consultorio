@@ -12,11 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Institucion que paga o cubre a un paciente (README §7): obra social de
  * discapacidad, prepaga o IPROSS. Los pacientes particulares no tienen financiador.
  *
- * Un financiador se relaciona con el paciente en DOS roles distintos que pueden no
- * coincidir (por eso son dos FK, no una): la {@see pacientesCubiertos() cobertura}
- * (que tiene el paciente, aunque no le pague) y el {@see pacientesPagador() pagador
- * habitual} (quien suele pagarle). Un paciente puede tener cobertura de obra social
- * pero pagar particular, o tener IPROSS pero que le pague una prepaga.
+ * Un financiador es la {@see pacientesCubiertos() cobertura} de un paciente (lo que
+ * tiene, aunque no le pague). Quien termina poniendo la plata de una sesion puntual lo
+ * decide cada cobro (D-034), no un pagador fijo del paciente.
  *
  * Capa 0 (D-014): solo el catalogo y su tipo, para clasificar pacientes. La plata
  * institucional (Cargo, doble cargo de prepaga, circuito de obra social) es Capa 1/2
@@ -93,16 +91,5 @@ class Financiador extends Model
     public function pacientesCubiertos(): HasMany
     {
         return $this->hasMany(Paciente::class, 'cobertura_financiador_id');
-    }
-
-    /**
-     * Los pacientes a los que este financiador les paga habitualmente. Es el pagador
-     * por defecto: la verdad de quien paga una sesion puntual es del cargo (Capa 1).
-     *
-     * @return HasMany<Paciente, $this>
-     */
-    public function pacientesPagador(): HasMany
-    {
-        return $this->hasMany(Paciente::class, 'pagador_financiador_id');
     }
 }

@@ -71,12 +71,14 @@ cuánto cobré, cuánto falta, cuánto está pendiente de las obras sociales?"*
   se cachea, el cache es una proyección de este cálculo, no al revés.
 
 **Por qué este modelo (y no el anterior):** antes la sesión nacía **pre-partida** por una fórmula
-uniforme de copago, y el circuito era un pipeline rígido (presentar → facturar → cobrar). Eso no
-dejaba expresar casos reales ("la OS cubre 4 sesiones/mes, el resto lo paga el paciente entero") y
-empastaba al usuario cuando algo salía del riel. El bloque libre devuelve el split al dato: lo pone
-el usuario sesión por sesión. `Sesion::partePaciente()` / `parteInstitucion()` sobreviven como el
-cálculo de la **sugerencia** del split (el "hueco seguro" que la UI propone), ya no materializan
-nada.
+uniforme de copago que seguía a un **pagador habitual** fijo del paciente, y el circuito era un
+pipeline rígido (presentar → facturar → cobrar). Eso no dejaba expresar casos reales ("la OS cubre 4
+sesiones/mes, el resto lo paga el paciente entero") y empastaba al usuario cuando algo salía del
+riel. El bloque libre devuelve el split al dato: lo pone el usuario sesión por sesión, cobro por
+cobro. Con eso se **retiró** toda la maquinaria del split automático (el eje `pagador`,
+`Paciente::montoACargoDelPaciente()`, el `copago_snapshot` congelado por sesión y sus derivados
+`Sesion::partePaciente()` / `parteInstitucion()`): ninguno alimentaba ya el saldo, que sale entero
+de los cobros.
 
 ## Sesiones y agenda
 
@@ -100,10 +102,11 @@ nada.
 
 ## Financiadores
 
-- **Dos ejes independientes:** `cobertura_financiador_id` (qué tiene el paciente) y
-  `pagador_financiador_id` (quién le paga habitualmente; null = particular). Pueden no coincidir
-  (obra social de cobertura pero paga particular). `tipo_cobertura` se **deriva** de la cobertura,
-  no es columna.
+- **Un solo eje: la cobertura.** `cobertura_financiador_id` (qué tiene el paciente; null =
+  particular) es el único financiador de la ficha. `tipo_cobertura` se **deriva** de la cobertura,
+  no es columna. (Hubo un segundo eje, `pagador_financiador_id` —"quién le paga habitualmente"—,
+  que partía la plata por sesión; se retiró cuando el split pasó a los cobros: quién termina
+  poniendo la plata de cada sesión lo decide cada cobro, no un pagador fijo del paciente.)
 - **Financiador:** `nombre`, `tipo` (`obra_social · prepaga · ipross · otro`), plazos de cobro
   (`esquema_pago` = `dias_fijos | mes_vencido`, `plazo_dias`, `dia_limite_presentacion`), `activo`
   (baja lógica).
@@ -138,8 +141,8 @@ explicable a alguien lejano a los circuitos de pago.
   vive aparte, en `/presentaciones` (`Presentaciones\Index`): un listado de todos los lotes con
   buscador (paciente/financiador) y filtro por estado, y un "Ver más" que despliega las sesiones del
   lote. Reemplaza al viejo `ReporteObraSocial`/sección "Obra social" (desguazados).
-- **Una presentación es de UN paciente** (por ahora). El **financiador** es uno de los que tiene el
-  paciente (pagador/cobertura); con dos, se elige en el armado y define qué cobros entran. El
+- **Una presentación es de UN paciente** (por ahora). El **financiador** es la cobertura del
+  paciente (hoy a lo sumo una); si tuviera varias se elige en el armado y define qué cobros entran. El
   **período** es opcional (un mes o "sin período") y puede **cruzar meses**, a criterio del usuario.
 - **La factura está desacoplada:** la presentación ya no carga el comprobante (se fueron `factura_id`
   y las columnas de facturación). La asociación `Presentacion ↔ Factura` se cablea más adelante.
@@ -153,9 +156,10 @@ explicable a alguien lejano a los circuitos de pago.
 - Se audita **por campo explícito** —cada Action que cambia un campo auditable llama al registro a
   mano—, no el modelo completo ni vía Observers/Events (sigue el YAGNI técnico).
 - **Qué se audita:** decisiones de *seguimiento* — estado del paciente (alta/pausa/baja),
-  frecuencia, forma de pago, cobertura/pagador, arancel, copago; estado y valor de la sesión; estado
-  de un cobro. **Qué no:** datos de contacto (nombre, teléfono, email) y datos de recibo (fecha,
-  medio) — si se pisan, se pisan, no son una decisión.
+  frecuencia de atención, forma de pago, cobertura, arancel, copago; estado y valor de la sesión;
+  estado de un cobro. **Qué no:** datos personales y de contacto (nombre, apellido, DNI, fecha de
+  nacimiento, teléfono, email) y datos de recibo (fecha, medio) — si se pisan, se pisan, no son una
+  decisión.
 
 ## Tablero
 

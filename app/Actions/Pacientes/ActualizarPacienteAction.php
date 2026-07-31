@@ -16,21 +16,21 @@ class ActualizarPacienteAction
 {
     /**
      * Campos cuyo cambio se audita. Solo los de seguimiento del paciente (D-013):
-     * su ciclo de vida, su forma de pago, su financiador de cobertura/pagador
-     * (asignar o cambiar quien lo cubre o le paga es una decision de seguimiento) y
-     * su arancel (cambiar el "valor vigente" es una decision de seguimiento, D-018:
-     * define lo que se congelara de aca en mas, aunque no recalcula el pasado) y su
-     * copago (la parte fija que paga en prepaga, D-023: misma logica que el arancel,
-     * define el split que se congelara de aca en mas). Los de contacto (nombre,
+     * su ciclo de vida (estado), su frecuencia de atencion, su forma de pago, su
+     * financiador de cobertura (asignar o cambiar quien lo cubre es una decision de
+     * seguimiento) y su arancel (cambiar el "valor vigente" es una decision de
+     * seguimiento, D-018: define lo que se congelara de aca en mas, aunque no
+     * recalcula el pasado) y su copago (la parte fija que paga en prepaga). Los de
+     * contacto y datos personales (nombre, apellido, dni, fecha de nacimiento,
      * telefono, email) quedan afuera a proposito: si se pisan, se pisan.
      *
      * @var list<string>
      */
     private const CAMPOS_AUDITADOS = [
         'estado',
+        'frecuencia_atencion',
         'forma_pago',
         'cobertura_financiador_id',
-        'pagador_financiador_id',
         'arancel',
         'copago',
     ];

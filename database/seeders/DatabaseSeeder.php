@@ -71,9 +71,9 @@ class DatabaseSeeder extends Seeder
 
         // --- Helpers ---------------------------------------------------------
 
-        // Crea una sesion del paciente. Si es 'realizada' congela el valor y la parte
-        // del paciente (D-023, misma regla que montoACargoDelPaciente); el resto de los
-        // estados quedan sin valor. profesional_id explicito (WithoutModelEvents).
+        // Crea una sesion del paciente. Si es 'realizada' congela el valor (axioma 5); el
+        // resto de los estados quedan sin valor. profesional_id explicito (WithoutModelEvents).
+        // El reparto paciente/institucion NO vive en la sesion: lo llevan los cobros (D-034).
         $sesion = function (Paciente $p, Carbon $cuando, string $estado, ?int $valor) use ($profesional): Sesion {
             $realizada = $estado === 'realizada' && $valor !== null;
 
@@ -84,7 +84,6 @@ class DatabaseSeeder extends Seeder
                 'duracion_minutos' => 50,
                 'estado' => $estado,
                 'valor_snapshot' => $realizada ? $valor : null,
-                'copago_snapshot' => $realizada ? $p->montoACargoDelPaciente($valor) : null,
             ]);
         };
 
@@ -175,14 +174,13 @@ class DatabaseSeeder extends Seeder
         // (Sofia salio del seeder: era el saldo a favor por anticipo sin sesion, que en
         //  D-029 esta diferido hasta modelar la cabeza del adelanto.)
 
-        // 3) Prepaga (Swiss Medical): copago del paciente + resto de la institucion. El
-        //    cobro institucional apunta al PAGADOR (Swiss), no a la cobertura (ipross). El
-        //    copago siempre entra; la parte de la prepaga queda pendiente salvo una vieja.
+        // 3) Prepaga (Swiss Medical): copago del paciente + resto de la institucion. El copago
+        //    entra como cobro del paciente; la parte de la prepaga va como cobro institucional a
+        //    la cobertura (Swiss) y queda pendiente salvo una vieja.
         //    Saldo: deuda paciente 0, pendiente institucion 14000 + 14000 = 28000.
         $diego = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Diego', 'apellido' => 'Rossi',
-            'cobertura_financiador_id' => $ipross->id,
-            'pagador_financiador_id' => $prepaga->id,
+            'cobertura_financiador_id' => $prepaga->id,
             'arancel' => 20000, 'copago' => 6000,
         ]);
         // Sesion vieja: copago cobrado y la prepaga ya ingreso su parte.
@@ -198,12 +196,11 @@ class DatabaseSeeder extends Seeder
         }
         $sesion($diego, now()->addWeek(), 'programada', null);
 
-        // 4) Obra social (OSDE): paga todo la institucion (cobertura = pagador). Una ya
-        //    ingreso, dos pendientes. Pendiente institucion: 25000 + 25000 = 50000.
+        // 4) Obra social (OSDE): la institucion pone todo (cobro institucional a la cobertura).
+        //    Una ya ingreso, dos pendientes. Pendiente institucion: 25000 + 25000 = 50000.
         $elena = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Elena', 'apellido' => 'Ferreyra',
             'cobertura_financiador_id' => $obraSocial->id,
-            'pagador_financiador_id' => $obraSocial->id,
             'arancel' => 25000,
         ]);
         $s = $sesion($elena, now()->subMonths(2), 'realizada', 25000);
@@ -214,13 +211,11 @@ class DatabaseSeeder extends Seeder
         $cOsde2 = $cobro($s, $obraSocial->id, 25000, 'pendiente'); // pendiente OS
         $sesion($elena, now()->addDays(5), 'programada', null);
 
-        // 5) IPROSS: paga la familia (mes vencido), asi que debe como un particular (el
-        //    pagador ipross => montoACargoDelPaciente = valor entero). Dos realizadas
-        //    impagas => dos cobros del paciente pendientes. Deuda paciente: 17000*2 = 34000.
+        // 5) IPROSS: paga la familia (mes vencido), asi que debe como un particular. Dos
+        //    realizadas impagas => dos cobros del paciente pendientes. Deuda paciente: 17000*2 = 34000.
         $carla = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Carla', 'apellido' => 'Ibarra',
             'cobertura_financiador_id' => $ipross->id,
-            'pagador_financiador_id' => $ipross->id,
             'arancel' => 17000,
         ]);
         foreach ([2, 1] as $semanas) {
@@ -228,12 +223,11 @@ class DatabaseSeeder extends Seeder
             $cobro($s, null, 17000, 'pendiente'); // impaga, la paga el paciente
         }
 
-        // 6) Marta: tiene obra social de cobertura pero paga particular (pagador null,
-        //    ejes independientes, D-016). Debe como particular: un cobro del paciente.
+        // 6) Marta: tiene obra social de cobertura pero termina cobrandosele como particular
+        //    (el cobro va al paciente, no a la OS). Debe como particular: un cobro del paciente.
         $marta = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Marta', 'apellido' => 'Gimenez',
             'cobertura_financiador_id' => $obraSocial->id,
-            'pagador_financiador_id' => null,
             'arancel' => 21000,
         ]);
         $s = $sesion($marta, now()->subWeeks(1), 'realizada', 21000);
@@ -256,7 +250,6 @@ class DatabaseSeeder extends Seeder
         $raul = Paciente::factory()->for($profesional)->create([
             'nombre' => 'Raul', 'apellido' => 'Sosa',
             'cobertura_financiador_id' => $obraSocial->id,
-            'pagador_financiador_id' => $obraSocial->id,
             'arancel' => 25000,
         ]);
         $s = $sesion($raul, now()->subMonths(1), 'realizada', 25000);

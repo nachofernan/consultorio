@@ -1,5 +1,5 @@
 {{-- Encabezado de la ficha: nombre, estado del paciente, contacto y los chips de
-     cobertura / pagador / arancel. Datos de presentación; recibe $paciente y los mapas
+     cobertura / arancel. Datos de presentación; recibe $paciente y los mapas
      $estadoBadge, $estadoLabel, $tipoLabel del scope del padre. --}}
 <div class="mb-6 flex items-start justify-between gap-4">
     <div>
@@ -20,9 +20,6 @@
                 @else
                     Particular
                 @endif
-            </span>
-            <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 font-medium text-gray-700 ring-1 ring-inset ring-gray-500/20">
-                Paga: {{ $paciente->pagadorFinanciador?->nombre ?? 'Particular' }}
             </span>
             <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 font-medium text-gray-700 ring-1 ring-inset ring-gray-500/20">
                 Arancel:

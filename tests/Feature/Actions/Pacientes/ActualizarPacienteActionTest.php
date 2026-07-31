@@ -145,17 +145,16 @@ it('no audita el arancel cuando no cambia', function () {
     expect(RegistroAuditoria::where('campo', 'arancel')->count())->toBe(0);
 });
 
-it('audita el cambio de pagador', function () {
-    $prepaga = Financiador::factory()->for($this->profesional)->create(['tipo' => 'prepaga']);
+it('audita el cambio de frecuencia_atencion', function () {
     $paciente = Paciente::factory()->create([
         'profesional_id' => $this->profesional->id,
-        'pagador_financiador_id' => null,
+        'frecuencia_atencion' => null,
     ]);
 
-    $this->action->ejecutar($paciente, ['pagador_financiador_id' => $prepaga->id]);
+    $this->action->ejecutar($paciente, ['frecuencia_atencion' => 'semanal']);
 
-    $registro = RegistroAuditoria::where('campo', 'pagador_financiador_id')->sole();
+    $registro = RegistroAuditoria::where('campo', 'frecuencia_atencion')->sole();
 
     expect($registro->valor_anterior)->toBeNull()
-        ->and($registro->valor_nuevo)->toBe((string) $prepaga->id);
+        ->and($registro->valor_nuevo)->toBe('semanal');
 });

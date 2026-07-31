@@ -160,11 +160,11 @@
                         (<span class="font-medium text-gray-900">Nuevo paciente</span>) o entrás a su ficha.
                     </p>
                     <p>
-                        En el alta cargás lo esencial: nombre, contacto, su <span class="font-medium text-gray-900">arancel</span>
+                        En el alta cargás lo esencial: sus datos personales, su <span class="font-medium text-gray-900">arancel</span>
                         (el valor de su sesión), la <span class="font-medium text-gray-900">forma de pago</span> y, si
-                        corresponde, su <span class="font-medium text-gray-900">cobertura</span> y quién paga. Un
-                        paciente particular no necesita más; uno de prepaga suma su copago; uno de obra social suma
-                        la institución. Nada de esto está grabado en piedra: se edita cuando cambia.
+                        corresponde, su <span class="font-medium text-gray-900">cobertura</span> y su copago. Quién
+                        termina poniendo la plata de cada sesión —el paciente o su institución— lo decidís después,
+                        sobre cada cobro. Nada de esto está grabado en piedra: se edita cuando cambia.
                     </p>
 
                     <p class="font-medium text-gray-900">La ficha</p>
@@ -336,10 +336,11 @@
                         </table>
                     </div>
                     <p>
-                        Vos no elegís “una modalidad” a mano en cada cobro: la definís en la ficha del paciente
-                        (su cobertura y quién paga), y el sistema parte cada sesión como corresponde. Un paciente de
-                        prepaga con copago de $6.000 sobre un valor de $34.000 debe $6.000 él y $28.000 la prepaga —
-                        eso es lo que viste en el <a href="#pacientes" class="text-gray-900 underline">split del saldo</a>.
+                        Cada sesión realizada es una deuda por su valor. Sobre esa deuda armás los cobros: cuánto
+                        pone el paciente y cuánto una institución. Un paciente de prepaga con un valor de $34.000
+                        puede quedar como $6.000 a cobrarle a él y $28.000 pendientes de la prepaga — dos cobros
+                        sobre la misma sesión, y eso es lo que ves en el
+                        <a href="#pacientes" class="text-gray-900 underline">split del saldo</a>.
                     </p>
                 </div>
             </section>

@@ -5,6 +5,35 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-07-31 — Sesión 23: Limpieza de la ficha del paciente y retiro del pagador (D-023 → D-034)
+
+**Qué se hizo:**
+
+- **Ordenar la ficha del paciente.** Se separaron los datos personales de los de
+  facturación/sesiones y se agregaron: `fecha_nacimiento` (date) y `dni` a lo personal, y
+  `frecuencia_atencion` (`semanal` | `dos_semanales` | `quincenal` | `mensual`, nullable) como
+  referencia de cadencia. La frecuencia entró a `CAMPOS_AUDITADOS` (es decisión de seguimiento,
+  axioma 1); los datos personales no se auditan.
+- **Retiro del split automático por pagador.** Se **eliminó `pacientes.pagador_financiador_id`**:
+  la cobertura es hoy el único eje financiador. Con eso murió toda la maquinaria de D-023 que ya no
+  alimentaba el saldo (lo deriva de los cobros desde D-034): `Paciente::montoACargoDelPaciente()`,
+  `sesiones.copago_snapshot` (congelamiento en `congelarValor`), `Sesion::partePaciente()` /
+  `parteInstitucion()`, `Financiador::pacientesPagador()` y el reacomodo de copago en
+  `ActualizarSesionAction::corregirValor()`. `copago` queda como dato de referencia. Las listas de
+  financiadores del alta de cobro/factura y de presentación quedaron con la cobertura sola; se
+  limpiaron labels de header/KPI y el split del modal de sesión (redundante con la tabla de cobros).
+- **Cascada de docs/vistas:** form del paciente (campos nuevos, select de frecuencia, copy de
+  copago), modal de factura (monto por sesión = Σ cobros del paciente, eager-loaded), manual,
+  DECISIONES/README/CHANGELOG reescritos en su lugar (la decisión rota se reescribe, no se apila).
+- **Migraciones editadas en su lugar** (todo desarrollo puro, sin datos reales) + `migrate:fresh
+  --seed`; seeder y `PacienteFactory` al día.
+
+**Estado:** cerrado. Suite **136 passed, 7 skipped** (los skipped son los "a favor" ya diferidos).
+No mueve el saldo: sale entero de los cobros. **Qué sigue:** sin pendientes propios; el copago hoy
+no dispara lógica, si la prepaga necesitara dos comprobantes de verdad se retoma (decisión abierta).
+
+---
+
 ## 2026-07-30 — Sesión 22: Visualizador de presentaciones (cross-paciente)
 
 **Qué se hizo:**

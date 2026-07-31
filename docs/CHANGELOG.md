@@ -10,6 +10,15 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
 
 ### Cambiado
 
+- **Ficha del paciente ordenada + retiro del split automático por pagador (D-023 → D-034).** Los
+  datos personales quedaron separados de los de facturación/sesiones. Se **eliminó el eje `pagador`**
+  del paciente: la cobertura es hoy el único financiador de la ficha, y quién pone la plata de cada
+  sesión lo decide cada cobro (D-034), no un pagador fijo. Con eso se retiró toda la maquinaria del
+  split por sesión —`Paciente::montoACargoDelPaciente()`, `sesiones.copago_snapshot`,
+  `Sesion::partePaciente()`/`parteInstitucion()` y la relación `Financiador::pacientesPagador()`—,
+  que ya no alimentaba el saldo. `copago` queda como dato de referencia en la ficha. `corregirValor()`
+  dejó de reacomodar el copago congelado. **No mueve el saldo** (sale entero de los cobros): la suite
+  de plata pasa igual (136 passed).
 - **Circuito de obra social reconstruido como "presentaciones" simples.** Se reemplazó la máquina
   de estados con facturación/cobro (`pendiente_facturacion → facturado → presentado → cobrado`) por
   una etiqueta liviana con estados `creada → presentada → cobrada / rechazada`. **Hoy son etiquetas:**
@@ -32,6 +41,9 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
 
 ### Agregado
 
+- **Campos nuevos del paciente:** datos personales `fecha_nacimiento` y `dni`, y
+  `frecuencia_atencion` (`semanal` | `dos_semanales` | `quincenal` | `mensual`, nullable) como
+  referencia de cadencia. La frecuencia es decisión de seguimiento: se **audita** al cambiar.
 - **Visualizador de presentaciones** (`/presentaciones`): el listado cross-paciente de todos los
   lotes presentados, con buscador (por paciente o financiador) y filtro por estado. Columnas:
   creación, período, paciente, financiador, estado y monto. Un "Ver más" despliega el modal con

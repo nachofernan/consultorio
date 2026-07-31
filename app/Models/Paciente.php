@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToProfesional;
+use App\Services\CuentaCorriente;
 use Database\Factories\PacienteFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,11 +17,12 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
  * cobros: de cada paciente cuelgan sus sesiones, pagos y (mas adelante) cargos, y
  * sobre el se calcula la cuenta corriente.
  *
- * El paciente se relaciona con sus financiadores en dos ejes independientes que
- * pueden no coincidir (sprint de financiadores, Capa 0): la {@see coberturaFinanciador()}
- * (que cobertura tiene, aunque no le pague) y el {@see pagadorFinanciador()} (quien
- * le paga habitualmente; null = particular). El {@see tipoCobertura()} se deriva del
- * financiador de cobertura, no se guarda: asi no hay dos fuentes que se contradigan.
+ * El paciente tiene un financiador de {@see coberturaFinanciador()} (que cobertura
+ * tiene, aunque no le pague). El {@see tipoCobertura()} se deriva de el, no se guarda:
+ * asi no hay dos fuentes que se contradigan. (Hubo un segundo eje, el pagador habitual,
+ * que partia la plata por sesion (D-023); se retiro cuando el split real paso a los
+ * cobros (D-034): el pagador final es siempre el paciente hasta que un cobro derive una
+ * tajada a una institucion.)
  */
 class Paciente extends Model
 {
@@ -48,11 +50,13 @@ class Paciente extends Model
         'profesional_id',
         'nombre',
         'apellido',
+        'fecha_nacimiento',
+        'dni',
         'telefono',
         'email',
         'cobertura_financiador_id',
-        'pagador_financiador_id',
         'estado',
+        'frecuencia_atencion',
         'forma_pago',
         'duracion_sesion_min',
         'arancel',
@@ -74,31 +78,20 @@ class Paciente extends Model
             'duracion_sesion_min' => 'integer',
             'arancel' => 'integer',
             'copago' => 'integer',
+            'fecha_nacimiento' => 'date',
             'fecha_alta' => 'date',
         ];
     }
 
     /**
      * El financiador que el paciente tiene como cobertura (lo que tiene, aunque no
-     * le pague). Null = sin cobertura. Eje independiente del pagador.
+     * le pague). Null = sin cobertura. Es el unico eje financiador de la ficha.
      *
      * @return BelongsTo<Financiador, $this>
      */
     public function coberturaFinanciador(): BelongsTo
     {
         return $this->belongsTo(Financiador::class, 'cobertura_financiador_id');
-    }
-
-    /**
-     * El financiador que le paga habitualmente al paciente. Null = particular (paga
-     * el propio paciente). Es el pagador por defecto; la verdad de quien paga una
-     * sesion puntual sera del cargo (Capa 1).
-     *
-     * @return BelongsTo<Financiador, $this>
-     */
-    public function pagadorFinanciador(): BelongsTo
-    {
-        return $this->belongsTo(Financiador::class, 'pagador_financiador_id');
     }
 
     /**
@@ -130,34 +123,6 @@ class Paciente extends Model
     }
 
     /**
-     * De un valor de sesión, cuánto le toca pagar AL PACIENTE (D-023). Es la regla que
-     * parte la plata entre el paciente y su institución, y sigue al **pagador** —quién le
-     * paga habitualmente (D-016)—, no a la cobertura: un paciente con obra social pero que
-     * paga particular debe todo él. Se congela por sesión al realizarla ({@see
-     * Sesion::congelarValor()}); la parte de la institución se deriva: `valor − esto`.
-     *
-     * - Sin pagador (particular) → paga todo el paciente. Camino rápido: no toca la relación.
-     * - Pagador prepaga → el copago (acotado a no superar el valor); el resto lo paga la prepaga.
-     * - Pagador IPROSS → paga la familia (README §3), o sea todo el paciente (con vencimiento).
-     * - Pagador obra social / otro → 0: paga la institución.
-     *
-     * Cubierto por: tests de PacienteTest ('montoACargoDelPaciente parte el valor según el
-     * pagador').
-     */
-    public function montoACargoDelPaciente(int $valorSesion): int
-    {
-        if ($this->pagador_financiador_id === null) {
-            return $valorSesion;
-        }
-
-        return match ($this->pagadorFinanciador->tipo) {
-            'prepaga' => min($this->copago ?? $valorSesion, $valorSesion),
-            'ipross' => $valorSesion,
-            default => 0,
-        };
-    }
-
-    /**
      * Las sesiones del paciente (atendidas o previstas). Solo las que generan saldo
      * suman a su deuda; ver {@see Sesion::generaSaldo()}.
      *
@@ -171,7 +136,7 @@ class Paciente extends Model
     /**
      * Los cobros (bloques de imputacion, D-029) del paciente, a traves de sus sesiones:
      * un cobro cuelga de una sesion ({@see Cobro::sesion()}) y la sesion del paciente. Es la
-     * FUENTE del saldo desde la Etapa 2 (axioma 2): {@see \App\Services\CuentaCorriente} suma
+     * FUENTE del saldo desde la Etapa 2 (axioma 2): {@see CuentaCorriente} suma
      * sobre esta relacion los cobros 'pendiente'.
      *
      * No alcanza los cobros con sesion_id null (adelanto / plata sin adjudicar): estan

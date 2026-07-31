@@ -55,7 +55,7 @@
                                     {{ $s->fecha_hora->format('d/m/Y') }}
                                 </span>
                                 <span class="text-gray-500">
-                                    paciente ${{ number_format((int) $s->partePaciente(), 0, ',', '.') }}
+                                    paciente ${{ number_format((int) $s->cobros->sum('monto'), 0, ',', '.') }}
                                 </span>
                             </label>
                         @endforeach

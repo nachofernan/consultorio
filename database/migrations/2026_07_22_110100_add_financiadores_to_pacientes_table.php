@@ -7,14 +7,13 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Conecta el paciente con sus financiadores en los dos ejes independientes que
-     * pueden no coincidir (sprint de financiadores, Capa 0):
+     * Conecta el paciente con su financiador de cobertura: que cobertura tiene
+     * (obra social, prepaga, IPROSS), aunque no le pague. Atributo administrativo.
      *
-     *  - cobertura_financiador_id: que cobertura tiene el paciente (obra social,
-     *    prepaga, IPROSS), aunque no le pague. Atributo administrativo.
-     *  - pagador_financiador_id: quien le paga habitualmente. null = particular
-     *    (paga el propio paciente). Es el pagador por defecto; la verdad de quien
-     *    paga una sesion puntual sera del cargo (Capa 1).
+     * (Hubo tambien un pagador_financiador_id —"quien le paga habitualmente"— que
+     * partia la plata por sesion (D-023). Se retiro: desde D-034 el split real lo
+     * llevan los cobros, no un pagador fijo del paciente. La cobertura es hoy el
+     * unico eje financiador de la ficha.)
      *
      * Se elimina la columna tipo_cobertura: queda subsumida por la cobertura. El
      * "tipo de cobertura" (particular / obra_social / prepaga / ipross) ahora se
@@ -33,12 +32,6 @@ return new class extends Migration
                 ->constrained('financiadores')
                 ->nullOnDelete();
 
-            $table->foreignId('pagador_financiador_id')
-                ->nullable()
-                ->after('cobertura_financiador_id')
-                ->constrained('financiadores')
-                ->nullOnDelete();
-
             $table->dropColumn('tipo_cobertura');
         });
     }
@@ -47,7 +40,6 @@ return new class extends Migration
     {
         Schema::table('pacientes', function (Blueprint $table) {
             $table->dropConstrainedForeignId('cobertura_financiador_id');
-            $table->dropConstrainedForeignId('pagador_financiador_id');
 
             $table->string('tipo_cobertura')->default('particular')->after('email');
         });
