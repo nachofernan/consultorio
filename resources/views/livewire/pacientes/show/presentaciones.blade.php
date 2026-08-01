@@ -63,6 +63,19 @@
                 <div class="flex items-center gap-2">
                     <span class="text-sm font-semibold text-gray-900">${{ number_format($p->cobros->sum('monto'), 0, ',', '.') }}</span>
 
+                    @if ($p->factura !== null)
+                        {{-- El lote ya se facturó: se muestra el comprobante en vez del botón (0 o 1 factura). --}}
+                        <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20"
+                            title="Factura {{ $p->factura->numero ?? 'sin número' }} · ${{ number_format($p->factura->monto, 0, ',', '.') }}">
+                            <x-icono name="check" class="h-3 w-3" /> Facturada
+                        </span>
+                    @else
+                        <button type="button" wire:click="abrirFacturarPresentacion({{ $p->id }})"
+                            class="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-50">
+                            Facturar
+                        </button>
+                    @endif
+
                     <button type="button" wire:click="abrirEditarPresentacion({{ $p->id }})" title="Editar presentación"
                         class="rounded p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-900">
                         <x-icono name="lapiz" class="h-3.5 w-3.5" />

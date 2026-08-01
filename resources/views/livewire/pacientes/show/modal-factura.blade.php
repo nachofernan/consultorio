@@ -34,11 +34,28 @@
                     </div>
                 </div>
 
-                <div class="mb-4">
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Tipo <span class="text-gray-400">(opcional)</span></label>
-                    <input type="text" wire:model="tipo_factura" placeholder="A / B / C"
-                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
-                    @error('tipo_factura') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                <div class="mb-4 grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Monto</label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
+                            <input type="number" min="1" wire:model.blur="monto_factura"
+                                class="w-full rounded-lg border border-gray-300 bg-white py-2 pl-6 pr-3 text-sm focus:border-gray-500 focus:ring-gray-500">
+                        </div>
+                        @error('monto_factura') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        @php
+                            $sumaSel = (int) $sesionesFacturables->whereIn('id', $sesionesParaFactura)->sum(fn ($s) => $s->cobros->sum('monto'));
+                        @endphp
+                        @if ($sumaSel > 0 && (int) $monto_factura !== $sumaSel)
+                            <p class="mt-1 text-xs text-amber-600">Distinto del total de las sesiones tildadas (${{ number_format($sumaSel, 0, ',', '.') }}).</p>
+                        @endif
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Tipo <span class="text-gray-400">(opcional)</span></label>
+                        <input type="text" wire:model="tipo_factura" placeholder="A / B / C"
+                            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                        @error('tipo_factura') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
                 </div>
 
                 <p class="mb-1 text-xs font-medium text-gray-600">Sesiones a incluir</p>
@@ -51,7 +68,7 @@
                         @foreach ($sesionesFacturables as $s)
                             <label class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm hover:bg-gray-50">
                                 <span class="flex items-center gap-2">
-                                    <input type="checkbox" wire:model="sesionesParaFactura" value="{{ $s->id }}" class="rounded border-gray-300 text-gray-900 focus:ring-gray-500">
+                                    <input type="checkbox" wire:model.live="sesionesParaFactura" value="{{ $s->id }}" class="rounded border-gray-300 text-gray-900 focus:ring-gray-500">
                                     {{ $s->fecha_hora->format('d/m/Y') }}
                                 </span>
                                 <span class="text-gray-500">

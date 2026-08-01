@@ -463,9 +463,17 @@
                         </div>
                     </div>
                     <p>
-                        Emitir una factura se hace desde la <span class="font-medium text-gray-900">ficha del paciente</span>
-                        (o, para obra social, desde el paso de facturar del reporte). El monto se calcula solo, sumando
-                        la parte del receptor de las sesiones que agrupás.
+                        Emitir una factura se hace desde la <span class="font-medium text-gray-900">ficha del paciente</span>:
+                        a un particular tildás las sesiones sueltas; a una obra social, el botón
+                        <span class="font-medium text-gray-900">Facturar</span> de cada presentación factura el lote entero.
+                    </p>
+                    <p>
+                        El <span class="font-medium text-gray-900">monto viene precargado</span> —la suma de lo que agrupás—
+                        pero es <span class="font-medium">libre</span>: lo podés pisar con lo que diga el comprobante. Es
+                        habitual que la factura diga menos que la sesión (la obra social reconoce hasta un tope y el resto
+                        lo paga el paciente aparte); si se despega de la suma, te avisa, no te frena. Tocando una factura del
+                        paciente la <span class="font-medium text-gray-900">ver / editar</span>: corregís sus datos, cambiás
+                        qué sesiones cubre o la eliminás.
                     </p>
                 </div>
             </section>

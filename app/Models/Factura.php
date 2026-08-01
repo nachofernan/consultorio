@@ -17,16 +17,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * o el financiador (parte institucional de obra social o prepaga)—, para que el profesional
  * tenga un solo registro de las facturas que hizo. Simetrica con el registro de cobros.
  *
- * NO es una maquina de plata: no toca {@see CuentaCorriente::saldo()} ni el
- * congelamiento, no pega a AFIP (el numero se carga a mano). Es una ETIQUETA que se le pega a
- * los {@see cobros()} (bloques de imputacion, D-029 invierte D-028: el bloque existe primero,
- * el comprobante se le adjunta) y deriva su {@see monto()} de la Σ de esos bloques ya
- * congelados —no lo guarda—. La invariante saldo == deudaPaciente + pendienteInstitucion queda
- * intacta: adjuntar un comprobante a un bloque no cambia su monto ni su estado.
+ * NO es una maquina de plata: no toca {@see CuentaCorriente::saldo()} ni el congelamiento, no
+ * pega a AFIP (el numero se carga a mano). Se le pega a los {@see cobros()} que factura (para
+ * saber que sesiones cubre y no facturarlas dos veces) o cuelga de una {@see presentacion()}
+ * (el lote de OS, link directo). La invariante saldo == deudaPaciente + pendienteInstitucion
+ * queda intacta: adjuntar un comprobante a un bloque no cambia su monto ni su estado.
  *
- * Hoy se crea por una sola via: {@see EmitirFactura} para el particular
- * desde la ficha. La factura del lote de obra social (su asociacion con una
- * {@see Presentacion}) se cablea mas adelante.
+ * Su `monto` es un campo LIBRE que escribe el usuario (D-028 revisado): la UI lo precarga con
+ * la Σ de lo que factura —los cobros del paciente, o el total de la presentacion— pero es
+ * pisable. Un comprobante puede decir un monto que no coincide con sus sesiones (la OS cubre
+ * hasta un tope y el resto lo paga el paciente aparte): es satelite, puede "mentir" sin romper
+ * el saldo, que no lo mira. Guardado, no derivado: la verdad fiscal la fija el usuario.
+ *
+ * Se crea por dos vias: {@see EmitirFactura} para el particular (por sesiones sueltas) y
+ * {@see FacturarPresentacion} para el lote de obra social, ambas desde la ficha.
  */
 class Factura extends Model
 {
@@ -46,8 +50,10 @@ class Factura extends Model
         'profesional_id',
         'paciente_id',
         'financiador_id',
+        'presentacion_id',
         'numero',
         'fecha_emision',
+        'monto',
         'tipo',
         'observaciones',
     ];
@@ -61,28 +67,8 @@ class Factura extends Model
     {
         return [
             'fecha_emision' => 'date',
+            'monto' => 'integer',
         ];
-    }
-
-    /**
-     * El monto facturado: Σ del monto de los COBROS (bloques) que este comprobante etiqueta
-     * (D-029, Etapa 4). Cada bloque ya es plata de un solo receptor —el del propio comprobante—
-     * y ya viene congelado (axioma 5), asi que sumar sus montos ES el monto de la factura, sin
-     * volver a partir la sesion por receptor. Derivado, no guardado (axioma 2). Pesos enteros
-     * (D-007).
-     *
-     * Suma TODOS sus bloques, cualquiera sea su estado: la factura es el registro de lo que se
-     * emitio, y condonar un bloque despues no reescribe el comprobante ya emitido (el pasado no
-     * se reescribe). EmitirFactura / facturar() ya no le pegan bloques condonados, asi que en la
-     * practica lo linkeado es pendiente + cobrado.
-     *
-     * Cubierto por: FacturaTest ('el monto de una factura a particular suma sus bloques del
-     * paciente', 'el monto de una factura a financiador suma sus bloques institucionales', 'un
-     * bloque de otra factura no suma').
-     */
-    public function monto(): int
-    {
-        return (int) $this->cobros()->sum('monto');
     }
 
     /**
@@ -124,11 +110,23 @@ class Factura extends Model
     }
 
     /**
-     * Los COBROS (bloques de imputacion) que este comprobante etiqueta (D-029 invierte D-028:
-     * el bloque existe primero, la factura se le adjunta via cobros.factura_id). Son bloques de
-     * un solo receptor —el del comprobante—: los del paciente (financiador_id null) para una
-     * factura a particular, los institucionales (financiador_id no-null) para una de obra
-     * social. De aca sale {@see monto()}.
+     * La presentacion (lote de OS) que este comprobante factura, si nace de una (link directo,
+     * opcion A). Null en las facturas al paciente por sesiones sueltas. De aca la UI precarga el
+     * `monto` con {@see Presentacion::monto()} al facturar el lote, pero el usuario lo pisa.
+     *
+     * @return BelongsTo<Presentacion, $this>
+     */
+    public function presentacion(): BelongsTo
+    {
+        return $this->belongsTo(Presentacion::class);
+    }
+
+    /**
+     * Los COBROS del paciente que este comprobante factura, para TRAZABILIDAD: que sesiones
+     * cubre y no volver a facturarlas (D-029 invierte D-028: el bloque existe primero, la
+     * factura se le adjunta via cobros.factura_id). Ya NO es la fuente del monto —ese lo escribe
+     * el usuario (`monto`, campo libre)—: la Σ de estos cobros es solo el valor con que la UI lo
+     * precarga. La factura de OS no usa esta via: cuelga de {@see presentacion()}.
      *
      * @return HasMany<Cobro, $this>
      */

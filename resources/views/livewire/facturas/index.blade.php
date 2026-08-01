@@ -51,7 +51,7 @@
                             </span>
                         </td>
                         <td class="px-4 py-3 text-gray-600">{{ $f->tipo ?? '—' }}</td>
-                        <td class="px-4 py-3 text-right text-gray-900">${{ number_format($f->monto(), 0, ',', '.') }}</td>
+                        <td class="px-4 py-3 text-right text-gray-900">${{ number_format($f->monto, 0, ',', '.') }}</td>
                     </tr>
                 @empty
                     <tr>

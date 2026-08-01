@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Presentacion: el lote de sesiones que el profesional le presenta a una obra social /
@@ -117,5 +118,18 @@ class Presentacion extends Model
     public function cobros(): HasMany
     {
         return $this->hasMany(Cobro::class);
+    }
+
+    /**
+     * La factura (comprobante al financiador) emitida por este lote, si ya se facturo. Link
+     * directo (facturas.presentacion_id, opcion A): un lote tiene 0 o 1 factura —la guarda de
+     * "no facturar dos veces" la pone {@see FacturarPresentacion}—. Sirve para saber si el lote
+     * ya se facturo y no ofrecer el boton de nuevo.
+     *
+     * @return HasOne<Factura, $this>
+     */
+    public function factura(): HasOne
+    {
+        return $this->hasOne(Factura::class);
     }
 }

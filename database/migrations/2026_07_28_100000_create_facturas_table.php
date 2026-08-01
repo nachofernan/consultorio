@@ -13,10 +13,12 @@ return new class extends Migration
      * que tiene uno de cobros. No toca la plata, no toca el saldo, no pega a AFIP: el
      * numero se carga a mano.
      *
-     * No guarda monto: como la presentacion (D-025), el monto se DERIVA de la parte del
-     * receptor de sus sesiones ya congeladas (Sesion::partePaciente / parteInstitucion,
-     * D-023) via Factura::monto(). Agrupa sesiones por sesiones.factura_id (otra
-     * migracion), no cargos: no existe la entidad Cargo (D-023).
+     * Guarda su monto (D-028 revisado): el monto es un campo LIBRE que escribe el usuario,
+     * precargado por la UI con la Σ de lo que factura (cobros del paciente, o el total de la
+     * presentacion) pero pisable. Un comprobante puede decir un monto que no coincide con sus
+     * sesiones —la institucion paga hasta un tope y el resto lo paga el paciente aparte—: es
+     * satelite, puede "mentir" sin romper el saldo, que no lo mira. Antes se derivaba de los
+     * cobros; ahora se guarda porque la verdad fiscal la fija el usuario, no la suma.
      */
     public function up(): void
     {
@@ -44,6 +46,22 @@ return new class extends Migration
                 ->nullable()
                 ->constrained('financiadores')
                 ->nullOnDelete();
+
+            // La presentacion (lote de OS) que este comprobante factura, si nace de una
+            // (link directo, opcion A). Nullable: las facturas al paciente por sesiones
+            // sueltas no cuelgan de ningun lote. nullOnDelete con el mismo criterio que los
+            // receptores: borrar el lote no borra el comprobante ya emitido, lo deja huerfano.
+            // La regla "una presentacion tiene 0 o 1 factura" se valida en el borde (Action).
+            $table->foreignId('presentacion_id')
+                ->nullable()
+                ->constrained('presentaciones')
+                ->nullOnDelete();
+
+            // El monto facturado: campo LIBRE que escribe el usuario (D-028 revisado). La UI
+            // lo precarga con la Σ de lo que se factura, pero es pisable —una factura puede
+            // decir menos que sus sesiones (la OS cubre hasta un tope)—. Guardado, no derivado:
+            // la verdad fiscal la fija el usuario. Pesos enteros, sin centavos (D-007).
+            $table->unsignedInteger('monto');
 
             // El numero que dio AFIP, cargado a mano. SIN unique (mismo criterio que
             // nro_factura en 2b, D-025): se decide con el dato real de la planilla.

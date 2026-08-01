@@ -5,6 +5,36 @@ qué sigue. Se escribe al cerrar cada sesión. La más reciente arriba.
 
 ---
 
+## 2026-08-01 — Sesión 24: Facturas con monto libre, factura de OS y ver/editar (D-028 revisado)
+
+**Qué se hizo:**
+
+- **`monto` de la factura pasó de derivado a campo libre guardado (D-028 revisado).** Se agregó la
+  columna `facturas.monto` (`unsignedInteger`) y `facturas.presentacion_id` (FK, nullOnDelete). Se
+  retiró `Factura::monto()` derivado (y su `FacturaTest`, que solo cubría esa derivación). La UI
+  precarga el monto con la Σ de lo que agrupa y avisa (blando) si el usuario lo despega; se guarda lo
+  que escriba (satélite, puede "mentir" sin tocar el saldo).
+- **Factura de obra social (`FacturarPresentacion`).** El botón *Facturar* de cada presentación en la
+  ficha factura el lote entero al financiador; la factura cuelga por `presentacion_id` (**link
+  directo, opción A**), NO re-etiqueta los cobros institucionales. Guarda de borde: 0 o 1 factura por
+  lote (facturar dos veces se rechaza). La fila muestra un pill *Facturada* cuando ya tiene.
+- **Ver / editar factura del paciente (`EditarFactura`).** Tocando una fila de la tabla de facturas se
+  abre un modal para corregir los campos fiscales, re-elegir qué sesiones cubre (re-sincroniza
+  `cobros.factura_id`, sin robarle un bloque a otro comprobante) o eliminarla (sus sesiones vuelven a
+  estar facturables). `EmitirFactura` quedó con `?int $monto` opcional (null = precarga).
+- **Tests del núcleo:** `EditarFacturaTest` (7) + los nuevos casos de `EmitirFacturaTest` /
+  `FacturarPresentacionTest` cubren precarga vs monto libre divergente, la re-sincronización, la
+  guarda de robo, el borrado y el guardrail sagrado (ni emitir/editar/borrar ni un monto que "miente"
+  mueven el saldo ni la invariante).
+- **Cascada de docs:** DECISIONES (sección *Facturas* reescrita + link A en *Presentaciones*), manual
+  (el monto ya no "se calcula solo") y CHANGELOG.
+
+**Estado:** cerrado. Suite **147 passed, 7 skipped**. Sigue siendo satélite: no mueve el saldo. **Qué
+sigue:** la sección propia de Facturas (visualizaciones cross-paciente) queda para otra sesión; el
+ver/editar de la factura de OS —hoy solo se emite, se ve como pill— se retoma si hace falta.
+
+---
+
 ## 2026-07-31 — Sesión 23: Limpieza de la ficha del paciente y retiro del pagador (D-023 → D-034)
 
 **Qué se hizo:**

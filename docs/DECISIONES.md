@@ -113,12 +113,27 @@ de los cobros.
 
 ## Facturas (satélite)
 
-- **Entidad única `Factura`** para particular y OS. Es una **etiqueta** que se pega a los cobros
-  (`cobros.factura_id`), no un contenedor de sesiones. No toca la plata (no cambia saldo ni
-  invariante): es registro de seguimiento, no pega a AFIP.
-- **`monto` = Σ monto de sus cobros** (cada cobro es plata de un solo receptor, el del comprobante).
-  Se emite sobre bloques no condonados; el monto suma todo lo linkeado aunque después se condone
-  algo (un comprobante emitido no se reescribe).
+- **Entidad única `Factura`** para particular y OS. No toca la plata (no cambia saldo ni invariante):
+  es registro de seguimiento, no pega a AFIP.
+- **`monto` = campo LIBRE guardado, precargado (D-028 revisado).** No se deriva. La UI lo precarga
+  con la Σ de lo que agrupa —los cobros del paciente, o el total del lote de OS— pero es **pisable** y
+  se guarda tal cual: un comprobante puede decir un monto que no coincide con sus sesiones (la OS
+  reconoce hasta un tope y el resto lo paga el paciente aparte). Como es satélite, puede "mentir" sin
+  romper el saldo, que no lo mira. El modal **avisa (blando)** si el monto se despega de la suma, no
+  bloquea. Antes el monto era derivado (`Σ` de cobros); se cambió porque el número fiscal lo fija el
+  usuario, no la aritmética.
+- **Dos vías de emisión, ambas desde la ficha del paciente:**
+  - **Particular** (`EmitirFactura`): agrupa sesiones sueltas del paciente etiquetando sus **bloques
+    del paciente** (`cobros.factura_id`, financiador null, no condonados). Es traza —qué sesiones
+    cubre, no volver a facturarlas—, ya no la fuente del monto.
+  - **Obra social** (`FacturarPresentacion`): factura el lote entero al financiador. La factura cuelga
+    del lote por **`presentacion_id` (link directo, opción A)**, NO re-etiqueta los cobros
+    institucionales (ya los agrupa la presentación). Una presentación se factura **una vez** (0 o 1
+    factura); el botón "Facturar" de la fila se vuelve un pill "Facturada".
+- **Ver / editar (`EditarFactura`):** las facturas del paciente se abren desde su fila y se editan
+  —campos fiscales + re-elegir qué sesiones cubren (re-sincroniza `cobros.factura_id`, sin robarle un
+  bloque a otro comprobante)— o se **eliminan** (sus sesiones vuelven a estar facturables). Sigue sin
+  tocar la plata. Las de OS no entran por acá (cuelgan de su presentación).
 - **`numero` opcional:** se registra la factura antes de tener el nº de AFIP.
 
 ## Presentaciones / circuito de obra social
@@ -144,8 +159,10 @@ explicable a alguien lejano a los circuitos de pago.
 - **Una presentación es de UN paciente** (por ahora). El **financiador** es la cobertura del
   paciente (hoy a lo sumo una); si tuviera varias se elige en el armado y define qué cobros entran. El
   **período** es opcional (un mes o "sin período") y puede **cruzar meses**, a criterio del usuario.
-- **La factura está desacoplada:** la presentación ya no carga el comprobante (se fueron `factura_id`
-  y las columnas de facturación). La asociación `Presentacion ↔ Factura` se cablea más adelante.
+- **La factura del lote cuelga por link directo (opción A):** la presentación no carga columnas de
+  facturación; su comprobante es una `Factura` con `presentacion_id` (0 o 1). Facturar y
+  presentar/cobrar son **ejes separados**: facturar el lote no mueve su estado ni el saldo. Ver
+  *Facturas (satélite)*.
 - **IPROSS queda afuera del circuito:** paga la familia, todo a cargo del paciente, fluye por
   `deudaPaciente`. (Clasificación de dominio, revisable.)
 

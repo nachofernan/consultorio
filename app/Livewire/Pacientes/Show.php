@@ -3,7 +3,9 @@
 namespace App\Livewire\Pacientes;
 
 use App\Actions\Cobros\RegistrarCobro;
+use App\Actions\Facturas\EditarFactura;
 use App\Actions\Facturas\EmitirFactura;
+use App\Actions\Facturas\FacturarPresentacion;
 use App\Actions\Presentaciones\ArmarPresentacion;
 use App\Actions\Presentaciones\EditarPresentacion;
 use App\Actions\Presentaciones\GestionarPresentacion;
@@ -164,6 +166,54 @@ class Show extends Component
     public string $fecha_factura = '';
 
     public string $tipo_factura = '';
+
+    /**
+     * Monto de la factura al paciente. Campo LIBRE (D-028 revisado): se precarga con la Σ de los
+     * bloques de las sesiones tildadas —{@see updatedSesionesParaFactura()} lo mantiene en vivo—
+     * y es pisable. Si el usuario lo despega de esa suma, el modal avisa (guardarrail blando), no
+     * bloquea. String porque es un input; se castea a int al emitir.
+     */
+    public string $monto_factura = '';
+
+    // --- Modal de emision de factura de una presentacion (lote de OS, D-028) ---
+
+    /** Id de la presentacion que se factura; null = modal cerrado. */
+    public ?int $presentacionFacturandoId = null;
+
+    public string $numeroFacturaPres = '';
+
+    public string $fechaFacturaPres = '';
+
+    public string $tipoFacturaPres = '';
+
+    /**
+     * Monto de la factura del lote. Campo LIBRE: se precarga con el monto de la presentacion (los
+     * "rangos") y es pisable; el modal avisa si se despega. String porque es un input.
+     */
+    public string $montoFacturaPres = '';
+
+    // --- Modal de ver/editar una factura del paciente (D-028) ---
+
+    /** Id de la factura que se ve/edita; null = modal cerrado. */
+    public ?int $facturaEditandoId = null;
+
+    /** Ids de las sesiones tildadas para la factura editada (los bloques del paciente que agrupa). */
+    public array $sesionesFacturaEdit = [];
+
+    public string $numeroFacturaEdit = '';
+
+    public string $fechaFacturaEdit = '';
+
+    public string $tipoFacturaEdit = '';
+
+    public string $observacionesFacturaEdit = '';
+
+    /**
+     * Monto de la factura editada. Campo LIBRE (D-028 revisado): se precarga con la Σ de los
+     * bloques del paciente de las sesiones tildadas —{@see updatedSesionesFacturaEdit()} lo mantiene
+     * en vivo— y es pisable; el modal avisa si se despega. String porque es un input.
+     */
+    public string $montoFacturaEdit = '';
 
     /**
      * Orden de la tabla de sesiones. Vive en la URL a proposito: es estado de la vista, no
@@ -999,8 +1049,40 @@ class Show extends Component
         $this->numero_factura = '';
         $this->fecha_factura = now()->format('Y-m-d');
         $this->tipo_factura = '';
+        $this->monto_factura = '';
         $this->resetValidation();
         $this->mostrarFactura = true;
+    }
+
+    /**
+     * Mantiene el monto de la factura precargado con la Σ de los bloques del paciente de las
+     * sesiones tildadas, en vivo mientras el usuario arma la seleccion. Es solo la precarga: el
+     * campo sigue libre (si lo edita a mano, el modal avisa la divergencia pero no bloquea).
+     */
+    public function updatedSesionesParaFactura(): void
+    {
+        $this->monto_factura = (string) $this->montoBloquesPaciente($this->sesionesParaFactura);
+    }
+
+    /**
+     * La Σ de los bloques del paciente (financiador null, no condonados, sin comprobante) de las
+     * $sesionIds indicadas: exactamente lo que {@see EmitirFactura} etiquetaria. Sirve de precarga
+     * del monto y de referencia para el aviso blando de divergencia. Pesos enteros (D-007).
+     *
+     * @param  array<int, mixed>  $sesionIds
+     */
+    private function montoBloquesPaciente(array $sesionIds): int
+    {
+        if ($sesionIds === []) {
+            return 0;
+        }
+
+        return (int) Cobro::query()
+            ->whereIn('sesion_id', $sesionIds)
+            ->whereNull('financiador_id')
+            ->where('estado', '!=', 'condonado')
+            ->whereNull('factura_id')
+            ->sum('monto');
     }
 
     public function cerrarFactura(): void
@@ -1013,9 +1095,10 @@ class Show extends Component
     /**
      * Emite la factura al paciente con las sesiones facturables tildadas, via
      * {@see EmitirFactura}. numero es opcional (se puede registrar antes de tener el nro de
-     * AFIP, D-028). No decide plata: la factura deriva su monto de la parte del paciente ya
-     * congelada (axioma 2). Las sesiones se resuelven por la relacion del paciente, asi que
-     * un id ajeno no entra al comprobante.
+     * AFIP, D-028). El monto es libre (D-028 revisado): se precarga con la Σ de los bloques y se
+     * pasa lo que quede en el campo, que puede diverger. No decide plata: la factura es satelite.
+     * Las sesiones se resuelven por la relacion del paciente, asi que un id ajeno no entra al
+     * comprobante.
      */
     public function emitirFactura(EmitirFactura $accion): void
     {
@@ -1024,13 +1107,17 @@ class Show extends Component
             'sesionesParaFactura.*' => ['integer'],
             'numero_factura' => ['nullable', 'string', 'max:100'],
             'fecha_factura' => ['required', 'date'],
+            'monto_factura' => ['required', 'integer', 'min:1'],
             'tipo_factura' => ['nullable', 'string', 'max:20'],
         ], [
             'sesionesParaFactura.required' => 'Elegí al menos una sesión.',
             'sesionesParaFactura.min' => 'Elegí al menos una sesión.',
+            'monto_factura.required' => 'Poné el monto de la factura.',
+            'monto_factura.min' => 'El monto tiene que ser mayor a cero.',
         ], [
             'numero_factura' => 'número',
             'fecha_factura' => 'fecha',
+            'monto_factura' => 'monto',
             'tipo_factura' => 'tipo',
         ]);
 
@@ -1041,11 +1128,218 @@ class Show extends Component
             Carbon::parse($datos['fecha_factura']),
             $datos['numero_factura'] !== '' ? $datos['numero_factura'] : null,
             $sesiones,
+            (int) $datos['monto_factura'],
             $datos['tipo_factura'] !== '' ? $datos['tipo_factura'] : null,
         );
 
         session()->flash('ok', 'Factura registrada.');
         $this->cerrarFactura();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Emision de una factura de presentacion (lote de OS, al financiador, D-028)
+    |--------------------------------------------------------------------------
+    | La pata FISCAL de la obra social: se factura el lote entero al financiador desde su fila
+    | en la lista de presentaciones. Gemelo de emitirFactura pero colgado del lote. Satelite: no
+    | toca la plata. El monto se precarga con el total del lote y es libre.
+    */
+
+    /**
+     * Abre el modal para facturar el lote $presentacionId, precargando el monto con el total de
+     * la presentacion (los "rangos"). El lote se resuelve por la relacion del paciente, asi que
+     * uno ajeno no entra. Si ya tiene factura, la guarda del Action igual la rechaza al emitir.
+     */
+    public function abrirFacturarPresentacion(int $presentacionId): void
+    {
+        $presentacion = $this->paciente->presentaciones()->with('cobros')->findOrFail($presentacionId);
+
+        $this->presentacionFacturandoId = $presentacion->id;
+        $this->numeroFacturaPres = '';
+        $this->fechaFacturaPres = now()->format('Y-m-d');
+        $this->tipoFacturaPres = '';
+        $this->montoFacturaPres = (string) $presentacion->monto();
+        $this->resetValidation();
+    }
+
+    public function cerrarFacturarPresentacion(): void
+    {
+        $this->presentacionFacturandoId = null;
+        $this->resetValidation();
+    }
+
+    /**
+     * Factura el lote elegido al financiador via {@see FacturarPresentacion}. numero es opcional
+     * (D-028); el monto es libre y se pasa lo que quede en el campo (precargado con el total del
+     * lote). No decide plata: la factura es satelite y no toca el saldo ni el estado del lote.
+     */
+    public function facturarPresentacion(FacturarPresentacion $accion): void
+    {
+        $datos = $this->validate([
+            'numeroFacturaPres' => ['nullable', 'string', 'max:100'],
+            'fechaFacturaPres' => ['required', 'date'],
+            'montoFacturaPres' => ['required', 'integer', 'min:1'],
+            'tipoFacturaPres' => ['nullable', 'string', 'max:20'],
+        ], [
+            'montoFacturaPres.required' => 'Poné el monto de la factura.',
+            'montoFacturaPres.min' => 'El monto tiene que ser mayor a cero.',
+        ], [
+            'numeroFacturaPres' => 'número',
+            'fechaFacturaPres' => 'fecha',
+            'montoFacturaPres' => 'monto',
+            'tipoFacturaPres' => 'tipo',
+        ]);
+
+        $presentacion = $this->paciente->presentaciones()->findOrFail($this->presentacionFacturandoId);
+
+        $accion->ejecutar(
+            $presentacion,
+            Carbon::parse($datos['fechaFacturaPres']),
+            $datos['numeroFacturaPres'] !== '' ? $datos['numeroFacturaPres'] : null,
+            (int) $datos['montoFacturaPres'],
+            $datos['tipoFacturaPres'] !== '' ? $datos['tipoFacturaPres'] : null,
+        );
+
+        session()->flash('ok', 'Factura de la presentación registrada.');
+        $this->cerrarFacturarPresentacion();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Ver / editar una factura del paciente (comprobante fiscal, D-028)
+    |--------------------------------------------------------------------------
+    | El gemelo de edicion de emitirFactura: se abre desde la fila de la tabla de facturas.
+    | Deja corregir los campos fiscales y re-elegir que sesiones agrupa. Satelite: no toca la
+    | plata. Las facturas de OS no entran por aca (cuelgan de su presentacion, no del paciente).
+    */
+
+    /**
+     * Abre el modal de ver/editar la factura $facturaId: precarga sus campos y tilda las sesiones
+     * que agrupa (los sesion_id de sus cobros). La factura se resuelve por la relacion del paciente
+     * ({@see Paciente::facturas()}), asi que una ajena —de otro paciente u otro tenant— no resuelve.
+     */
+    public function abrirEditarFactura(int $facturaId): void
+    {
+        $factura = $this->paciente->facturas()->with('cobros')->findOrFail($facturaId);
+
+        $this->facturaEditandoId = $factura->id;
+        $this->numeroFacturaEdit = $factura->numero ?? '';
+        $this->fechaFacturaEdit = $factura->fecha_emision->format('Y-m-d');
+        $this->tipoFacturaEdit = $factura->tipo ?? '';
+        $this->montoFacturaEdit = (string) $factura->monto;
+        $this->observacionesFacturaEdit = $factura->observaciones ?? '';
+        $this->sesionesFacturaEdit = $factura->cobros
+            ->pluck('sesion_id')
+            ->filter()
+            ->unique()
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+        $this->resetValidation();
+    }
+
+    public function cerrarEditarFactura(): void
+    {
+        $this->facturaEditandoId = null;
+        $this->sesionesFacturaEdit = [];
+        $this->resetValidation();
+    }
+
+    /**
+     * Mantiene el monto precargado con la Σ de los bloques del paciente de las sesiones tildadas, en
+     * vivo mientras el usuario reelige. Solo la precarga: el campo sigue libre (si lo pisa, el modal
+     * avisa la divergencia, no bloquea). Reusa {@see montoBloquesPaciente()} pero contando tambien
+     * los bloques ya en ESTA factura (que en la edicion todavia cuentan como suyos).
+     */
+    public function updatedSesionesFacturaEdit(): void
+    {
+        $this->montoFacturaEdit = (string) $this->montoBloquesFacturables(
+            $this->sesionesFacturaEdit,
+            $this->facturaEditandoId,
+        );
+    }
+
+    /**
+     * La Σ de los bloques del paciente (financiador null, no condonados) de las $sesionIds que estan
+     * SUELTOS o ya en la factura $facturaId: exactamente lo que {@see EditarFactura} re-etiquetaria.
+     * Sirve de precarga del monto y de referencia para el aviso blando. Pesos enteros (D-007).
+     *
+     * @param  array<int, mixed>  $sesionIds
+     */
+    private function montoBloquesFacturables(array $sesionIds, ?int $facturaId): int
+    {
+        if ($sesionIds === []) {
+            return 0;
+        }
+
+        return (int) Cobro::query()
+            ->whereIn('sesion_id', $sesionIds)
+            ->whereNull('financiador_id')
+            ->where('estado', '!=', 'condonado')
+            ->where(fn ($q) => $q->whereNull('factura_id')->orWhere('factura_id', $facturaId))
+            ->sum('monto');
+    }
+
+    /**
+     * Guarda la edicion de la factura via {@see EditarFactura}: re-sincroniza que sesiones agrupa y
+     * actualiza los campos fiscales. El monto es libre (se pasa lo que quede en el campo, precargado
+     * con la Σ de los bloques). No decide plata: la factura es satelite. La factura se resuelve por
+     * la relacion del paciente, asi que una ajena corta antes de tocar nada.
+     */
+    public function guardarEditarFactura(EditarFactura $accion): void
+    {
+        $datos = $this->validate([
+            'sesionesFacturaEdit' => ['required', 'array', 'min:1'],
+            'sesionesFacturaEdit.*' => ['integer'],
+            'numeroFacturaEdit' => ['nullable', 'string', 'max:100'],
+            'fechaFacturaEdit' => ['required', 'date'],
+            'montoFacturaEdit' => ['required', 'integer', 'min:1'],
+            'tipoFacturaEdit' => ['nullable', 'string', 'max:20'],
+            'observacionesFacturaEdit' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'sesionesFacturaEdit.required' => 'Elegí al menos una sesión.',
+            'sesionesFacturaEdit.min' => 'Elegí al menos una sesión.',
+            'montoFacturaEdit.required' => 'Poné el monto de la factura.',
+            'montoFacturaEdit.min' => 'El monto tiene que ser mayor a cero.',
+        ], [
+            'numeroFacturaEdit' => 'número',
+            'fechaFacturaEdit' => 'fecha',
+            'montoFacturaEdit' => 'monto',
+            'tipoFacturaEdit' => 'tipo',
+            'observacionesFacturaEdit' => 'observaciones',
+        ]);
+
+        $factura = $this->paciente->facturas()->findOrFail($this->facturaEditandoId);
+
+        $sesiones = $this->paciente->sesiones()->whereIn('id', $this->sesionesFacturaEdit)->get();
+
+        $accion->ejecutar(
+            $factura,
+            Carbon::parse($datos['fechaFacturaEdit']),
+            $datos['numeroFacturaEdit'] !== '' ? $datos['numeroFacturaEdit'] : null,
+            $sesiones,
+            (int) $datos['montoFacturaEdit'],
+            $datos['tipoFacturaEdit'] !== '' ? $datos['tipoFacturaEdit'] : null,
+            $datos['observacionesFacturaEdit'] !== '' ? $datos['observacionesFacturaEdit'] : null,
+        );
+
+        session()->flash('ok', 'Factura actualizada.');
+        $this->cerrarEditarFactura();
+    }
+
+    /**
+     * Elimina la factura abierta en el modal via {@see EditarFactura::borrar()}: suelta las
+     * etiquetas de sus bloques (vuelven a estar facturables) y borra la fila. No mueve plata. La
+     * factura se resuelve por la relacion del paciente, asi que una ajena corta antes.
+     */
+    public function eliminarFactura(EditarFactura $accion): void
+    {
+        $factura = $this->paciente->facturas()->findOrFail($this->facturaEditandoId);
+
+        $accion->borrar($factura);
+
+        session()->flash('ok', 'Factura eliminada. Sus sesiones vuelven a estar facturables.');
+        $this->cerrarEditarFactura();
     }
 
     public function render()
@@ -1078,7 +1372,7 @@ class Show extends Component
         // cada uno, para mostrar el sub-listado (sesión + monto + estado) bajo cada fila. Más
         // nuevas primero.
         $presentaciones = $this->paciente->presentaciones()
-            ->with(['financiador', 'cobros.sesion'])
+            ->with(['financiador', 'cobros.sesion', 'factura'])
             ->orderByDesc('created_at')
             ->get();
 
@@ -1166,6 +1460,37 @@ class Show extends Component
             ->orderBy('fecha_hora')
             ->get();
 
+        // Modal de ver/editar factura: la factura que se edita y sus sesiones candidatas. Candidata
+        // = sesion con un bloque del paciente (no condonado) que YA esta en esta factura o esta
+        // suelto (sin comprobante), para poder sacar las de adentro y sumar las de afuera. El monto
+        // por sesion (lo que se facturaria) va eager-loaded en 'cobros'.
+        $facturaEditando = null;
+        $sesionesFacturaEditables = collect();
+        $montoFacturableEditPorSesion = [];
+
+        if ($this->facturaEditandoId !== null) {
+            $facturaEditando = $facturas->firstWhere('id', $this->facturaEditandoId);
+
+            if ($facturaEditando !== null) {
+                $fEditId = $facturaEditando->id;
+
+                $bloquesEdit = fn ($q) => $q
+                    ->whereNull('financiador_id')
+                    ->where('estado', '!=', 'condonado')
+                    ->where(fn ($qq) => $qq->whereNull('factura_id')->orWhere('factura_id', $fEditId));
+
+                $sesionesFacturaEditables = $this->paciente->sesiones()
+                    ->whereHas('cobros', $bloquesEdit)
+                    ->with(['cobros' => $bloquesEdit])
+                    ->orderBy('fecha_hora')
+                    ->get();
+
+                foreach ($sesionesFacturaEditables as $s) {
+                    $montoFacturableEditPorSesion[$s->id] = (int) $s->cobros->sum('monto');
+                }
+            }
+        }
+
         // La sesion que muestra el modal de detalle: se busca en la coleccion ya cargada
         // (con sus cobros), sin una query extra. Null salvo que el modal este abierto en modo ver.
         $sesionDetalle = $this->mostrarSesion && ! $this->sesionModalEdit && $this->sesionModalId !== null
@@ -1194,6 +1519,12 @@ class Show extends Component
         // cobertura si la tiene. El modal agrega "Paciente" arriba.
         $financiadoresCobro = $this->financiadoresDelPaciente();
 
+        // El lote que factura el modal de facturar-presentacion: se toma de la coleccion ya
+        // cargada (con sus cobros y financiador), sin query extra. Null salvo modal abierto.
+        $presentacionFacturando = $this->presentacionFacturandoId !== null
+            ? $presentaciones->firstWhere('id', $this->presentacionFacturandoId)
+            : null;
+
         return view('livewire.pacientes.show', [
             'paciente' => $this->paciente,
             'sesionDetalle' => $sesionDetalle,
@@ -1220,6 +1551,10 @@ class Show extends Component
             'estadoEditablePorSesion' => $estadoEditablePorSesion,
             'facturas' => $facturas,
             'sesionesFacturables' => $sesionesFacturables,
+            'presentacionFacturando' => $presentacionFacturando,
+            'facturaEditando' => $facturaEditando,
+            'sesionesFacturaEditables' => $sesionesFacturaEditables,
+            'montoFacturableEditPorSesion' => $montoFacturableEditPorSesion,
         ]);
     }
 }

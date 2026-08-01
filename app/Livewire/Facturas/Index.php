@@ -12,8 +12,8 @@ use Livewire\Component;
  * El registro de facturas emitidas (D-028): el listado unico de todos los comprobantes
  * —a particular y a obra social— para que el profesional tenga de las facturas lo que ya
  * tiene de los cobros. Solo lectura: emitir se hace desde la ficha (particular) o desde el
- * reporte de obra social (institucional). No toca la plata; el monto de cada factura se
- * deriva de los bloques que etiqueta ({@see Factura::monto()}).
+ * reporte de obra social (institucional). No toca la plata; el monto de cada factura es su
+ * campo guardado (libre, lo escribe el usuario — D-028 revisado).
  *
  * Suma la bandeja "por facturar": los pacientes con solicita_factura que tienen bloques del
  * paciente todavia sin comprobante. Es el dolor que dispara el circuito: acordarse de emitir

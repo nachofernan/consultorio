@@ -10,6 +10,16 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
 
 ### Cambiado
 
+- **Facturas con monto libre + ver/editar + link a la presentación (D-028 revisado).** El `monto` de
+  la factura dejó de derivarse: ahora es un **campo guardado, precargado y pisable**. La UI lo
+  precarga con la Σ de lo que agrupa, pero el usuario escribe el número fiscal (habitual que la OS
+  reconozca un tope y la factura diga menos que la sesión); si se despega, hay **aviso blando**, no
+  bloqueo. Se agregó la emisión de la factura de **obra social** (`FacturarPresentacion`): el botón
+  *Facturar* de cada presentación factura el lote al financiador y la factura cuelga por
+  `presentacion_id` (**link directo, opción A** — antes desacoplada). Y el **ver/editar** de las
+  facturas del paciente (`EditarFactura`): tocando su fila se corrigen los campos, se re-elige qué
+  sesiones cubre o se elimina. Todo sigue siendo satélite: no mueve el saldo ni la invariante (suite
+  147 passed). Se retiró `Factura::monto()` derivado y el test que lo cubría.
 - **Ficha del paciente ordenada + retiro del split automático por pagador (D-023 → D-034).** Los
   datos personales quedaron separados de los de facturación/sesiones. Se **eliminó el eje `pagador`**
   del paciente: la cobertura es hoy el único financiador de la ficha, y quién pone la plata de cada
@@ -31,7 +41,8 @@ releases; hasta el primer corte usable, todo va bajo *No liberado*.
   opcional (un mes o "sin período") y puede cruzar meses. El financiador se elige entre los que tiene
   el paciente. Bajo cada presentación se listan sus sesiones con monto, estado del cobro y forma.
 - **La factura quedó desacoplada de la presentación:** se fueron `presentaciones.factura_id` y las
-  columnas de facturación; la asociación `Presentacion ↔ Factura` se cablea más adelante.
+  columnas de facturación. (La asociación `Presentacion ↔ Factura` se recableó después por el otro
+  lado — `facturas.presentacion_id`, link directo; ver la entrada de facturas arriba.)
 
 ### Eliminado
 

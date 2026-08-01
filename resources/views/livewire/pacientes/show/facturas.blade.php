@@ -28,12 +28,13 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse ($facturas as $f)
-                    <tr wire:key="factura-{{ $f->id }}">
+                    <tr wire:key="factura-{{ $f->id }}" wire:click="abrirEditarFactura({{ $f->id }})"
+                        class="cursor-pointer transition hover:bg-gray-50" title="Ver / editar factura">
                         <td class="whitespace-nowrap px-4 py-3 text-gray-900">{{ $f->fecha_emision->format('d/m/Y') }}</td>
                         <td class="px-4 py-3 text-gray-600">{{ $f->numero ?? '—' }}</td>
                         <td class="px-4 py-3 text-gray-600">{{ $f->tipo ?? '—' }}</td>
                         <td class="px-4 py-3 text-right text-gray-600">{{ $f->cobros()->distinct()->count('sesion_id') }}</td>
-                        <td class="px-4 py-3 text-right text-gray-900">${{ number_format($f->monto(), 0, ',', '.') }}</td>
+                        <td class="px-4 py-3 text-right text-gray-900">${{ number_format($f->monto, 0, ',', '.') }}</td>
                     </tr>
                 @empty
                     <tr>

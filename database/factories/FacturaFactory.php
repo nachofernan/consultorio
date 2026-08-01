@@ -30,6 +30,10 @@ class FacturaFactory extends Factory
             'financiador_id' => null,
             'numero' => 'B-0001-'.fake()->numerify('########'),
             'fecha_emision' => now(),
+            // Monto libre (D-028 revisado): en produccion lo precarga la UI con la Σ de lo
+            // facturado y lo pisa el usuario. La factory no conoce sus cobros, asi que pone un
+            // valor plausible; los tests que verifican un monto puntual lo pasan explicito.
+            'monto' => fake()->numberBetween(5000, 50000),
             'tipo' => null,
             'observaciones' => null,
         ];

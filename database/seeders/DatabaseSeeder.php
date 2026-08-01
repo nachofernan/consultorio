@@ -127,7 +127,8 @@ class DatabaseSeeder extends Seeder
 
         // Crea una FACTURA (comprobante, etiqueta pura D-029) y le pega su id a los cobros que
         // etiqueta. Receptor = paciente (financiador null) o institucion. NO mueve plata: setea
-        // factura_id, el monto se deriva de los cobros.
+        // factura_id. El monto es libre (D-028 revisado); por defecto se precarga con la Σ de los
+        // cobros que etiqueta, que es el caso normal (la factura dice lo mismo que sus sesiones).
         //
         // @param  list<Cobro>  $cobros
         $factura = function (Paciente $p, ?Financiador $f, string $numero, Carbon $emision, array $cobros) use ($profesional): Factura {
@@ -137,6 +138,7 @@ class DatabaseSeeder extends Seeder
                 'financiador_id' => $f?->id,
                 'numero' => $numero,
                 'fecha_emision' => $emision->format('Y-m-d'),
+                'monto' => array_sum(array_map(fn (Cobro $c) => $c->monto, $cobros)),
             ]);
             foreach ($cobros as $c) {
                 $c->update(['factura_id' => $fac->id]);
