@@ -21,8 +21,11 @@ use InvalidArgumentException;
  * guarda lo que el usuario escribe, que puede diverger. Vive en app/Actions (axioma 3): dominio
  * testeable sin HTTP ni Livewire.
  *
- * Solo opera facturas al paciente (las de OS cuelgan de una {@see Factura::presentacion()} por link
- * directo y no etiquetan cobros: su edición es otro camino).
+ * También edita facturas INSTITUCIONALES (las que cuelgan de una {@see Factura::presentacion()}
+ * por link directo, D-028+FacturarPresentacion): esas no etiquetan cobros propios, así que se
+ * llaman con una colección de $sesiones vacía —el re-etiquetado de arriba no toca nada, ni el
+ * `$ajena` de abajo, y solo se actualizan los campos fiscales—. Ver
+ * {@see \App\Livewire\Pacientes\Show::guardarEditarFacturaPresentacion()}.
  */
 class EditarFactura
 {
@@ -36,9 +39,16 @@ class EditarFactura
      * roba un comprobante a otra factura. Guarda contra atribuir mal el comprobante: toda sesión
      * debe pertenecer al paciente de la factura (misma guarda que {@see EmitirFactura}).
      *
+     * El $estado es OPCIONAL y solo aplica a facturas particulares (D-028): null = no lo toca (asi
+     * llama el camino institucional, {@see \App\Livewire\Pacientes\Show::guardarEditarFacturaPresentacion()},
+     * que nunca decide el estado de esa factura —lo sincroniza {@see \App\Actions\Presentaciones\EditarPresentacion}—);
+     * un valor de {@see Factura::ESTADOS} lo actualiza. Mover el estado es solo etiqueta (axioma 2):
+     * cobrar de verdad los bloques pendientes es {@see GestionarFactura::saldar()}, aparte y opcional.
+     *
      * Cubierto por: EditarFacturaTest ('edita los campos de la factura', 're-sincroniza las
      * sesiones: saca una y agrega otra', 'guarda el monto libre aunque no coincida', 'no le roba un
-     * bloque a otro comprobante', 'no mueve el saldo ni la invariante al editar').
+     * bloque a otro comprobante', 'no mueve el saldo ni la invariante al editar', 'edita el estado
+     * cuando se le pasa uno', 'no toca el estado cuando no se le pasa uno').
      *
      * @param  Collection<int, Sesion>  $sesiones
      */
@@ -50,6 +60,7 @@ class EditarFactura
         int $monto,
         ?string $tipo = null,
         ?string $observaciones = null,
+        ?string $estado = null,
     ): Factura {
         $ajena = $sesiones->first(fn (Sesion $s) => $s->paciente_id !== $factura->paciente_id);
 
@@ -76,6 +87,7 @@ class EditarFactura
             'monto' => $monto,
             'tipo' => $tipo,
             'observaciones' => $observaciones,
+            ...($estado !== null ? ['estado' => $estado] : []),
         ]);
 
         return $factura;

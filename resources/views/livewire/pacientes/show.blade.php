@@ -63,5 +63,7 @@
     @include('livewire.pacientes.show.modal-editar-presentacion')
     @include('livewire.pacientes.show.modal-facturar-presentacion')
     @include('livewire.pacientes.show.modal-factura')
+    @include('livewire.pacientes.show.modal-ver-factura')
     @include('livewire.pacientes.show.modal-editar-factura')
+    @include('livewire.pacientes.show.modal-editar-factura-presentacion')
 </div>

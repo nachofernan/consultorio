@@ -31,6 +31,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Se crea por dos vias: {@see EmitirFactura} para el particular (por sesiones sueltas) y
  * {@see FacturarPresentacion} para el lote de obra social, ambas desde la ficha.
+ *
+ * Tiene un circuito de seguimiento (`estado`, {@see ESTADOS}): creada -> presentada -> cobrada,
+ * sin 'rechazada' (para eso esta {@see \App\Actions\Facturas\EditarFactura::borrar()}). Es una
+ * ETIQUETA (axioma 2, igual que {@see Presentacion}): recien
+ * {@see \App\Actions\Facturas\GestionarFactura::saldar()} —opcional— cobra de verdad los bloques
+ * pendientes. Ese circuito es SOLO para facturas particulares: en las institucionales el estado
+ * se sincroniza solo, copiando el de su {@see presentacion()} ({@see \App\Actions\Presentaciones\EditarPresentacion}),
+ * asi que no se editan dos veces la misma plata.
  */
 class Factura extends Model
 {
@@ -40,6 +48,15 @@ class Factura extends Model
 
     /** @use HasFactory<FacturaFactory> */
     use HasFactory;
+
+    /**
+     * El circuito de una factura PARTICULAR: creada -> presentada -> cobrada. Fuente unica de
+     * verdad: la usan la validacion del borde y el select de edicion. En las institucionales el
+     * valor es el mismo enum pero se sincroniza solo desde la presentacion, no se elige aca.
+     *
+     * @var list<string>
+     */
+    public const ESTADOS = ['creada', 'presentada', 'cobrada'];
 
     /**
      * The attributes that are mass assignable.
@@ -56,6 +73,7 @@ class Factura extends Model
         'monto',
         'tipo',
         'observaciones',
+        'estado',
     ];
 
     /**

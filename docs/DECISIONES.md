@@ -178,6 +178,23 @@ explicable a alguien lejano a los circuitos de pago.
   nacimiento, teléfono, email) y datos de recibo (fecha, medio) — si se pisan, se pisan, no son una
   decisión.
 
+## Gramática visual de las tablas
+
+Regla nacida de la tabla de facturas, donde la píldora redondeada llegó a significar cuatro cosas a
+la vez (estado, categoría, nombre propio y botón) y la tabla dejó de leerse de un vistazo.
+
+- **Píldora = estado, y solo estado.** Una por fila, en su columna. Nada más la usa.
+- **Identidad = texto.** Un financiador es un nombre propio: se escribe, no se enmarca.
+- **Acción = forma de acción** (borde o link), nunca forma de píldora. Un botón disfrazado de badge
+  de estado solo se descubre con el cursor encima.
+- **Filas de altura pareja:** el dato secundario (tipo fiscal, paciente de una factura institucional,
+  conteo de sesiones, si un lote ya se facturó) baja a una segunda línea gris de la misma celda, en
+  vez de abrir una columna propia. Menos columnas, sin `align-top`, sin identificadores partidos.
+- Los identificadores (número de comprobante) van `whitespace-nowrap`; la plata, `tabular-nums`.
+- **Wording:** el link que abre un modal de detalle dice **"Ver más"** en todo el sistema (es lo que
+  enseña el manual). El terracota queda para navegación real (nombres de paciente); las acciones de
+  fila van en gris con hover terracota.
+
 ## Tablero
 
 - **Service `Tablero::panorama($mes)`:** cobrado del mes, deudores ordenados, "me deben" y "a favor",

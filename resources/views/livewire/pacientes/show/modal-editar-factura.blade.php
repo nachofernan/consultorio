@@ -1,13 +1,17 @@
 {{-- ================= MODAL VER / EDITAR FACTURA DEL PACIENTE ================= --}}
 {{-- Abre desde la fila de la tabla de facturas. Deja corregir los campos fiscales (número,
-     fecha, tipo, monto, observaciones) y re-elegir qué sesiones agrupa. El monto es libre
-     (D-028 revisado): se precarga con la Σ de las sesiones tildadas y avisa (blando) si se
-     despega. Es un satélite: no toca la plata. Se puede eliminar (sus sesiones vuelven a estar
-     facturables). Recibe $facturaEditando, $sesionesFacturaEditables y
+     fecha, tipo, monto, observaciones, estado) y re-elegir qué sesiones agrupa. El monto es
+     libre (D-028 revisado): se precarga con la Σ de las sesiones tildadas y avisa (blando) si se
+     despega. Mover el estado (creada/presentada/cobrada) es solo etiqueta: cobrar de verdad los
+     bloques pendientes es el checkbox opcional de abajo, nunca automático. Se puede eliminar (sus
+     sesiones vuelven a estar facturables). Recibe $facturaEditando, $sesionesFacturaEditables y
      $montoFacturableEditPorSesion. --}}
 @if ($facturaEditando !== null)
     @php
         $sumaSelEdit = collect($sesionesFacturaEdit)->sum(fn ($id) => $montoFacturableEditPorSesion[(int) $id] ?? 0);
+        $estadoLabelFactura = ['creada' => 'Creada', 'presentada' => 'Presentada', 'cobrada' => 'Cobrada'];
+        // Cuántos cobros pendientes tiene hoy la factura: el número que ofrece saldar el checkbox.
+        $pendientesDeLaFactura = $facturaEditando->cobros->where('estado', 'pendiente')->count();
     @endphp
     <div class="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-gray-900/40 p-4 pt-16">
         <div class="w-full max-w-lg rounded-xl border border-gray-200 bg-white shadow-lg" wire:key="modal-editar-factura">
@@ -37,7 +41,7 @@
                     </div>
                 </div>
 
-                <div class="mb-4 grid grid-cols-2 gap-3">
+                <div class="mb-4 grid grid-cols-3 gap-3">
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Monto</label>
                         <div class="relative">
@@ -49,6 +53,16 @@
                         @if ($sumaSelEdit > 0 && (int) $montoFacturaEdit !== $sumaSelEdit)
                             <p class="mt-1 text-xs text-amber-600">Distinto del total de las sesiones tildadas (${{ number_format($sumaSelEdit, 0, ',', '.') }}).</p>
                         @endif
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Estado</label>
+                        <select wire:model.live="estadoFacturaEdit"
+                            class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                            @foreach (\App\Models\Factura::ESTADOS as $e)
+                                <option value="{{ $e }}">{{ $estadoLabelFactura[$e] ?? $e }}</option>
+                            @endforeach
+                        </select>
+                        @error('estadoFacturaEdit') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Tipo <span class="text-gray-400">(opcional)</span></label>
@@ -83,6 +97,41 @@
                                 </span>
                             </label>
                         @endforeach
+                    </div>
+                @endif
+
+                {{-- Cascada OPCIONAL: al pasar la factura a 'cobrada', ofrecer saldar sus cobros
+                     pendientes. Nunca obligatorio: sin el tilde, 'cobrada' es solo la etiqueta. --}}
+                @if ($estadoFacturaEdit === 'cobrada' && $pendientesDeLaFactura > 0)
+                    <div class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-3">
+                        <label class="flex items-start gap-2.5 text-sm text-gray-700">
+                            <input type="checkbox" wire:model.live="saldarFacturaEdit" class="mt-0.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500">
+                            <span>
+                                Marcar también como cobrados los
+                                <span class="font-semibold">{{ $pendientesDeLaFactura }}</span>
+                                cobro{{ $pendientesDeLaFactura === 1 ? '' : 's' }} pendiente{{ $pendientesDeLaFactura === 1 ? '' : 's' }} de esta factura.
+                            </span>
+                        </label>
+
+                        @if ($saldarFacturaEdit)
+                            <div class="mt-3 grid grid-cols-2 gap-3 pl-7">
+                                <div>
+                                    <label class="mb-1 block text-xs font-medium text-gray-600">Fecha de cobro</label>
+                                    <input type="date" wire:model="saldarFacturaEditFecha"
+                                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                                    @error('saldarFacturaEditFecha') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label class="mb-1 block text-xs font-medium text-gray-600">Medio</label>
+                                    <select wire:model="saldarFacturaEditMedio"
+                                        class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-gray-500 focus:ring-gray-500">
+                                        <option value="transferencia">Transferencia</option>
+                                        <option value="efectivo">Efectivo</option>
+                                    </select>
+                                    @error('saldarFacturaEditMedio') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 @endif
 

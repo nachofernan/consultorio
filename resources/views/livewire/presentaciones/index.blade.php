@@ -73,7 +73,7 @@
             </thead>
             <tbody class="divide-y divide-gray-100">
                 @forelse ($presentaciones as $p)
-                    <tr wire:key="presentacion-{{ $p->id }}">
+                    <tr wire:key="presentacion-{{ $p->id }}" class="transition hover:bg-gray-50/70">
                         <td class="whitespace-nowrap px-4 py-3 text-gray-600">{{ $p->created_at->format('d/m/Y') }}</td>
                         <td class="whitespace-nowrap px-4 py-3 text-gray-600">
                             {{ $p->periodo !== null ? ucfirst($p->periodo->translatedFormat('M Y')) : 'Sin período' }}
@@ -88,18 +88,30 @@
                                 <span class="text-gray-400">—</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-gray-900">{{ $p->financiador?->nombre ?? '—' }}</td>
+                        {{-- El lote facturado se cuenta acá abajo: es el simétrico del paciente que el
+                             listado de facturas muestra bajo el receptor. Responde "¿esto ya se
+                             facturó?" sin una columna más. --}}
+                        <td class="px-4 py-3">
+                            <div class="text-gray-900">{{ $p->financiador?->nombre ?? '—' }}</div>
+                            <div class="mt-0.5 text-xs text-gray-500">
+                                @if ($p->factura !== null)
+                                    Facturada · {{ $p->factura->numero ?? 'sin número' }}
+                                @else
+                                    Sin facturar
+                                @endif
+                            </div>
+                        </td>
                         <td class="px-4 py-3">
                             <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $estadoBadge[$p->estado] ?? '' }}">
                                 {{ $estadoLabel[$p->estado] ?? $p->estado }}
                             </span>
                         </td>
-                        <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-gray-900">
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-gray-900 tabular-nums">
                             ${{ number_format((int) $p->cobros_sum_monto, 0, ',', '.') }}
                         </td>
-                        <td class="px-4 py-3 text-right">
+                        <td class="whitespace-nowrap px-4 py-3 text-right">
                             <button type="button" wire:click="verDetalle({{ $p->id }})"
-                                class="text-sm font-medium text-terracota-700 transition hover:text-terracota-800 hover:underline">
+                                class="text-sm font-medium text-gray-500 transition hover:text-terracota-700 hover:underline">
                                 Ver más
                             </button>
                         </td>

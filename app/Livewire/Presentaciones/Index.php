@@ -66,7 +66,7 @@ class Index extends Component
     public function render()
     {
         $presentaciones = Presentacion::query()
-            ->with(['paciente', 'financiador'])
+            ->with(['paciente', 'financiador', 'factura'])
             ->withSum('cobros', 'monto')
             ->when($this->estado !== '', fn (Builder $q) => $q->where('estado', $this->estado))
             ->when($this->busqueda !== '', function (Builder $q) {

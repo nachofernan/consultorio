@@ -19,6 +19,9 @@ use InvalidArgumentException;
  * (receptor = financiador) todavia no se emite desde el codigo: la asociacion de una
  * {@see Presentacion} con su factura se cablea mas adelante.
  *
+ * Nace con `estado` 'creada' (el circuito creada -> presentada -> cobrada se mueve despues,
+ * desde el modal de edicion, {@see \App\Actions\Facturas\EditarFactura}).
+ *
  * NO toca la plata: la factura es un satelite de seguimiento y adjuntar el comprobante a un
  * bloque no cambia su monto ni su estado ni el saldo (la invariante queda intacta). Su `monto`
  * es un campo libre (D-028 revisado): si no se lo pasan, precarga con la Σ de los bloques que
@@ -86,6 +89,7 @@ class EmitirFactura
             'monto' => $monto ?? (int) (clone $bloques)->sum('monto'),
             'tipo' => $tipo,
             'observaciones' => $observaciones,
+            'estado' => 'creada',
         ]);
 
         $bloques->update(['factura_id' => $factura->id]);

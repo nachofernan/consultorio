@@ -58,3 +58,10 @@
 [x-cloak] {
     display: none !important;
 }
+
+/* Los navegadores ya no ponen cursor:pointer en <button> por defecto (y Preflight de Tailwind
+   tampoco lo fuerza, a proposito). Toda accion clickeable del sistema es un <button>: sin esto,
+   no hay señal visual de que algo es interactivo mas alla del hover. */
+button:not(:disabled) {
+    cursor: pointer;
+}

@@ -145,6 +145,31 @@ it('eliminar suelta las etiquetas y borra la factura', function () {
         ->and($bloque->factura_id)->toBeNull();
 });
 
+it('edita el estado cuando se le pasa uno', function () {
+    $paciente = Paciente::factory()->create();
+    $sesion = sesionConBloque($paciente, 10000);
+    $factura = $this->emitir->ejecutar($paciente, now(), 'B-1', collect([$sesion]));
+
+    expect($factura->estado)->toBe('creada');
+
+    $this->editar->ejecutar($factura, now(), 'B-1', collect([$sesion]), 10000, null, null, 'presentada');
+
+    expect($factura->refresh()->estado)->toBe('presentada');
+});
+
+it('no toca el estado cuando no se le pasa uno', function () {
+    $paciente = Paciente::factory()->create();
+    $sesion = sesionConBloque($paciente, 10000);
+    $factura = $this->emitir->ejecutar($paciente, now(), 'B-1', collect([$sesion]));
+
+    $factura->update(['estado' => 'presentada']);
+
+    $this->editar->ejecutar($factura, now(), 'B-1', collect([$sesion]), 10000);
+
+    // Sin $estado explicito, el edit no lo pisa de vuelta a nada.
+    expect($factura->refresh()->estado)->toBe('presentada');
+});
+
 it('no mueve el saldo ni la invariante del paciente al editar ni al borrar', function () {
     $paciente = Paciente::factory()->create();
     $a = sesionConBloque($paciente, 10000);

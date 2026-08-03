@@ -120,6 +120,36 @@ it('no re-etiqueta los cobros del lote', function () {
     expect(Cobro::where('presentacion_id', $lote->id)->whereNotNull('factura_id')->count())->toBe(0);
 });
 
+it('la factura nace reflejando el estado actual de la presentacion', function () {
+    $paciente = Paciente::factory()->create();
+    $financiador = Financiador::factory()->create([
+        'profesional_id' => $paciente->profesional_id,
+        'tipo' => 'obra_social',
+    ]);
+    $lote = loteConCobros($paciente, $financiador, [10000]);
+    $lote->update(['estado' => 'presentada']);
+
+    $factura = $this->facturar->ejecutar($lote, now(), 'A-1');
+
+    // No arranca atras de la realidad: si el lote ya esta 'presentada', el comprobante nace asi.
+    expect($factura->estado)->toBe('presentada');
+});
+
+it('una presentacion rechazada factura en creada', function () {
+    $paciente = Paciente::factory()->create();
+    $financiador = Financiador::factory()->create([
+        'profesional_id' => $paciente->profesional_id,
+        'tipo' => 'obra_social',
+    ]);
+    $lote = loteConCobros($paciente, $financiador, [10000]);
+    $lote->update(['estado' => 'rechazada']);
+
+    $factura = $this->facturar->ejecutar($lote, now(), 'A-1');
+
+    // 'rechazada' no tiene equivalente en Factura::ESTADOS: la factura no hereda un estado invalido.
+    expect($factura->estado)->toBe('creada');
+});
+
 it('no mueve el saldo ni la invariante ni el estado del lote al facturar', function () {
     $paciente = Paciente::factory()->create();
     $financiador = Financiador::factory()->create([
